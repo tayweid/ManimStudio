@@ -5,6 +5,16 @@ interfaces may still change before the first public release.
 
 ## Unreleased
 
+### Scenes
+
+- **A scene can be a flat file.** A file that calls `Scene()` (or
+  `ThreeDScene()`, or `s = Scene()` for a name to reach the scene by) at
+  its top level is one scene, named after the file, with no class and no
+  function. Its `# %%` cells are the stops: the right arrow steps cell by
+  cell, a play inside a cell is still a checkpoint, and a cell that only
+  loads data is not a stop. A save that changes only a cell's mark, a
+  comment or an editor's stored output replays nothing.
+
 ### The app
 
 - **Open starts beside the scene.** The viewer's Open dialog opens in the

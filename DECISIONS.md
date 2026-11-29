@@ -5,6 +5,48 @@ deleted — with the reasoning, so none of it gets re-litigated by
 accident. The forward roadmap lives in `TODO.md`; the architecture as
 it stands lives in `CLAUDE.md`. Commit messages carry the finer grain.
 
+## A file can be a scene when it is flat (2026-11-27)
+
+Amends "A scene can be a function; a file cannot be a scene"
+(2026-10-08). Taylor: "i guess i want it to just be fully flat with no
+class or method." A file that calls a scene class at its top level,
+`Scene()` or `s = ThreeDScene()`, is one scene named after the file, and
+its `# %%` cells (the percent format, as Knuth reads it) are its stops:
+a cell that calls a scene verb ends at a pausepoint, exactly as if
+`pause()` were its last statement, so a flat file is always
+pause-anchored. Plays stay boundaries inside a cell; a cell that draws
+nothing is no stop. Class scenes stay the front door for CE files and
+function scenes stay.
+
+The script form was dropped on 2026-10-08 for two reasons, and both are
+met differently now. "Which lines ran when became a rule a reader had to
+learn": nothing in a flat file runs at load (the loader builds the scene
+class from the declaration alone and the engine executes the whole
+module body unit by unit, imports included), and the cells are the rule,
+which the author can see. The declaration was "a line that never ran":
+it still builds no second scene, but it is the line that says what kind
+of scene the file is, and `s = Scene()` binds `s` to the running scene
+(the source map writes it `s = self` in the unit it sits in). A
+declaration with arguments, two of them, or one beside class or function
+scenes is refused by name; a call of a class the file itself defines is
+ordinary code and makes nothing flat.
+
+A save of a flat file is read from its units' code, not its lines
+(`source_map.first_changed_unit`): a cell's mark, a comment and the
+`#->` output lines Knuth stores under a cell are not code, so a save
+that moves only those replays nothing. Class and function scenes keep
+the line diff they had. This is also what a run number in a cell's mark
+needs (`# %% [3]`, docs/flat_cells_plan.md, "Following runs instead of
+saves", not built): Taylor, on a separate marker file, "that seems
+complicated. why not just store it inside the file itself?"
+
+Knuth and maniml stay unconnected. Taylor: "i've never wanted knuth to
+run it's own process... it might be simpler for it to just not be
+connected at all, and for the file watcher to do the connecting." The
+plan of 2026-11-26, cells run in Knuth's kernel with the verbs silenced
+and a socket message to the viewer, was dropped: its own example failed
+in the kernel, every cell ran twice, and the kernel needed maniml.
+
 ## A headless render loads no viewer (2026-11-27)
 
 `maniml/web/__init__.py` imported `WebViewer`, so importing the renderer

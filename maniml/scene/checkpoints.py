@@ -29,6 +29,7 @@ from maniml.scene import function_scene
 from maniml.scene.file_watcher import FileWatcher
 from maniml.scene.source_map import SourceMapError
 from maniml.scene.source_map import build_units
+from maniml.scene.source_map import first_changed_unit
 from maniml.scene.source_map import next_stop_unit
 from maniml.scene.source_map import pause_anchored
 from maniml.scene.source_map import unit_for_line
@@ -223,10 +224,18 @@ class CheckpointMixin:
         log.info(f"Handling file change at line {earliest_change}")
 
         previous_mode = getattr(self, '_pause_anchored_mode', None)
+        # The units the checkpoints were made from. Not the cache's: the
+        # viewer maps the source between a save and the watcher's poll, so
+        # by now the cache may already hold the new file's.
+        previous_units = getattr(self, '_anchored_units', None)
         self._source_units_cache = None
         units = self._get_source_units()
         if units is None:
             print("Scene file has errors; fix them and save again")
+            return
+
+        if getattr(self, '_flat_scene', False) and previous_units is not None:
+            self._apply_flat_file_change(previous_units, units)
             return
 
         if previous_mode is not None and self._pause_anchored_mode != previous_mode:
@@ -268,6 +277,40 @@ class CheckpointMixin:
         log.info(f"Replaying from checkpoint {safe_idx} to unit {affected.index}")
 
         self._replay_to_unit(affected.index)
+
+    def _apply_flat_file_change(self, previous_units, units) -> None:
+        """A save of a flat scene file (docs/flat_cells_plan.md, E4).
+
+        The whole file is the scene's body, so there is no edit outside
+        it, and what changed is read from the units' code, not from the
+        lines: a cell's mark (its title, its run number), a comment and
+        the output an editor stores under a cell are not code, and a save
+        that moved only those replays nothing.
+        """
+        affected = first_changed_unit(previous_units, units)
+        self._anchored_units = units
+        if affected is None:
+            return
+        self._truncate_to_unit(affected)
+        if affected < len(units):
+            self._replay_to_unit(affected)
+
+    def _truncate_to_unit(self, unit_index: int) -> None:
+        """Drop the checkpoints made by `unit_index` and every unit after
+        it, and show the last one kept if the scene stood past it."""
+        safe_idx = 0
+        for checkpoint in self.animation_checkpoints[1:]:
+            made_by = checkpoint.get('unit_index')
+            if made_by is not None and made_by < unit_index:
+                safe_idx = checkpoint['index']
+            else:
+                break
+        self.animation_checkpoints = self.animation_checkpoints[:safe_idx + 1]
+        self.frontier_index = safe_idx
+        if self.current_animation_index != safe_idx:
+            # State and namespace together (see _apply_file_change)
+            self._restore_checkpoint_for_display(safe_idx)
+            self.update_frame(dt=0, force_draw=True)
 
     def _replay_to_unit(self, target_unit_index: int) -> None:
         """Re-run units up to and including target_unit_index.
@@ -347,6 +390,7 @@ class CheckpointMixin:
         self.frontier_index = -1
         self._presentation_ready = False
         self._source_units_cache = None
+        self._anchored_units = None
         self.clear()
         self._create_checkpoint_zero(namespace=vars(module))
         self.update_frame(dt=0, force_draw=True)
@@ -689,6 +733,8 @@ class CheckpointMixin:
             log.warning(f"Could not map scene source: {e}")
             return None
         self._source_units_cache = ((path, mtime), units)
+        if getattr(self, '_anchored_units', None) is None:
+            self._anchored_units = units
         return units
 
     def _pause_anchored(self) -> bool:

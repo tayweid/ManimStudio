@@ -13,7 +13,8 @@ import ast
 import json
 import os
 
-from maniml.scene.source_map import is_scene_decorator
+from maniml.scene.source_map import (
+    SourceMapError, _flat_declaration, is_scene_decorator)
 
 
 def recents_path() -> str:
@@ -38,12 +39,20 @@ RECENTS_MAX = 12
 def find_scene_classes(path: str) -> list[str]:
     """Scene classes in a file via AST — no import, no side effects.
     Heuristic: a class whose base names end with 'Scene', or a top-level
-    function decorated with one (a function scene, scene/function_scene.py)."""
+    function decorated with one (a function scene, scene/function_scene.py).
+    A flat scene file (docs/flat_cells_plan.md) is one scene, the file's."""
     try:
         with open(path) as f:
             tree = ast.parse(f.read())
     except (OSError, SyntaxError):
         return []
+    try:
+        flat = _flat_declaration(tree, path)
+    except SourceMapError:
+        flat = True   # declared, and wrongly: opening it says what is wrong
+    if flat:
+        # A flat scene file is one scene, named after the file
+        return [os.path.splitext(os.path.basename(path))[0]]
     scenes = []
     for node in ast.walk(tree):
         if isinstance(node, ast.FunctionDef) and node in tree.body:

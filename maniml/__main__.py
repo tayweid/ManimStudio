@@ -266,8 +266,37 @@ def load_scene_module(script_file):
     # constant) can silently reload stale bytecode during auto-reload.
     with open(script_file) as f:
         source = f.read()
+    flat = _flat_scene_class(source, script_file, module)
+    if flat is not None:
+        # A flat scene file (docs/flat_cells_plan.md): the module's body
+        # is the scene's, so nothing of it runs at load. The engine
+        # executes it unit by unit, imports included.
+        module.__dict__[module_name] = flat
+        return module
     exec(compile(source, script_file, "exec"), module.__dict__)
     return module
+
+
+def _flat_scene_class(source, script_file, module):
+    """The scene class a flat file stands for, or None for a file of class
+    and function scenes. The class the file calls, `Scene()` or
+    `ThreeDScene()`, is one of maniml's own names: the file's imports have
+    not run, and are not run to find it."""
+    from maniml.scene import function_scene, source_map
+
+    declared = source_map.flat_scene(source, script_file)
+    if declared is None:
+        return None
+    base = module.__dict__.get(declared.base)
+    from maniml.scene.scene import Scene
+
+    if not (isinstance(base, type) and issubclass(base, Scene)):
+        raise source_map.SourceMapError(
+            f"{script_file}:{declared.lineno}: {declared.base}() is not one "
+            f"of maniml's scene classes, which is what a flat scene file "
+            f"calls at its top level")
+    return function_scene.scene_class_for_file(
+        base, module.__name__, module.__name__, declared.handle)
 
 
 def _run_web_scenes(viewer, script_file, scene_name, scene_class, present):

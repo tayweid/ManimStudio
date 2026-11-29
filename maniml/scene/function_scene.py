@@ -107,6 +107,21 @@ def scene_class_from_function(base: type, function) -> type:
     })
 
 
+def scene_class_for_file(base: type, name: str, module_name: str,
+                         handle: str | None) -> type:
+    """The `base` subclass a flat scene file stands for
+    (docs/flat_cells_plan.md): named after the file and claiming its
+    module, so discovery finds it as it finds a function scene's class.
+    The engine runs the module's body unit by unit as it runs a function's;
+    `handle` is the name the file gave the scene, in `s = Scene()`."""
+    return type(name, (base,), {
+        "__module__": module_name,
+        "__qualname__": name,
+        "_scene_handle": handle,
+        "_flat_scene": True,
+    })
+
+
 # The verbs. Each is the method of the same name on the running scene, so
 # a ThreeDScene's add() (which turns on depth testing) is what add() does
 # in a ThreeDScene.
