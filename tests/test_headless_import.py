@@ -55,6 +55,29 @@ class HeadlessImportTests(unittest.TestCase):
             """)
         self.assert_succeeded(self.run_without_display("-c", script))
 
+    def test_the_renderer_loads_no_viewer(self):
+        # A headless render, the checkpoint stills and native capture draw
+        # with the renderer under maniml.web and serve nothing. The package's
+        # __init__ once imported the viewer, so importing any module beside
+        # it loaded the viewer, its server and websockets
+        # (docs/renderer_and_session_plan.md, 1a).
+        script = textwrap.dedent("""
+            import sys
+            import maniml.web.geometry
+            import maniml.web.wgpu_renderer
+
+            loaded = [
+                name for name in sys.modules
+                if name == "websockets" or name.startswith("websockets.")
+                or name in (
+                    "maniml.web.viewer", "maniml.web.server",
+                    "maniml.web.app", "maniml.web.assets",
+                )
+            ]
+            assert not loaded, loaded
+            """)
+        self.assert_succeeded(self.run_without_display("-c", script))
+
     def test_a_host_programs_flags_are_not_manimls(self):
         # The config is parsed when maniml is imported, from maniml's own
         # command line only. Under unittest discover's -t every scene the

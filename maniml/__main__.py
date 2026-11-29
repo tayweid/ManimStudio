@@ -422,7 +422,7 @@ def run_scene(
     else:
         # The browser is the viewer (the pyglet window is retired); --web
         # is accepted for muscle memory and scripts but changes nothing.
-        from maniml.web import WebViewer
+        from maniml.web.viewer import WebViewer
 
         viewer = WebViewer(open_browser=open_browser, port=port)
         _run_web_scenes(viewer, script_file, scene_name, scene_class, present)

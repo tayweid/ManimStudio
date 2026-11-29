@@ -5,6 +5,14 @@ deleted — with the reasoning, so none of it gets re-litigated by
 accident. The forward roadmap lives in `TODO.md`; the architecture as
 it stands lives in `CLAUDE.md`. Commit messages carry the finer grain.
 
+## A headless render loads no viewer (2026-11-27)
+
+`maniml/web/__init__.py` imported `WebViewer`, so importing the renderer
+beside it (`Camera.capture` does) loaded the viewer, its server and
+websockets. The file is empty now and `__main__` imports the viewer from
+its own module (docs/renderer_and_session_plan.md, 1a). Moving the
+renderer out of `web/` (1b) is deferred: this was the real gain.
+
 ## Restart's ring is always drawn (2026-10-21)
 
 Taylor, for Knuth and ManimLive alike: "the refresh button should be
