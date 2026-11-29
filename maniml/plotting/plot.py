@@ -3,6 +3,7 @@
     p = plot("wage ~ educ", df)                  # a scatter and its curve
     plot("wage ~ educ + union | region", df)     # coloured by union, a panel per region
     plot("wage ~ 1", df)                         # the distribution of wage
+    plot("wage ~ 1", df, kind="strip")           # the same, as points on the vertical
     plot("wage ~ union", df)                     # jittered points, medians, quartiles
     plot("wage ~ educ + union", df, model=m)     # a fitted model's lines over the data
     plot(m)                                      # the same, the formula chosen for you
@@ -206,8 +207,11 @@ def _clip(values, scale):
 # What a plot has been asked for, resolved once
 
 class _Spec:
-    def __init__(self, formula, data, model, method, se, spread, bins, jitter, level, seed):
+    def __init__(self, formula, data, model, method, se, spread, bins, jitter, level, seed,
+                 kind=None):
         self.formula, self.data, self.model = formula, data, model
+        if kind not in (None, "histogram", "strip"):
+            raise ValueError(f"kind is 'histogram' or 'strip', not {kind!r}")
         self.method, self.spread, self.level = method or "loess", spread, level
         self.jitter = JITTER if jitter is None or jitter is True else float(jitter or 0.0)
         self.rng = np.random.default_rng(seed)
@@ -238,7 +242,18 @@ class _Spec:
         self.panel_rows = take(panels[1]) if len(panels) > 1 else None
         self.kept = keep
 
-        if self.x is None:
+        self.alone = self.x is None
+        if kind is not None and (not self.alone or self.y.categorical):
+            raise ValueError(
+                f"{formula.text!r}: kind= chooses the picture of a numeric "
+                f"outcome alone, 'y ~ 1'")
+        if self.alone and kind == "strip":
+            # The outcome on the vertical, as it is against any x: one
+            # level with no name, so the strip's own drawing serves
+            self.x = Variable("", levels=[""], codes=np.zeros(len(self.rows), dtype=int),
+                              ordered=True)
+            self.kind = "strip"
+        elif self.x is None:
             self.kind = "counts" if self.y.categorical else "histogram"
         elif self.y.categorical:
             raise NotImplementedError(
@@ -467,6 +482,8 @@ def _labels(spec, grid, x_scale, y_scale):
     bottom, last = len(grid) - 1, len(grid[0]) - 1
     for c, panel in enumerate(grid[bottom]):
         for value, name in x_scale.ticks():
+            if not name:
+                continue
             parts["x_numbers"].add(
                 _keyed(text.label(name), "tick", "x", value if not x_scale.categorical else name, c)
                 .next_to(panel.axes.c2p(value, y_scale.first), DOWN, buff=0.2))
@@ -480,8 +497,10 @@ def _labels(spec, grid, x_scale, y_scale):
     lower = grid[bottom][0].axes.c2p(x_scale.range[0], y_scale.first)
     upper = grid[0][0].axes.c2p(x_scale.range[0], y_scale.last)
     x_name, y_name = _titles(spec)
-    x_title = _keyed(text.label(x_name, text.TITLE_SIZE), "title", "x")
-    x_title.next_to(parts["x_numbers"], DOWN, buff=0.25).set_x(0.5 * (left[0] + right[0]))
+    x_title = None
+    if x_name:
+        x_title = _keyed(text.label(x_name, text.TITLE_SIZE), "title", "x")
+        x_title.next_to(parts["x_numbers"], DOWN, buff=0.25).set_x(0.5 * (left[0] + right[0]))
     y_title = _keyed(text.label(y_name, text.TITLE_SIZE), "title", "y").rotate(PI / 2)
     y_title.next_to(parts["y_numbers"], LEFT, buff=0.25).set_y(0.5 * (lower[1] + upper[1]))
     if spec.cols is not None:
@@ -495,8 +514,9 @@ def _labels(spec, grid, x_scale, y_scale):
             heading = _keyed(text.label(f"{spec.panel_rows.name}: {level}"),
                              "strip", "row", level).rotate(-PI / 2)
             parts["strips"].add(heading.next_to(row[last].axes, RIGHT, buff=0.15))
-    group = VGroup(parts["x_numbers"], parts["y_numbers"], x_title, y_title,
-                   *([parts["strips"]] if len(parts["strips"]) else []))
+    group = VGroup(*(part for part in (parts["x_numbers"], parts["y_numbers"], x_title,
+                                       y_title, parts["strips"])
+                     if part is not None and (part in (x_title, y_title) or len(part))))
     group.x_numbers, group.y_numbers = parts["x_numbers"], parts["y_numbers"]
     group.x_title, group.y_title = x_title, y_title
     group.strips = parts["strips"] if len(parts["strips"]) else None
@@ -527,6 +547,10 @@ def _describe(spec, fits) -> str:
         text_ = f"Histogram of {y}, {n} values"
     elif spec.kind == "counts":
         text_ = f"Bar chart of the counts of {y}, {n} values"
+    elif spec.kind == "strip" and spec.alone:
+        centre = {"quartiles": "median and quartiles", "stdev": "mean and standard deviation",
+                  "sterr": "mean and standard error"}[spec.spread]
+        text_ = f"Strip plot of {y}, {n} points, with its {centre}"
     elif spec.kind == "strip":
         centre = {"quartiles": "median and quartiles", "stdev": "mean and standard deviation",
                   "sterr": "mean and standard error"}[spec.spread]
@@ -578,8 +602,8 @@ def _model_formula(model, data) -> str:
 
 def plot(formula, data=None, *, model=None, method: str | None = None,
          se: bool | None = None, spread: str = "quartiles", bins: int = 3,
-         jitter=None, width: float = 6.0, height: float = 4.0,
-         level: float | None = 0.95, seed: int = 0) -> Plot:
+         jitter=None, kind: str | None = None, width: float = 6.0,
+         height: float = 4.0, level: float | None = 0.95, seed: int = 0) -> Plot:
     """A plot of `data` by a flexplot formula, as mobjects.
 
     ``y ~ x + g | a + b``: `x` is the axis, `g` the colour, `a` panel
@@ -595,6 +619,12 @@ def plot(formula, data=None, *, model=None, method: str | None = None,
     "stdev" or "sterr" (the mean and that much either side). `bins` is
     how many groups a numeric colour or panel variable is cut into, and
     `jitter` how far points scatter sideways at a level (0.2, or False).
+
+    `kind` chooses the picture of a numeric outcome alone: "histogram"
+    (the default) or "strip", the points themselves on the vertical axis,
+    jittered sideways, with their median and quartiles. The strip keeps
+    the outcome where ``y ~ x`` has it, on the same scale and with the
+    same keys, so one can be animated into the other.
 
     `model` is a fitted model to draw in place of the curve: anything
     with ``predict(table)``, or a function of a table. Columns the plot
@@ -614,8 +644,8 @@ def plot(formula, data=None, *, model=None, method: str | None = None,
     if data is None:
         raise TypeError("plot(formula, data) needs the data")
     parsed = parse(formula)
-    spec = _Spec(parsed, data, model, method, se, spread, bins, jitter, level, seed)
-    if spec.model is not None and spec.x is None:
+    spec = _Spec(parsed, data, model, method, se, spread, bins, jitter, level, seed, kind)
+    if spec.model is not None and spec.alone:
         raise ValueError(f"{parsed.text!r}: a model is drawn against a predictor")
 
     col_levels = range(len(spec.cols.levels)) if spec.cols is not None else [None]
