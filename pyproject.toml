@@ -68,6 +68,8 @@ dev = [
     # test_fill_paint's reference interpolates with it.
     "scipy>=1.5.0",
     "matplotlib>=3.0.0",
+    # Rasterises the SVG stills for tests/test_stills.py's comparison with
+    # the renderer (2026-11-28). One wheel, no dependencies of its own.
     "pytest>=8.0.0",
     "pytest-cov>=5.0.0",
     "black>=24.0.0",
@@ -75,6 +77,7 @@ dev = [
     "mypy>=1.10.0",
     "isort>=5.10.0",
     "twine>=5.1.0",
+    "resvg-py>=0.5.0",
 ]
 
 [tool.uv]

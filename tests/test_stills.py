@@ -4,12 +4,14 @@
 The writer is held to the renderer where the two could part: the path is
 the mobject's own points, the stroke width goes through the renderer's
 own constant (read here out of the shader), and the order is the
-family's z_index order. There is no pixel comparison in the suite: the
-development environment has no SVG rasteriser, and one would be a new
-dependency.
+family's z_index order. TestPixels then draws the same frame both ways,
+the still rasterised by resvg (a development dependency, as scipy is for
+the statistics) and the renderer's own picture, and holds the two
+together.
 """
 
 import ast
+import io
 import os
 import re
 import tempfile
@@ -23,6 +25,11 @@ from maniml import (
     BLUE, RED, UP, Circle, Dot, DotCloud, Line, Sphere, Square, Text, VGroup)
 from maniml import stills
 from maniml.stills import StillError, save_svg, to_svg
+
+try:
+    import resvg_py
+except ImportError:   # CI's --no-dev jobs
+    resvg_py = None
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SVG = "{http://www.w3.org/2000/svg}"
@@ -128,6 +135,96 @@ class TestPicture(unittest.TestCase):
             to_svg(Line([0, 0, 0], [1, 1, 1]))
         with self.assertRaisesRegex(StillError, "cannot draw"):
             to_svg(Sphere())
+
+
+@unittest.skipIf(resvg_py is None, "resvg-py is not installed")
+class TestPixels(unittest.TestCase):
+    """The still and the renderer's picture of one frame, pixel for pixel.
+
+    The two antialias differently (resvg by coverage, the renderer by 4x
+    MSAA and a 2x resolve), so an edge pixel may differ and an interior
+    one may not: the frames are held to a small mean difference and to
+    few pixels far apart, which a wrong stroke width, a missing fill, a
+    flipped axis or a wrong order all break (the second test measures
+    the measure).
+    """
+
+    WIDTH, HEIGHT = 960, 540
+    BACKGROUND = "#1c1c1c"
+
+    def _both(self, *mobjects):
+        from PIL import Image
+
+        from maniml import FRAME_HEIGHT, FRAME_WIDTH
+        from maniml.camera.camera import Camera
+
+        camera = Camera(resolution=(self.WIDTH, self.HEIGHT),
+                        background_color=self.BACKGROUND)
+        try:
+            camera.capture(*mobjects)
+            rendered = np.asarray(camera.get_image().convert("RGB"), dtype=float)
+        finally:
+            camera.release()
+        svg = to_svg(*mobjects, frame=(FRAME_WIDTH, FRAME_HEIGHT),
+                     background=self.BACKGROUND)
+        png = bytes(resvg_py.svg_to_bytes(svg_string=svg, width=self.WIDTH))
+        # The frame's width is not a round number of units, so the height
+        # resvg derives can round up a row
+        still = np.asarray(Image.open(io.BytesIO(png)).convert("RGB"),
+                           dtype=float)[:self.HEIGHT]
+        self.assertEqual(still.shape, rendered.shape)
+        return rendered, still
+
+    def _assert_same_picture(self, rendered, still, mean=1.5, far=0.004):
+        difference = np.abs(rendered - still).max(axis=2)
+        self.assertLess(difference.mean(), mean)
+        self.assertLess((difference > 96).mean(), far)
+
+    def test_shapes_strokes_and_fills(self):
+        from maniml import DOWN, LEFT, RIGHT, YELLOW, Triangle
+
+        shapes = VGroup(
+            Circle(stroke_color=RED, stroke_width=8),
+            Square(fill_color=BLUE, fill_opacity=0.6, stroke_color=YELLOW,
+                   stroke_width=4).shift(3 * LEFT),
+            Triangle(fill_color=RED, fill_opacity=1, stroke_width=0).shift(3 * RIGHT),
+            Line(4 * LEFT + 2 * DOWN, 4 * RIGHT + 2.5 * DOWN, stroke_width=2),
+            VGroup(*(Dot([x, 2.5, 0], radius=0.08) for x in np.linspace(-5, 5, 21))),
+        )
+        self._assert_same_picture(*self._both(shapes))
+
+    def test_what_is_wrong_is_far_apart(self):
+        # The measure itself: a stroke twice as wide is not the same picture
+        thin = Circle(stroke_width=8).scale(2)
+        rendered, _ = self._both(thin)
+        _, wide = self._both(Circle(stroke_width=16).scale(2))
+        difference = np.abs(rendered - wide).max(axis=2)
+        self.assertGreater((difference > 96).mean(), 0.008)
+
+    def test_order_and_overlap(self):
+        from maniml import GREEN
+
+        back = Square(fill_color=RED, fill_opacity=1, stroke_width=0).scale(1.5)
+        front = Circle(fill_color=GREEN, fill_opacity=1, stroke_width=0).shift(UP)
+        translucent = Square(fill_color=BLUE, fill_opacity=0.5, stroke_width=6).shift(0.8 * UP + [1, 0, 0])
+        # One family, so the order is the family's: Camera.capture draws
+        # its arguments as given, and it is the scene that sorts top-level
+        # mobjects by z_index
+        group = VGroup(back, front, translucent)
+        self._assert_same_picture(*self._both(group))
+        before, _ = self._both(group)
+        back.z_index = 3
+        rendered, still = self._both(group)
+        self._assert_same_picture(rendered, still)
+        self.assertGreater(np.abs(rendered - before).mean(), 2.0)
+
+    def test_a_plot_with_its_text(self):
+        from maniml.plotting import plot
+
+        rng = np.random.default_rng(3)
+        educ = rng.uniform(8, 20, 80)
+        data = {"educ": educ, "wage": 2 + 1.4 * educ + rng.normal(0, 3, 80)}
+        self._assert_same_picture(*self._both(plot("wage ~ educ", data)))
 
 
 class TestMobjectMethods(unittest.TestCase):
