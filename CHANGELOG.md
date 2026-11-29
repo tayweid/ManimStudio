@@ -5,7 +5,7 @@ interfaces may still change before the first public release.
 
 ## Unreleased
 
-### Scenes
+### Scenes and plots
 
 - **A scene can be a flat file.** A file that calls `Scene()` (or
   `ThreeDScene()`, or `s = Scene()` for a name to reach the scene by) at
@@ -14,6 +14,14 @@ interfaces may still change before the first public release.
   cell, a play inside a cell is still a checkpoint, and a cell that only
   loads data is not a stop. A save that changes only a cell's mark, a
   comment or an editor's stored output replays nothing.
+- **`plot("wage ~ educ", df)`.** A scatter with its least-squares line
+  and the line's 95% band, as ordinary mobjects: `p.line`, `p.points`,
+  `p.axes`, `p.band` and `p.labels` are parts to style and animate by
+  name. The data is anything that gives a column by name (a DataFrame, a
+  dict of arrays). The other flexplot cases are not built yet.
+- **Stills without a scene.** `mobject.save("figure.svg")` writes any
+  flat mobject as an SVG, with no scene, viewer or GPU, and a notebook
+  that honours `_repr_svg_` shows a mobject left as a cell's last value.
 
 ### The app
 

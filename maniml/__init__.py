@@ -30,6 +30,9 @@ from .scene.function_scene import (
     stop_ambient_camera_rotation,
 )
 
+# Statistical plots as mobjects (plotting/plot.py, docs/plot_package_plan.md)
+from .plotting import plot
+
 # Import basic mobjects directly
 from .mobject.mobject import Mobject, Group
 from .mobject.geometry import (

@@ -47,6 +47,36 @@ plan of 2026-11-26, cells run in Knuth's kernel with the verbs silenced
 and a socket message to the viewer, was dropped: its own example failed
 in the kernel, every cell ran twice, and the kernel needed maniml.
 
+## Plots are mobjects, and a still needs no renderer (2026-11-27)
+
+Taylor: "I want it to be built off the basics of maniml's animation
+engine, but for static frames, much like how we build static frames
+already. but in a way that doesn't require all the heavy machinery for
+animations". And: "i don't want to make any decisions that block or make
+harder students being able to run it themselves."
+
+`plot("wage ~ educ", df)` (`maniml/plotting/`) returns a VGroup of
+maniml's own objects with named parts (`axes`, `points`, `line`, `band`,
+`labels`), each carrying a key that two plots of the same data share, so
+a later animation can match one plot's parts to another's. The formula
+follows flexplot; `y ~ x` with numeric `x` is the case built. The
+statistics are numpy's alone (the dependency trim stands) and held to
+scipy's numbers in tests. `maniml/stills.py` writes any flat mobject as
+SVG: a VMobject's quadratics are SVG's `Q` one for one, the stroke width
+goes through the renderer's own constant, the order is the family's
+z_index order. `Mobject.save("x.svg")`, `to_svg()` and `_repr_svg_`
+reach it. Neither needs a scene, the GPU or the Lyon helper.
+
+The plan of 2026-11-26, a separate pure-Python package with its own
+marks, layout and text and a bridge into maniml, published to PyPI
+first, was set aside: it reimplemented what maniml has. Its one real
+argument, student install, is kept open by rules the tests hold
+(`tests/test_stills.py`, `TestImports`): the plots and the stills import
+only the object layer, every label is made by one function
+(`plotting/labels.py`; manimpango, which has no Linux wheel, is what
+keeps maniml off Colab), numpy is the only compiled dependency, and the
+object displays itself.
+
 ## A headless render loads no viewer (2026-11-27)
 
 `maniml/web/__init__.py` imported `WebViewer`, so importing the renderer

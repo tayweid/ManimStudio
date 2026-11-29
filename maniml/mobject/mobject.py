@@ -913,6 +913,34 @@ class Mobject(object):
         self.note_changed_state()
         return self.target
 
+    # Stills: this mobject drawn as a picture with no scene and no
+    # renderer (maniml/stills.py)
+
+    def to_svg(self, **options) -> str:
+        """SVG text for this mobject and its family (stills.to_svg)."""
+        from maniml.stills import to_svg
+
+        return to_svg(self, **options)
+
+    def save(self, path, **options) -> str:
+        """Write this mobject to a file as a still picture. The file's
+        extension names the format; SVG is the one a still writes."""
+        from maniml.stills import StillError, save_svg
+
+        if not str(path).lower().endswith(".svg"):
+            raise StillError(f"save() writes .svg files, not {path!r}")
+        return save_svg(path, self, **options)
+
+    def _repr_svg_(self) -> str | None:
+        """How a notebook shows a mobject left as a cell's last value.
+        None, for what a still cannot draw, leaves the notebook its repr."""
+        from maniml.stills import StillError
+
+        try:
+            return self.to_svg()
+        except StillError:
+            return None
+
     def save_state(self, use_deepcopy: bool = False) -> Self:
         self.saved_state = self.copy(deep=use_deepcopy)
         self.saved_state.target = self.target

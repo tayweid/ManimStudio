@@ -443,22 +443,15 @@ with the orbit gesture (CHANGELOG, "The viewer"; the demo is
   offer and its manifest), which the shell's app had no use for, were
   retired 2026-10-01 (DECISIONS.md); `sw.js` stays as a kill switch for
   the worker browsers installed. Next: Windows, with Knuth's.
-- **Cell-marked scene files.** Stepping runs a whole unit (a `for` loop
-  of plays is one press) and a scene opens on an empty frame because
-  its `self.add(...)` preamble shares the first play's unit. Both
-  dissolve if authors mark pausepoints with `# %%` cells (Knuth's
-  percent format): boundaries stop being an AST guess, the preamble
-  gets its own cell, the `many` stacked chip becomes unnecessary. The
-  engine already execs units flat against the module namespace, so the
-  class is vestigial. Blocks: a script-style file runs on import (exec
-  only the preamble, hand the rest to the unit machinery); CE files
-  must stay the front door; one file would be one scene unless a cell
-  can name one. Not while course production runs on the checkpoint
-  engine. Function scenes (`@Scene def Intro(): play(...)`, 2026-10-08)
-  take the class away without changing boundaries and answer the first
-  and third blocks: the body does not run on import, and each function
-  names its scene. Cells are now only a question of where units break,
-  and could sit inside one.
+- **Following runs** (docs/flat_cells_plan.md, "Following runs instead of
+  saves"). Flat scene files shipped 2026-11-27 (DECISIONS.md, "A file can
+  be a scene when it is flat"), following saves. Left: an optional viewer
+  mode that ignores saves and goes to a cell when the run number in its
+  mark changes (`# %% [3]`, written by Knuth on a cell run). Use flat
+  files in follow-saves first; it may not be needed.
+- **The rest of the plots** (docs/plot_package_plan.md): `y ~ 1`,
+  categories, `+ g`, `| w`, `plot(model)`, a light theme for stills,
+  images in the SVG writer.
 - **Typst text backend** for Tex/MathTex via mitex: kills the texlive
   install burden, faster builds, the same engine as Plass. Independent
   of everything above; do whenever — except that the app above needs it
