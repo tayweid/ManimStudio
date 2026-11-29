@@ -147,3 +147,183 @@ def nice_ticks(low: float, high: float, target: int = 5):
     first = math.floor(low / step + 1e-9) * step
     last = math.ceil(high / step - 1e-9) * step
     return first, last, step
+
+
+@dataclass(frozen=True)
+class LeastSquares:
+    """Least squares of y on the columns of a design matrix."""
+    coefficients: np.ndarray
+    unscaled_covariance: np.ndarray   # (X'X)^-1
+    residual_variance: float
+    df: int                            # residual degrees of freedom
+    n: int
+
+    def predict(self, design) -> np.ndarray:
+        return np.asarray(design, dtype=float) @ self.coefficients
+
+    def mean_interval(self, design, level: float = 0.95):
+        """The interval for the fitted mean at each row of `design`."""
+        design = np.asarray(design, dtype=float)
+        centre = design @ self.coefficients
+        if self.df <= 0:
+            return centre, centre
+        leverage = np.einsum("ij,jk,ik->i", design, self.unscaled_covariance, design)
+        spread = np.sqrt(np.clip(self.residual_variance * leverage, 0.0, None))
+        t = t_quantile(0.5 + level / 2.0, self.df)
+        return centre - t * spread, centre + t * spread
+
+
+def least_squares(design, y) -> LeastSquares:
+    """Fit y on a design matrix whose columns may be collinear (the
+    pseudo-inverse then gives the minimum-norm coefficients)."""
+    design = np.asarray(design, dtype=float)
+    y = np.asarray(y, dtype=float)
+    n, k = design.shape
+    unscaled = np.linalg.pinv(design.T @ design)
+    coefficients = unscaled @ design.T @ y
+    rank = int(np.linalg.matrix_rank(design))
+    df = n - rank
+    residuals = y - design @ coefficients
+    variance = float(residuals @ residuals / df) if df > 0 else 0.0
+    return LeastSquares(coefficients, unscaled, variance, df, n)
+
+
+@dataclass(frozen=True)
+class PolynomialFit:
+    """A least-squares polynomial in x (raw powers, as flexplot's
+    "quadratic" and "cubic" are)."""
+    degree: int
+    fit: LeastSquares
+    centre: float    # x is centred before its powers are taken, for conditioning
+
+    def _design(self, x) -> np.ndarray:
+        x = np.asarray(x, dtype=float) - self.centre
+        return np.vander(x, self.degree + 1, increasing=True)
+
+    @property
+    def n(self) -> int:
+        return self.fit.n
+
+    def predict(self, x) -> np.ndarray:
+        return self.fit.predict(self._design(x))
+
+    def mean_interval(self, x, level: float = 0.95):
+        return self.fit.mean_interval(self._design(x), level)
+
+
+def fit_polynomial(x, y, degree: int) -> PolynomialFit:
+    x = np.asarray(x, dtype=float)
+    centre = float(x.mean())
+    design = np.vander(x - centre, degree + 1, increasing=True)
+    return PolynomialFit(degree, least_squares(design, y), centre)
+
+
+LOESS_SPAN = 0.75      # R's loess, which is ggplot's and so flexplot's
+LOESS_DEGREE = 2
+# The band needs the whole n-by-n smoother matrix; past this many points
+# the curve is drawn without one
+LOESS_BAND_LIMIT = 2000
+
+
+def _loess_rows(x: np.ndarray, at: np.ndarray, span: float, degree: int) -> np.ndarray:
+    """The smoother's rows: `rows @ y` is the loess curve at `at`. Each is
+    the intercept row of a weighted least-squares polynomial about its
+    point, weighted by tricube of distance to the span's nearest points."""
+    n = len(x)
+    q = int(min(n, max(degree + 1, math.ceil(span * n))))
+    rows = np.zeros((len(at), n))
+    for i, x0 in enumerate(at):
+        distance = np.abs(x - x0)
+        reach = np.partition(distance, q - 1)[q - 1]
+        if span > 1:
+            reach *= span
+        if reach <= 0:
+            reach = distance.max() or 1.0
+        weight = np.clip(1.0 - (distance / reach) ** 3, 0.0, None) ** 3
+        design = np.vander(x - x0, degree + 1, increasing=True)
+        weighted = design * weight[:, None]
+        rows[i] = (np.linalg.pinv(design.T @ weighted) @ weighted.T)[0]
+    return rows
+
+
+@dataclass(frozen=True)
+class LoessFit:
+    """A loess curve: local quadratics, tricube weights, three quarters
+    of the points in each window."""
+    x: np.ndarray
+    y: np.ndarray
+    span: float = LOESS_SPAN
+    degree: int = LOESS_DEGREE
+
+    @property
+    def n(self) -> int:
+        return len(self.x)
+
+    def predict(self, at) -> np.ndarray:
+        at = np.atleast_1d(np.asarray(at, dtype=float))
+        return _loess_rows(self.x, at, self.span, self.degree) @ self.y
+
+    def mean_interval(self, at, level: float = 0.95):
+        """The curve's band, by loess's own approximation: the residual
+        variance over delta1 = tr((I-L)'(I-L)), on delta1^2/delta2
+        degrees of freedom."""
+        at = np.atleast_1d(np.asarray(at, dtype=float))
+        rows = _loess_rows(self.x, at, self.span, self.degree)
+        centre = rows @ self.y
+        if self.n > LOESS_BAND_LIMIT:
+            return centre, centre
+        smoother = _loess_rows(self.x, self.x, self.span, self.degree)
+        residual_maker = np.eye(self.n) - smoother
+        gram = residual_maker.T @ residual_maker
+        delta1 = float(np.trace(gram))
+        delta2 = float(np.sum(gram * gram))
+        if delta1 <= 1e-9 or delta2 <= 0:
+            return centre, centre
+        residuals = residual_maker @ self.y
+        variance = float(residuals @ residuals) / delta1
+        spread = np.sqrt(variance * np.sum(rows * rows, axis=1))
+        t = t_quantile(0.5 + level / 2.0, max(delta1 * delta1 / delta2, 1.0))
+        return centre - t * spread, centre + t * spread
+
+
+def fit_loess(x, y, span: float = LOESS_SPAN, degree: int = LOESS_DEGREE) -> LoessFit:
+    return LoessFit(np.asarray(x, dtype=float), np.asarray(y, dtype=float), span, degree)
+
+
+METHODS = ("loess", "lm", "quadratic", "cubic")
+
+
+def fit_curve(x, y, method: str = "loess"):
+    """The curve flexplot's `method` names through (x, y). Too few
+    distinct x for a method falls back to the next simpler one."""
+    if method not in METHODS:
+        raise ValueError(f"method is one of {', '.join(METHODS)}, not {method!r}")
+    x = np.asarray(x, dtype=float)
+    distinct = len(np.unique(x))
+    if distinct < 2:
+        return None
+    if method == "loess" and distinct >= 4:
+        return fit_loess(x, y)
+    degree = {"cubic": 3, "quadratic": 2, "loess": 2}.get(method, 1)
+    degree = min(degree, distinct - 1)
+    if degree <= 1:
+        return fit_line(x, y)
+    return fit_polynomial(x, y, degree)
+
+
+def spread_of(values, spread: str = "quartiles"):
+    """(centre, low, high) of a group, by flexplot's `spread`: the median
+    and the quartiles, or the mean and a standard deviation or a
+    standard error either side."""
+    values = np.asarray(values, dtype=float)
+    if spread == "quartiles":
+        low, centre, high = np.percentile(values, [25, 50, 75])
+        return float(centre), float(low), float(high)
+    mean = float(values.mean())
+    sd = float(values.std(ddof=1)) if len(values) > 1 else 0.0
+    if spread == "stdev":
+        return mean, mean - sd, mean + sd
+    if spread == "sterr":
+        half = 1.96 * sd / math.sqrt(len(values)) if len(values) else 0.0
+        return mean, mean - half, mean + half
+    raise ValueError(f"spread is 'quartiles', 'stdev' or 'sterr', not {spread!r}")

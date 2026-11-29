@@ -5,6 +5,39 @@ deleted — with the reasoning, so none of it gets re-litigated by
 accident. The forward roadmap lives in `TODO.md`; the architecture as
 it stands lives in `CLAUDE.md`. Commit messages carry the finer grain.
 
+## plot() follows flexplot, and draws any model that can predict (2026-11-28)
+
+Taylor, of the cases past `y ~ x`: "if there's an easy way to copy
+flexplot for this, that would be great. i want arbitrary models to
+eventually be included, including interaction terms and such."
+
+The formula and the defaults are flexplot's, read from its source and not
+from memory (docs/plot_package_plan.md has the list and what is left
+out): roles by position, a numeric colour or panel variable cut into
+three equal-count bins labelled "low-high", a number with fewer than five
+values treated as categories, loess as the default curve with its band
+for one curve and none for several, jittered points with medians and
+quartiles at a categorical x, levels ordered by their centres, an outcome
+alone as a histogram or as counts by frequency, and a curve of its own
+for every group and panel. The default curve had been least squares for a
+day; "copy flexplot" settled that open question for loess, with
+`method="lm"` a word away.
+
+A model is anything with `predict(table)`, or a function of a table, so
+the plot knows nothing about how it was fitted: it asks for predictions
+along the plotted variables with the rest held still and draws the answer
+(flexplot's compare.fits). That is what makes "arbitrary models" a
+protocol and not a list: an interaction is just lines of different
+slopes. `lm()` is the one fitter kept here, numpy's least squares by a
+formula with `+`, `:` and `*`, so such a model can be fitted where
+nothing else is installed; the dependency trim stands, and loess, the
+polynomial fits and the bands are numpy's too, held to scipy and to
+long-hand arithmetic in tests.
+
+A plot is now a group of panels. One panel's parts are also the plot's
+own (`p.line`, `p.points`); with several, they are reached through
+`p.panels[i]`, since a mobject has one place in a family.
+
 ## A file can be a scene when it is flat (2026-11-27)
 
 Amends "A scene can be a function; a file cannot be a scene"

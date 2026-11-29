@@ -14,11 +14,22 @@ interfaces may still change before the first public release.
   cell, a play inside a cell is still a checkpoint, and a cell that only
   loads data is not a stop. A save that changes only a cell's mark, a
   comment or an editor's stored output replays nothing.
-- **`plot("wage ~ educ", df)`.** A scatter with its least-squares line
-  and the line's 95% band, as ordinary mobjects: `p.line`, `p.points`,
-  `p.axes`, `p.band` and `p.labels` are parts to style and animate by
-  name. The data is anything that gives a column by name (a DataFrame, a
-  dict of arrays). The other flexplot cases are not built yet.
+- **`plot("wage ~ educ + union | region", df)`.** Statistical plots as
+  ordinary mobjects, by flexplot's formula: the first variable is the x
+  axis, a second is colour, and after `|` come panel columns and rows.
+  A numeric x gets a scatter and a loess curve with its band
+  (`method="lm"`, `"quadratic"`, `"cubic"`); a categorical x jittered
+  points with each level's median and quartiles; an outcome alone
+  (`y ~ 1`) a histogram, or bars of counts. Numeric colour and panel
+  variables are cut into three bins. `p.line`, `p.points`, `p.axes`,
+  `p.band`, `p.bars`, `p.legend` and `p.panels[i]` are parts to style
+  and animate by name.
+- **Fitted models on a plot.** `plot("wage ~ educ + union", df, model=m)`
+  draws a model's predictions over the data, the columns it does not
+  show held still. A model is anything with `predict(table)` or a
+  function of a table. `lm("wage ~ educ * union + region", df)` fits one
+  by least squares, interactions included, and `plot(m)` chooses its
+  plot.
 - **Stills without a scene.** `mobject.save("figure.svg")` writes any
   flat mobject as an SVG, with no scene, viewer or GPU, and a notebook
   that honours `_repr_svg_` shows a mobject left as a cell's last value.

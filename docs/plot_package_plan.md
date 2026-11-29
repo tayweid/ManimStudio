@@ -95,18 +95,78 @@ p.save("wage.svg")
 - **A figure is a group.** Combining plots is `VGroup(p, q)` after positioning
   them, as with any mobjects.
 
-The first version covers five cases:
+Built on 2026-11-28, with flexplot's rules read from its source
+(github.com/dustinfife/flexplot, `R/flexplot.R` and its helpers). Taylor:
+"if there's an easy way to copy flexplot for this, that would be great. i
+want arbitrary models to eventually be included, including interaction
+terms and such."
 
 | Formula | Picture |
 | --- | --- |
-| `y ~ 1` | the distribution of `y`: a histogram, or bars if categorical |
-| `y ~ x`, numeric `x` | scatter with a fitted line and its band |
-| `y ~ g`, categorical `g` | jittered points with each group's centre and interval |
-| `y ~ x + g` | scatter coloured by group, one line per group |
-| `... \| w` | any of the above, one panel per level of `w` |
+| `y ~ 1`, numeric `y` | a histogram: half as many bins as distinct values, thirty at most |
+| `y ~ 1`, categorical `y` | bars of counts, the most common first |
+| `y ~ x`, numeric `x` | scatter with a loess curve and its band |
+| `y ~ x`, categorical `x` | jittered points, each level's median and quartiles, levels in order of their medians |
+| `y ~ x + g` | the same coloured by `g`, a curve for each group (or its centres joined), a legend |
+| `... \| a + b` | a panel per level: `a` across, `b` down, on shared axes |
 
-Then `plot(model)` for a fitted model: the same pictures, with the model's own
-predictions in place of the default line.
+The rules, as flexplot has them:
+
+- **Roles by position.** The first variable after `~` is the x axis, the
+  second is colour, the first after `|` is panel columns and the second
+  panel rows.
+- **A numeric variable in a colour or panel slot is binned**: three
+  equal-count bins (`bins=`), labelled "low-high".
+- **A number with fewer than five distinct values is categories**, in
+  its own order.
+- **`method=`** is the curve through a numeric x: `"loess"` (the default,
+  local quadratics over three quarters of the points), `"lm"`,
+  `"quadratic"`, `"cubic"`.
+- **`se=`**: the band shows for one curve and not for several, unless
+  asked.
+- **`spread=`** marks a categorical x's levels: `"quartiles"` (median and
+  quartiles), `"stdev"`, `"sterr"`.
+- **Each group and each panel gets a curve of its own.** No curve is
+  shared.
+
+### Models
+
+`plot("y ~ x + g | a", data, model=m)` draws a fitted model's predictions
+in place of the plot's own curve (flexplot's `compare.fits`). A model is
+anything with `predict(table)`, which a statsmodels formula result is, or
+a plain function of a table. The plot asks it along the x axis in each
+group and panel, a binned variable at its bin's mean, and every column
+the plot does not show held still: a number at its mean, anything else at
+its first value. An interaction shows as lines of different slopes.
+
+`lm("wage ~ educ * union + region", data)` is the one fitter that lives
+here: least squares with numpy, by a formula with `+`, `:` and `*`,
+categories coded as indicators against their first level. It is there so
+a model with an interaction can be fitted and drawn with nothing else
+installed. `plot(m)` for one of these chooses the plot's formula by
+flexplot's rule: numeric predictors first, then the categories with the
+most levels; the first on the axis, the next two as panels, a fourth as
+colour.
+
+### What of flexplot is not here
+
+- A categorical outcome against a predictor: the association plot and
+  the logistic curve. It says so.
+- `ghost.line`, the reference panel's curve repeated in the others.
+- Two models side by side (`model2`), and a model's own band.
+- `method="rlm"`, `"poisson"`, `"Gamma"`; `plot.type` (density, qq,
+  boxplot); `related`; `sample`.
+- `visualize()`'s residual plots.
+
+Where this departs from it:
+
+- A model's predictions are asked for on an even grid of the x axis.
+  flexplot predicts at the observed rows and averages within bins.
+- `sterr` divides by the square root of n. flexplot's code divides by
+  n - 1.
+- A panel's first variable is always columns. flexplot's automatic
+  formula for a model puts its second-ranked predictor on rows; here it
+  is the first panel variable.
 
 Rules that come from maniml's dependency list (`DECISIONS.md`, "The dependency
 trim"):
@@ -169,14 +229,16 @@ now:
 
 ## Build order
 
-1. The SVG writer for `VMobject`s, with `save` and the comparison test.
-2. `plot("y ~ x", df)`: scatter, least-squares line and band, as a mobject
-   with named, keyed parts. Use it in a lecture.
-3. The other four cases, in whatever order the lectures ask for them.
-4. `plot(model)`.
-5. `DotCloud` and images in the SVG writer, and the light theme.
-6. The import test of rule 1, and the label helper of rule 2. Write these with
-   step 1 and 2, not after.
+1. The SVG writer for `VMobject`s, with `save`. Done 2026-11-27, and held
+   to the renderer pixel for pixel since 2026-11-28 (resvg, a development
+   dependency).
+2. `plot("y ~ x", df)` as a mobject with named, keyed parts. Done
+   2026-11-27.
+3. The other cases, groups and panels, by flexplot's rules. Done
+   2026-11-28.
+4. `plot(..., model=m)`, `lm` and `plot(m)`. Done 2026-11-28.
+5. Left: images in the SVG writer, the light theme, and the list under
+   "What of flexplot is not here".
 
 ## Knuth
 
@@ -199,15 +261,19 @@ that change can wait for student install.
 - No matplotlib or seaborn compatibility layer.
 - No interactive output such as hover or zoom.
 - No 3D in the SVG writer.
-- Not a full port of flexplot.
+- Not a full port of flexplot: its formula and defaults, not every option.
 
 ## Open questions for Taylor
 
-1. The default line for `y ~ x`: straight least squares, or a smoother.
-   flexplot defaults to loess.
-2. Separate `Dot`s or one `DotCloud` for the points.
-3. Where `plot` lives and whether `from maniml import *` exports it. maniml's
-   namespace tracks ManimCE's, so read `tests/ce_conformance/` first.
+1. Whether a plot built for a white page should be a theme of `plot()` or
+   of the still (`maniml/utils/print_colors.py` already moves a dark
+   scene onto white).
+2. Which of "What of flexplot is not here" the lectures need first.
+
+Settled: the default curve is loess, flexplot's (2026-11-28). The points
+are separate `Dot`s at every size, since only separate dots animate one by
+one; a `DotCloud` option waits for a dataset that needs it. `plot` and
+`lm` are exported by `from maniml import *`.
 
 ## What changed from the first version
 

@@ -449,9 +449,10 @@ with the orbit gesture (CHANGELOG, "The viewer"; the demo is
   mode that ignores saves and goes to a cell when the run number in its
   mark changes (`# %% [3]`, written by Knuth on a cell run). Use flat
   files in follow-saves first; it may not be needed.
-- **The rest of the plots** (docs/plot_package_plan.md): `y ~ 1`,
-  categories, `+ g`, `| w`, `plot(model)`, a light theme for stills,
-  images in the SVG writer.
+- **The rest of flexplot** (docs/plot_package_plan.md, "What of flexplot
+  is not here"): a categorical outcome against a predictor, ghost lines,
+  two models side by side, a model's band, residual plots. And for
+  stills: a light theme, images in the SVG writer.
 - **Typst text backend** for Tex/MathTex via mitex: kills the texlive
   install burden, faster builds, the same engine as Plass. Independent
   of everything above; do whenever — except that the app above needs it
