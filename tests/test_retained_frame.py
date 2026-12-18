@@ -38,7 +38,7 @@ same objects.
 Record with ``python -m tests.test_retained_frame --record`` (or
 MANIML_RECORD_GOLDENS=1 under any unittest invocation); only the cases
 that ran are rewritten. A golden may move only for a reason the commit
-that re-records it names. The episode cases skip when the econ-0100
+that re-records it names. The episode cases skip when the econ0100
 checkout is absent; the TeX quality cases skip when TeX is absent or its
 glyphs differ from the recording's.
 """
@@ -105,7 +105,7 @@ PINNED_ENV = ("MANIML_BORDER_GENERATOR", "MANIML_FILL", "MANIML_SURFACE", "MANIM
               "MANIML_PATCH_SOURCE", "MANIML_NET_RUNS", "MANIML_RENDER_CACHE", "MANIML_RENDERER")
 # The course episodes the plan's gates are measured on, with the checkpoint
 # each gate names: EpisodeB2's 8.a and PriceDiscovery's 3.a.4.
-EPISODES_ROOT = Path(os.environ.get("MANIML_EPISODES", Path.home() / "Projects" / "econ-0100"))
+EPISODES_ROOT = Path(os.environ.get("MANIML_EPISODES", Path.home() / "Projects" / "econ0100"))
 EPISODES = {
     "EpisodeB2": ("Blocks/B2_Supply/03_Code.py", 307),
     "PriceDiscovery": ("Blocks/B3_Equilibrium/Animate.py", 63),
@@ -571,7 +571,7 @@ class EpisodeGoldens:
         relative, cls.checkpoint = EPISODES[cls.EPISODE]
         cls.path = EPISODES_ROOT / relative
         if not cls.path.exists():
-            raise unittest.SkipTest(f"no econ-0100 checkout: {cls.path} is absent")
+            raise unittest.SkipTest(f"no econ0100 checkout: {cls.path} is absent")
         cls.input = {"source": hashlib.sha256(cls.path.read_bytes()).hexdigest()}
         cls.golden = GoldenFile("episodes")
         recorded = cls.golden.cases.get(cls.EPISODE)
