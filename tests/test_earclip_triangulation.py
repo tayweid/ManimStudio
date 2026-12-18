@@ -5,11 +5,11 @@ from unittest.mock import patch
 
 import numpy as np
 
-from maniml.mobject.geometry import Polygon, Square
-from maniml.mobject.types.vectorized_mobject import VMobject
-from maniml.mobject.types.vmobject_3d import VMobject3D
+from manims.mobject.geometry import Polygon, Square
+from manims.mobject.types.vectorized_mobject import VMobject
+from manims.mobject.types.vmobject_3d import VMobject3D
 from tests.gl_reference_shader_wrapper import VShaderWrapper
-from maniml.utils.space_ops import earclip_triangulation
+from manims.utils.space_ops import earclip_triangulation
 
 
 def covered(vertices, indices, point):

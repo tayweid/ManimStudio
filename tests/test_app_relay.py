@@ -13,8 +13,8 @@ from types import SimpleNamespace
 from websockets.exceptions import ConnectionClosed
 from websockets.sync.client import connect as ws_connect
 
-from maniml.web.app import AppServer
-from maniml.web.server import bind_loopback
+from manims.web.app import AppServer
+from manims.web.server import bind_loopback
 
 
 class RelayFailureTests(unittest.TestCase):

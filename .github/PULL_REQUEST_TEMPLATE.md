@@ -1,4 +1,4 @@
-<!-- Thank you for contributing to ManimLive. See CONTRIBUTING.md. -->
+<!-- Thank you for contributing to ManimStudio. See CONTRIBUTING.md. -->
 
 ## What changes, and why?
 

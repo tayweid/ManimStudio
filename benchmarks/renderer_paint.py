@@ -4,10 +4,10 @@ import json
 from pathlib import Path
 import numpy as np
 
-from maniml.mobject.geometry import Square
-from maniml.web.fill_paint import build_paint, evaluate_paint
-from maniml.web.geometry import GeometryCache, serialize_scene, parse_geometry_message
-from maniml.web.wgpu_renderer import WgpuRenderer
+from manims.mobject.geometry import Square
+from manims.web.fill_paint import build_paint, evaluate_paint
+from manims.web.geometry import GeometryCache, serialize_scene, parse_geometry_message
+from manims.web.wgpu_renderer import WgpuRenderer
 from tests.renderer_fixtures import build_scene, get_fixture
 
 

@@ -1,6 +1,6 @@
 # Security policy
 
-ManimLive is alpha software with a single maintainer and no published release
+ManimStudio is alpha software with a single maintainer and no published release
 yet. Security-sensitive interfaces and defaults are expected to remain
 conservative even when compatibility escape hatches are available.
 
@@ -21,17 +21,17 @@ mitigation.
 
 ### Scene files are trusted code
 
-A ManimLive scene is a Python program. Loading it executes its module-level
+A ManimStudio scene is a Python program. Loading it executes its module-level
 code, and running it may invoke Python packages and external tools such as TeX
 and ffmpeg. Scene subprocesses isolate crashes; they are not an operating-system
 sandbox. Only open scene files you would be willing to run with Python directly.
 
-Scenes opened through `maniml app` run in a dedicated process group. Normal app
+Scenes opened through `manims app` run in a dedicated process group. Normal app
 exit, Ctrl-C, and SIGTERM terminate the scene and its descendant processes with
 bounded escalation. This cleanup prevents accidentally orphaned tools; it does
 not constrain a malicious scene or turn the process group into a sandbox.
 
-`maniml app DIR` treats `DIR` as the authorized scene root. It rejects files
+`manims app DIR` treats `DIR` as the authorized scene root. It rejects files
 outside that root by default, including symlinks that resolve outside it. The
 `--allow-outside-root` option is an explicit compatibility escape hatch. The
 Claerbout shell's engine runs with it: every path that reaches the page there
@@ -42,7 +42,7 @@ other pages out.
 Scene files may refer to images, vectors, and sounds by HTTP(S) URL. Those
 downloads have a 15-second socket timeout, a 60-second transfer deadline, and a
 256 MiB per-asset limit. Completed downloads are cached by URL and promoted
-atomically; failed or truncated responses are discarded. ManimLive does not
+atomically; failed or truncated responses are discarded. ManimStudio does not
 authenticate remote asset publishers or promise that a URL's content is safe,
 so scene authors remain responsible for the URLs they use.
 
@@ -50,7 +50,7 @@ so scene authors remain responsible for the URLs they use.
 
 Binding a service to loopback prevents remote network access, but websites
 loaded in a browser can still attempt connections to localhost. **The Origin
-check is what stops them.** Every ManimLive server — the app's control channel
+check is what stops them.** Every ManimStudio server — the app's control channel
 and each scene viewer — serves its page and accepts its WebSocket on one
 loopback port, and completes a handshake only when the request carries that
 server's exact origin (`http://localhost:<port>` or `http://127.0.0.1:<port>`,
@@ -61,7 +61,7 @@ request with no `Origin` at all is refused for the same reason: it is not the
 page this server handed out.
 
 There is no capability token, and the address (`http://localhost:8685/` for a
-terminal's `maniml app`; ManimLive.app's engine is on the shell's own port)
+terminal's `manims app`; ManimStudio.app's engine is on the shell's own port)
 carries no secret. That is a deliberate narrowing of the threat model rather
 than an oversight, so it is worth stating what it does and does not cover:
 
@@ -80,7 +80,7 @@ the authority to run Python as you, that price bought very little, so the
 token was removed.
 
 Scene root confinement is unchanged and is the boundary that still matters
-in daily use: `maniml app DIR` rejects paths outside `DIR`, including symlinks
+in daily use: `manims app DIR` rejects paths outside `DIR`, including symlinks
 that resolve outside it, unless `--allow-outside-root` is given.
 
 The toolbar's native picker is reachable only over the control channel. A file
@@ -90,7 +90,7 @@ anything else. Cancellation grants nothing.
 
 That grant now outlives the process. The landing page is a list of files you
 have opened before, so an entry you cannot click is worse than no entry: the
-app records opened paths in `~/.maniml_recents.json` and treats the files
+app records opened paths in `~/.manims_recents.json` and treats the files
 listed there as still openable when it next starts. The effect is that root
 confinement covers files you named yourself through a dialog, in addition to
 everything under the launch directory. Deleting an entry from that file — or

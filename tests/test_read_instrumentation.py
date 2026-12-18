@@ -3,8 +3,8 @@
 
 import unittest
 
-from maniml import RIGHT, Scene, Square, ValueTracker
-from maniml.performance import performance
+from manims import RIGHT, Scene, Square, ValueTracker
+from manims.performance import performance
 
 
 class ReadCounters(unittest.TestCase):

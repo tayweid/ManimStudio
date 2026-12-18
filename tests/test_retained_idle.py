@@ -10,12 +10,12 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from maniml.constants import BLUE, DOWN, GREEN, RED, RIGHT, UP, YELLOW
-from maniml.mobject.geometry import Square
-from maniml.mobject.three_dimensions import Sphere
-from maniml.utils import programs
-from maniml.web import generated_geometry
-from maniml.web.geometry import parse_geometry_message
+from manims.constants import BLUE, DOWN, GREEN, RED, RIGHT, UP, YELLOW
+from manims.mobject.geometry import Square
+from manims.mobject.three_dimensions import Sphere
+from manims.utils import programs
+from manims.web import generated_geometry
+from manims.web.geometry import parse_geometry_message
 from tests.renderer_fixtures import build_scene
 from tests.test_retained_frame import RENDERERS, GoldenCase, Lockstep, requires_lyon, tick, updater_scene
 
@@ -74,7 +74,7 @@ class UnchangedFramesFromRows(UnchangedFrames):
 
     def setUp(self):
         super().setUp()
-        self.enterContext(patch.dict(os.environ, MANIML_PATCH_SOURCE="rows"))
+        self.enterContext(patch.dict(os.environ, MANIMS_PATCH_SOURCE="rows"))
 
 
 def net_runs_scene():
@@ -92,7 +92,7 @@ def net_runs_scene():
 
 @requires_lyon
 class UnchangedNetRuns(GoldenCase):
-    """The same paths on frames holding runs of nets (MANIML_NET_RUNS=1,
+    """The same paths on frames holding runs of nets (MANIMS_NET_RUNS=1,
     the default the Default and Phase B ship; rows the patch source), and
     through what replaces the cache's state or the retained frame's under
     them: a renegotiation of the format and back, a restart, a zoom and
@@ -102,7 +102,7 @@ class UnchangedNetRuns(GoldenCase):
 
     def setUp(self):
         self.enterContext(patch.object(generated_geometry, "_TEXTURE_BY_HASH", {}))
-        self.enterContext(patch.dict(os.environ, MANIML_NET_RUNS="1", MANIML_PATCH_SOURCE="rows"))
+        self.enterContext(patch.dict(os.environ, MANIMS_NET_RUNS="1", MANIMS_PATCH_SOURCE="rows"))
         self.addCleanup(programs.set_override, None)
 
     def settles(self, lock, label, renderer):

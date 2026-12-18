@@ -13,25 +13,25 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image
 
-from maniml.constants import BLUE, GREEN, LEFT, RED, RIGHT
-from maniml.mobject.geometry import Circle, Square
-from maniml.mobject.types.vectorized_mobject import VMobject
-from maniml.mobject.types.image_mobject import ImageMobject
-from maniml.mobject.types.surface import Surface, TexturedSurface
-from maniml.web.generated_geometry import serialize_generated_frame
-from maniml.web.geometry import GeometryCache, _jsonable, parse_geometry_message, serialize_scene
-from maniml.web.triangle_geometry import LyonFillTessellator, _packaged_library
-from maniml.web.triangle_scene import (
+from manims.constants import BLUE, GREEN, LEFT, RED, RIGHT
+from manims.mobject.geometry import Circle, Square
+from manims.mobject.types.vectorized_mobject import VMobject
+from manims.mobject.types.image_mobject import ImageMobject
+from manims.mobject.types.surface import Surface, TexturedSurface
+from manims.web.generated_geometry import serialize_generated_frame
+from manims.web.geometry import GeometryCache, _jsonable, parse_geometry_message, serialize_scene
+from manims.web.triangle_geometry import LyonFillTessellator, _packaged_library
+from manims.web.triangle_scene import (
     LeafContext, TriangleFrame, TriangleMeshCache, UnsupportedPrototype, _border_hull, draw_order,
     mesh_mobject, planar_coordinates, prepare_leaf, prepare_triangle_frame, projection_scale_bound,
 )
 from tests.renderer_fixtures import build_scene, closed_contours
 
 # These tests write into public arrays directly, on purpose, to prove the
-# byte comparison sees the edit. That comparison is the MANIML_RENDER_CACHE=bytes
+# byte comparison sees the edit. That comparison is the MANIMS_RENDER_CACHE=bytes
 # policy, and the verify mode of the default revision policy; the revision
 # contract itself is covered by tests/test_render_cache_revision.py.
-bytes_policy = patch.dict(os.environ, {"MANIML_RENDER_CACHE": "bytes"})
+bytes_policy = patch.dict(os.environ, {"MANIMS_RENDER_CACHE": "bytes"})
 
 
 def draw_area(draw):
@@ -45,7 +45,7 @@ def draw_bounds(draw):
                      draw.vertices["point"][:, :2].max(axis=0)])
 
 
-@unittest.skipUnless(os.environ.get("MANIML_LYON_LIBRARY") or _packaged_library(),
+@unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY") or _packaged_library(),
                      "Lyon helper is neither packaged nor explicitly built")
 class GeneratedSceneGeometry(unittest.TestCase):
     def setUp(self):
@@ -111,7 +111,7 @@ class GeneratedSceneGeometry(unittest.TestCase):
         before = self.prepare().draws[0]
         old_vertices = before.vertices.copy()
         self.path.data["fill_rgba"][:] = [.2, .4, .8, .3]
-        with patch("maniml.web.triangle_scene._generate_mesh",
+        with patch("manims.web.triangle_scene._generate_mesh",
                    side_effect=AssertionError("paint regenerated geometry")):
             updated = self.prepare()
         after = updated.draws[0]
@@ -258,13 +258,13 @@ class GeneratedSceneGeometry(unittest.TestCase):
         self.assertEqual(source.raw_data.tobytes(), self.path.data.tobytes())
         self.assertEqual(previous.nbytes, sum(a.nbytes for a in (
             *source.arrays(), previous.vertices, previous.indices)))
-        with patch("maniml.web.border_geometry._border_density",
+        with patch("manims.web.border_geometry._border_density",
                    side_effect=AssertionError("fresh canonical snapshot was discarded")):
             self.scene.camera.frame.scale(.92)
             self.prepare()
 
     def test_nonplanar_outline_requires_defined_surface_and_preserves_world_z(self):
-        from maniml.mobject.types.vmobject_3d import VMobject3D
+        from manims.mobject.types.vmobject_3d import VMobject3D
         path = VMobject(fill_opacity=.5, stroke_width=0).set_points_as_corners(
             [[-1, -1, 0], [1, -1, 0], [1, 1, 1], [-1, 1, 0], [-1, -1, 0]])
         path.get_shader_data()
@@ -287,13 +287,13 @@ class GeneratedSceneGeometry(unittest.TestCase):
         self.assertEqual(path.data.tobytes(), source)
 
     def test_border_cpu_batch_chunks_do_not_reject_valid_individual_objects(self):
-        from maniml.web.border_geometry import emit_border_triangles
+        from manims.web.border_geometry import emit_border_triangles
         other = self.path.copy().shift([.2, .1, 0])
         scene = build_scene(self.path, other)
         # Each square has eight border triangles; the shared CPU operation must
         # split a sixteen-triangle aggregate when its chunk capacity is eight.
-        with patch("maniml.web.triangle_scene.MAX_BORDER_TRIANGLES", 8), patch(
-                "maniml.web.triangle_scene.emit_border_triangles", wraps=emit_border_triangles) as emit:
+        with patch("manims.web.triangle_scene.MAX_BORDER_TRIANGLES", 8), patch(
+                "manims.web.triangle_scene.emit_border_triangles", wraps=emit_border_triangles) as emit:
             frame = prepare_triangle_frame(scene, self.tessellator, mesh_cache=self.cache,
                                            fill_borders=True)
             self.assertEqual(emit.call_count, 2)
@@ -301,7 +301,7 @@ class GeneratedSceneGeometry(unittest.TestCase):
         self.assertTrue(all(draw.coverage for draw in frame.draws))
         # Reuse does not invoke vector emission at all, including its grouped
         # preparation path. Each object retains its own immutable output.
-        with patch("maniml.web.triangle_scene.emit_border_triangles",
+        with patch("manims.web.triangle_scene.emit_border_triangles",
                    side_effect=AssertionError("cached border was emitted")):
             repeated = prepare_triangle_frame(scene, self.tessellator, mesh_cache=self.cache,
                                                fill_borders=True)
@@ -328,7 +328,7 @@ class GeneratedSceneGeometry(unittest.TestCase):
             wire_cache = GeometryCache()
             # The mesh path's frame above, sent: Phase A's fill, named since
             # the default's is patches (2026-10-07).
-            with patch.dict(os.environ, MANIML_FILL="meshes"):
+            with patch.dict(os.environ, MANIMS_FILL="meshes"):
                 first, payload = parse_geometry_message(serialize_scene(scene, wire_cache, renderer="triangles"))
                 second, repeated = parse_geometry_message(serialize_scene(scene, wire_cache, renderer="triangles"))
             self.assertEqual([b["pipeline"] for b in first["batches"]], ["texsurface_depth", "surface", "image"])
@@ -380,7 +380,7 @@ class GeneratedSceneGeometry(unittest.TestCase):
                 assembled.add_leaf(leaf)
             self.assertEqual((assembled.limitations, assembled.texture_data, assembled.source_bytes),
                              (frame.limitations, frame.texture_data, frame.source_bytes))
-            with patch.dict("maniml.web.geometry._TEXTURE_BY_HASH", clear=True):
+            with patch.dict("manims.web.geometry._TEXTURE_BY_HASH", clear=True):
                 message = serialize_generated_frame(frame, scene.camera.uniforms)
                 self.assertEqual(serialize_generated_frame(assembled, scene.camera.uniforms), message)
             header, data = parse_geometry_message(message)

@@ -6,9 +6,9 @@
 // instead of asserted in prose. Run by tests/test_rail_sim.py.
 "use strict";
 const path = require("path");
-const STATIC = path.join(__dirname, "..", "maniml", "web", "static");
-const ManimlRail = require(path.join(STATIC, "rail.js"));
-const ManimlPresentation = require(path.join(STATIC, "presentation.js"));
+const STATIC = path.join(__dirname, "..", "manims", "web", "static");
+const ManimsRail = require(path.join(STATIC, "rail.js"));
+const ManimsPresentation = require(path.join(STATIC, "presentation.js"));
 
 // ---- a minimal DOM ----
 class Style {
@@ -112,7 +112,7 @@ const kinds = (dom) => timeline(dom).map((m) =>
   (m.cls.has("start") ? "start" : m.cls.has("end") ? "end" : m.cls.has("tick") ? "tick" : "dot")
   + (m.cls.has("future") ? "?" : "") + (m.cls.has("many") ? "*" : ""));
 function makeRail(dom, clicks = [], futureClicks = []) {
-  return ManimlRail.create({
+  return ManimsRail.create({
     document: dom.doc, railEl: dom.railEl, body: dom.body,
     env: () => {}, width: () => 400,
     onChipClick: (i) => clicks.push(i),
@@ -270,7 +270,7 @@ function makeRail(dom, clicks = [], futureClicks = []) {
   {
     const dom = makeDom();
     const calls = [];
-    const rail = ManimlRail.create({
+    const rail = ManimsRail.create({
       document: dom.doc, railEl: dom.railEl, body: dom.body,
       env: () => {}, width: () => 400, onChipClick: () => {}, onFutureChipClick: () => {},
       scrub: { enabled: () => true,
@@ -307,36 +307,36 @@ function makeRail(dom, clicks = [], futureClicks = []) {
         { index: 2, time: 0.12, stop: true, loop: false, chip_unit: 2 },
       ],
     };
-    ManimlPresentation.load(video, meta, {
+    ManimsPresentation.load(video, meta, {
       onUpdate: (i) => events.push(["update", i]),
       onMove: (from, to, back) => events.push(["move", from, to, back]),
       onRest: (i) => events.push(["rest", i]),
     });
-    ManimlPresentation.seekCheckpoint(0);
+    ManimsPresentation.seekCheckpoint(0);
     check("playback: seek(0) stays at 0 despite a duplicate timestamp",
-      ManimlPresentation.currentIndex(), 0);
+      ManimsPresentation.currentIndex(), 0);
 
-    ManimlPresentation.playToNextStop();
+    ManimsPresentation.playToNextStop();
     check("playback: RIGHT targets the NEXT stop, not the twin at t=0",
       events[events.length - 1], ["move", 0, 1, false]);
     await sleep(250);   // the tick loop arrives (same timestamp: instant)
     check("playback: arrival lands exactly on index 1",
-      [ManimlPresentation.currentIndex(),
+      [ManimsPresentation.currentIndex(),
        events[events.length - 1]], [1, ["rest", 1]]);
 
-    ManimlPresentation.playToNextStop();   // 1 -> 2, a real scrub
+    ManimsPresentation.playToNextStop();   // 1 -> 2, a real scrub
     await sleep(500);
     check("playback: scrub forward arrives at 2",
-      ManimlPresentation.currentIndex(), 2);
+      ManimsPresentation.currentIndex(), 2);
 
-    ManimlPresentation.playToPreviousStop();  // back to 1, back=true
+    ManimsPresentation.playToPreviousStop();  // back to 1, back=true
     const backMove = events.filter((e) => e[0] === "move").pop();
     check("playback: LEFT announces back=true",
       backMove.slice(0, 4), ["move", 2, 1, true]);
     await sleep(500);
     check("playback: reverse arrives at 1",
-      ManimlPresentation.currentIndex(), 1);
-    ManimlPresentation.unload();
+      ManimsPresentation.currentIndex(), 1);
+    ManimsPresentation.unload();
   }
 
   // ---- Scene 5: an arrow mid-move acts now, and never piles up ----
@@ -349,52 +349,52 @@ function makeRail(dom, clicks = [], futureClicks = []) {
       checkpoints: [0, 1, 2, 3].map((i) =>
         ({ index: i, time: i, stop: true, loop: false, chip_unit: i })),
     };
-    ManimlPresentation.load(video, meta, {
+    ManimsPresentation.load(video, meta, {
       onUpdate: (i) => events.push(["update", i]),
       onMove: (from, to, back) => events.push(["move", from, to, back]),
       onRest: (i) => events.push(["rest", i]),
       onTime: (t) => times.push(t),
     });
-    ManimlPresentation.seekCheckpoint(0);
-    ManimlPresentation.playToNextStop();         // 0 -> 1, a second long
+    ManimsPresentation.seekCheckpoint(0);
+    ManimsPresentation.playToNextStop();         // 0 -> 1, a second long
     await sleep(150);
     check("interrupt: the clock is reported while it moves",
       times.length > 0 && times[times.length - 1] > 0 && times[times.length - 1] < 1, true);
-    ManimlPresentation.playToNextStop();         // RIGHT mid-move: land now
+    ManimsPresentation.playToNextStop();         // RIGHT mid-move: land now
     check("interrupt: RIGHT mid-move lands on the pausepoint it was going to",
-      [ManimlPresentation.currentIndex(), events[events.length - 1]], [1, ["rest", 1]]);
+      [ManimsPresentation.currentIndex(), events[events.length - 1]], [1, ["rest", 1]]);
     await sleep(100);
     check("interrupt: and stays there — no second move queued",
-      [ManimlPresentation.currentIndex(), events.filter((e) => e[0] === "move").length],
+      [ManimsPresentation.currentIndex(), events.filter((e) => e[0] === "move").length],
       [1, 1]);
 
-    ManimlPresentation.playToNextStop();         // 1 -> 2
+    ManimsPresentation.playToNextStop();         // 1 -> 2
     await sleep(150);
-    ManimlPresentation.playToPreviousStop();     // LEFT mid-move: back to 1
+    ManimsPresentation.playToPreviousStop();     // LEFT mid-move: back to 1
     check("interrupt: LEFT mid-move returns to the pausepoint it left",
-      [ManimlPresentation.currentIndex(), events[events.length - 1],
+      [ManimsPresentation.currentIndex(), events[events.length - 1],
        video.currentTime < 1], [1, ["rest", 1], true]);
 
-    ManimlPresentation.playToNextStop();         // 1 -> 2 again
+    ManimsPresentation.playToNextStop();         // 1 -> 2 again
     await sleep(150);
-    ManimlPresentation.seekCheckpoint(3);        // a click on the rail mid-move
+    ManimsPresentation.seekCheckpoint(3);        // a click on the rail mid-move
     check("interrupt: a seek mid-move ends the move where it seeks",
-      [ManimlPresentation.currentIndex(), events[events.length - 1]], [3, ["rest", 3]]);
+      [ManimsPresentation.currentIndex(), events[events.length - 1]], [3, ["rest", 3]]);
 
     // The mouse scrubbing the rail: the picture at any time, the release
     // on the checkpoint nearest it.
-    ManimlPresentation.playToPreviousStop();     // 3 -> 2
+    ManimsPresentation.playToPreviousStop();     // 3 -> 2
     await sleep(150);
-    ManimlPresentation.scrubTo(1.3);
+    ManimsPresentation.scrubTo(1.3);
     check("scrub: a scrub mid-move ends the move, the picture at the time",
-      [ManimlPresentation.currentIndex(), events[events.length - 1], video.currentTime],
+      [ManimsPresentation.currentIndex(), events[events.length - 1], video.currentTime],
       [3, ["rest", 3], 1.3]);
     await sleep(100);
     check("scrub: the ticker leaves a scrubbed picture alone", video.currentTime, 1.3);
-    ManimlPresentation.seekCheckpoint(1);
+    ManimsPresentation.seekCheckpoint(1);
     check("scrub: the release parks where the rail says",
-      [ManimlPresentation.currentIndex(), events[events.length - 1]], [1, ["update", 1]]);
-    ManimlPresentation.unload();
+      [ManimsPresentation.currentIndex(), events[events.length - 1]], [1, ["update", 1]]);
+    ManimsPresentation.unload();
   }
 
   if (failures > 0) {

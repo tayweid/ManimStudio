@@ -1,6 +1,6 @@
 # ManimStudio
 
-ManimStudio is the home of the ManimLive desktop viewer and the `maniml` Python engine. The viewer speeds up Manim's animation workflow by bringing hot reloading and interactive navigation with a shared WebGPU renderer, targeting compatibility with the current ManimCE API.
+ManimStudio speeds up Manim's animation workflow by bringing hot reloading and interactive navigation with a shared WebGPU renderer, targeting compatibility with the current ManimCE API.
 
 ## Features
 
@@ -13,13 +13,17 @@ ManimStudio is the home of the ManimLive desktop viewer and the `maniml` Python 
 
 ## Installation
 
-ManimLive supports Python 3.11 through 3.14, matching current ManimCE's
+Upgrading from ManimLive.app? Quit the old app and use the install line
+below once to install ManimStudio.app. Future updates use the new name.
+The download site stays at `maniml.tayweid.io`.
+
+ManimStudio supports Python 3.11 through 3.14, matching current ManimCE's
 supported range. The current developer preview supports macOS. Windows and
 Linux support is intentionally deferred until the WebGPU renderer transition
 and cross-platform desktop packaging are complete.
 
-ManimLive is used through its app (below): on a Mac with Apple silicon, one
-line in Terminal installs ManimLive.app into Applications, and running it
+ManimStudio is used through its app (below): on a Mac with Apple silicon, one
+line in Terminal installs ManimStudio.app into Applications, and running it
 again updates it (the app also updates itself from the site):
 
 ```bash
@@ -37,7 +41,7 @@ Command Line Tools (`xcode-select --install`) first. The tested toolchain is
 Rust 1.97.0; `cargo` must be on your `PATH`. The build uses the checked-in
 Cargo lockfile and may download its pinned dependencies. The app's bundle
 carries this helper prebuilt, so the app needs no Rust toolchain; importing
-ManimLive or rendering a scene never compiles it.
+ManimStudio or rendering a scene never compiles it.
 
 Phase A is the default for the browser, movie rendering and checkpoint
 images. The viewer's **Scene renderer** menu also offers **Original 2D**, so
@@ -54,20 +58,23 @@ uv sync --extra gl
 ```
 
 `uv sync` creates `.venv` with a Python uv manages, builds the helper, and
-installs ManimLive editable with its development group, so an edit takes
+installs ManimStudio editable with its development group, so an edit takes
 effect the next time you run a scene (`uv run manims scene.py Demo`). The `gl` extra adds moderngl and PyOpenGL for the reference GL
 camera and the frozen GL references under `tests/`; the app never needs
-them. To try ManimLive in some other environment, `uv pip install
-"maniml @ git+https://github.com/tayweid/ManimStudio.git"` into it.
+them. To try ManimStudio in some other environment, `uv pip install
+"manims @ git+https://github.com/tayweid/ManimStudio.git"` into it.
 
 ## Usage
 
 From the checkout, run `uv run manims --help` or activate the environment
 with `source .venv/bin/activate` and run `manims` directly. The original
-`maniml` command remains an alias. Python scenes still import `maniml`.
+`maniml` command and `python -m maniml` remain available. New scenes should
+import `manims`. Existing `maniml` imports resolve to the same classes.
+The engine accepts legacy `MANIML_*` settings when the corresponding
+`MANIMS_*` setting is absent.
 
 ```python
-from maniml import *
+from manims import *
 
 class Example(Scene):
     def construct(self):
@@ -82,8 +89,8 @@ uv run manims example.py Example
 ```
 
 Existing ManimCE scene files run unmodified: under the `manims`
-command, `from manim import *` resolves to maniml (the alias is local
-to the maniml process, so a real ManimCE install on the same machine
+command, `from manim import *` resolves to manims (the alias is local
+to the manims process, so a real ManimCE install on the same machine
 is unaffected).
 
 ## The app
@@ -98,16 +105,16 @@ local origin — one port for the page and its socket alike — so there is noth
 to deploy, nothing to pair, no address to configure, and no way for the page to
 be out of step with the engine that answers it.
 
-### ManimLive.app (macOS)
+### ManimStudio.app (macOS)
 
-The app is how to use ManimLive without a terminal: the landing page and the
+The app is how to use ManimStudio without a terminal: the landing page and the
 viewer in a window of their own, on the Claerbout shell (Electron; one shell
-for Knuth, Plass and ManimLive, built from `app/maniml.json`). On its first
+for Knuth, Plass and ManimStudio, built from `app/manims.json`). On its first
 launch the app installs a Python of its own with uv and the engine's packages
 at the versions `app/engine-requirements.txt` pins; nothing already on the
 machine is used or changed. The engine runs as the app's child, on a port of
 its own, and stops with the app; its output goes to
-`~/Library/Logs/ManimLive.log`. A scene double-clicked in Finder, or chosen
+`~/Library/Logs/ManimStudio.log`. A scene double-clicked in Finder, or chosen
 with Open…, opens in its own window. Scenes needing LaTeX or ffmpeg use the
 ones installed on the computer. From a checkout:
 
@@ -121,17 +128,17 @@ npm run install:local   # to install the checkout's build as the app
 `npm run app:smoke` launches it on a scene in a throwaway folder and
 checks it. `npm run install:local` (`app/install-local.mjs`) does on this
 Mac what the deploy does on GitHub's, with no push: it builds the Lyon
-helper into the package (`uv sync`), packages ManimLive.app for this
+helper into the package (`uv sync`), packages ManimStudio.app for this
 Mac's processor into a site folder of its own under the temp folder, and
 installs it from there with the install line into Applications, Electron
 shared with another Claerbout app when one has the same version; quit
-ManimLive first, since the install line never replaces an open app, and
-`npm run install:local -- path/to/ManimLive.app` puts it anywhere else.
+ManimStudio first, since the install line never replaces an open app, and
+`npm run install:local -- path/to/ManimStudio.app` puts it anywhere else.
 Its build is the checkout's commit (`-dirty` when the tree has changes),
 so its Check for Updates… later replaces it with the site's build.
 (`npm run app:build` is the packager alone, straight into Applications.)
 An installed app updates itself: it checks its site after launch, and the
-landing page's Update button (or ManimLive menu → Check for Updates…)
+landing page's Update button (or ManimStudio menu → Check for Updates…)
 downloads the new build, swaps it in and relaunches. How the port was
 made is in `docs/claerbout_experiment.md`.
 
@@ -145,7 +152,7 @@ In the browser viewer:
 - **Home** (or Start, first on the bottom bar) — jump to the start, the
   timeline kept: RIGHT then replays what was built
 - **Restart** (toolbar) — the scene as if just opened: a new scene process
-  under ManimLive.app, a fresh instance of the scene from a terminal, at
+  under ManimStudio.app, a fresh instance of the scene from a terminal, at
   the start with no history
 - **Save the scene file** — the watcher replays only the edited animations
 - **Click a mobject** — prints its variable name; drag to move it, and a
@@ -215,7 +222,7 @@ and end-to-end in `tests/test_web_viewer.py`) all have regression suites.
 ## Security
 
 Scene files are Python programs and run with your user account's privileges.
-Only run scenes you trust. Everything ManimLive serves is bound to loopback,
+Only run scenes you trust. Everything ManimStudio serves is bound to loopback,
 and each server serves its page and accepts its WebSocket on one port, so it
 can require its own exact browser Origin — which a website cannot forge, at any
 port it might guess. It does not defend against another program running as you,
@@ -229,7 +236,7 @@ Development setup and the ManimCE compatibility process are in
 
 ## Project lineage
 
-ManimLive is an independent project built from 3Blue1Brown's ManimGL lineage
+ManimStudio is an independent project built from 3Blue1Brown's ManimGL lineage
 and code adapted from ManimCommunity's Manim. It is not an official
 ManimCommunity project. Both upstream MIT notices are retained in `LICENSE` and
 `LICENSE.community` and are included in release artifacts.

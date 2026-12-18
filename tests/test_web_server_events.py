@@ -16,8 +16,8 @@ import threading
 import unittest
 from collections import deque
 
-from maniml.web import server as server_module
-from maniml.web.server import ClientLease, WebServer
+from manims.web import server as server_module
+from manims.web.server import ClientLease, WebServer
 
 
 class FakeSocket:

@@ -12,9 +12,9 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from maniml.web import assets
+from manims.web import assets
 
-STATIC = Path(__file__).resolve().parent.parent / "maniml" / "web" / "static"
+STATIC = Path(__file__).resolve().parent.parent / "manims" / "web" / "static"
 
 
 class LocalOnlyTests(unittest.TestCase):
@@ -25,7 +25,7 @@ class LocalOnlyTests(unittest.TestCase):
         for name in ("app.html", "viewer.html"):
             page = (STATIC / name).read_text()
             for forbidden in (
-                "maniml://",              # native launcher bridge
+                "manims://",              # native launcher bridge
                 "tayweid.github.io",      # hosted origins
                 "maniml.tayweid.io",
                 "WEB_PROTOCOL_VERSION",   # engine/frontend skew negotiation
@@ -55,7 +55,7 @@ class LocalOnlyTests(unittest.TestCase):
 
     def test_the_page_is_not_installable(self):
         """Until 2026-10-01 a manifest, an Install button and a caching
-        worker made http://localhost:8685 an installable app. ManimLive.app
+        worker made http://localhost:8685 an installable app. ManimStudio.app
         on the Claerbout shell is the installed app now, with a window, an
         icon, a port and an engine lifetime of its own, so the page offers
         nothing a browser could install. The hosted preview never could —
@@ -91,11 +91,11 @@ class LocalOnlyTests(unittest.TestCase):
         """An install replaces files without restarting processes, so the
         page is stamped with the version of the engine that served it."""
         page = (STATIC / "app.html").read_text()
-        self.assertIn(f'<meta name="maniml" content="{assets.VERSION_PLACEHOLDER}">', page)
+        self.assertIn(f'<meta name="manims" content="{assets.VERSION_PLACEHOLDER}">', page)
         request = SimpleNamespace(method="GET", path="/", headers={})
         served = assets.static_response(request, index="app.html").body.decode()
         self.assertNotIn(assets.VERSION_PLACEHOLDER, served)
-        self.assertIn(f'<meta name="maniml" content="{assets._package_version()}">', served)
+        self.assertIn(f'<meta name="manims" content="{assets._package_version()}">', served)
 
     def test_app_page_talks_only_to_its_own_origin(self):
         page = (STATIC / "app.html").read_text()
@@ -280,7 +280,7 @@ class ViewerTests(unittest.TestCase):
                       "Home is not a forwarded key")
         playback = keyboard[keyboard.index('stageSource === "playback"'):
                             keyboard.index('send({ type: "key"')]
-        self.assertIn('key === "Home") ManimlPresentation.seekCheckpoint(0)', playback)
+        self.assertIn('key === "Home") ManimsPresentation.seekCheckpoint(0)', playback)
         rail = (STATIC / "rail.js").read_text()
         self.assertIn('get("start").disabled = current <= 0;', rail)
         present = (STATIC / "present.html").read_text()
@@ -361,10 +361,10 @@ class ViewerTests(unittest.TestCase):
         presentation = (STATIC / "presentation.js").read_text()
         self.assertIn("scrubTo(time) {", presentation)
         viewer = (STATIC / "viewer.html").read_text()
-        self.assertIn("ManimlPresentation.scrubTo(time) : scrubLive(index)),", viewer)
+        self.assertIn("ManimsPresentation.scrubTo(time) : scrubLive(index)),", viewer)
         self.assertIn("function scrubLive(index) {", viewer)
         self.assertIn("#rail.scrubbing { cursor: ew-resize; }", viewer)
-        self.assertIn("end: (time, index) => ManimlPresentation.seekCheckpoint(index),",
+        self.assertIn("end: (time, index) => ManimsPresentation.seekCheckpoint(index),",
                       (STATIC / "present.html").read_text())
 
     def test_an_unknowable_pausepoint_count_is_drawn_as_one(self):
@@ -404,11 +404,11 @@ class ViewerTests(unittest.TestCase):
                             'id="recent-menu" class="icon-button bar-split-more"',
                             'id="new-window" class="icon-button"',
                             '<span id="open-split" class="bar-split">',
-                            "ManimlBar.drawRecents(",
+                            "ManimsBar.drawRecents(",
                             'class="bar-menu recent-menu"', 'class="doc-pod"', 'class="document-slug"',
                             'class="tb-end"', 'id="updatebtn" class="icon-button"',
-                            '<script src="bar.js"></script>', "ManimlBar.menu(",
-                            "ManimlBar.updates("):
+                            '<script src="bar.js"></script>', "ManimsBar.menu(",
+                            "ManimsBar.updates("):
                 self.assertIn(control, page, f"{name}: {control}")
             # The update's handling is bar.js's alone now.
             self.assertNotIn('shell.request({ type: "update"', page, name)
@@ -488,7 +488,7 @@ class ViewerTests(unittest.TestCase):
         fall back to or compare against, so the page must not offer one: a
         browser without WebGPU gets the notice on the stage instead."""
         viewer = (STATIC / "viewer.html").read_text()
-        self.assertIn("new ManimlRendererSelection(canvas,", viewer)
+        self.assertIn("new ManimsRendererSelection(canvas,", viewer)
         self.assertIn("void startRenderer(data.renderer, false);", viewer)
         self.assertIn('id="gpu-unsupported"', viewer)
         self.assertIn('document.body.classList.add("nogpu");', viewer)
@@ -510,11 +510,11 @@ class ViewerTests(unittest.TestCase):
         present = (STATIC / "present.html").read_text()
         self.assertIn("return { create, attachPreview, videoStills };", rail)
         self.assertIn("names = state.names || [];", rail)
-        self.assertIn("const preview = ManimlRail.attachPreview(rail, {", viewer)
+        self.assertIn("const preview = ManimsRail.attachPreview(rail, {", viewer)
         self.assertIn("still = await driver.snapshot(", viewer)
         self.assertIn("names: cps.map((c) => c.name || null),", viewer)
         self.assertIn("return { init, render, snapshot, destroy, onCacheMiss: null };", webgpu)
-        self.assertIn("ManimlRail.attachPreview(rail, {", present)
+        self.assertIn("ManimsRail.attachPreview(rail, {", present)
         self.assertIn("names: cps.map((c) => c.name || null),", present)
 
     def test_client_render_assets_are_intact(self):
@@ -531,8 +531,8 @@ class ViewerTests(unittest.TestCase):
         source = (STATIC / "player.js").read_text()
         self.assertIn('<script src="webgpu.js"></script>', html)
         self.assertNotIn("gl.js", html)
-        self.assertNotIn("ManimlGL", source)
-        from maniml.web.geometry import GEOMETRY_FORMAT_VERSION
+        self.assertNotIn("ManimsGL", source)
+        from manims.web.geometry import GEOMETRY_FORMAT_VERSION
         self.assertIn(f"const EXPORT_FORMAT_VERSION = {GEOMETRY_FORMAT_VERSION};", source)
         self.assertIn("Re-export this scene", source)
         self.assertIn("This browser doesn't support WebGPU.", source)
@@ -570,7 +570,7 @@ class ViewerTests(unittest.TestCase):
         # rail library and markup, with the pod/rail styles copied in —
         # never linked, so the folder stays self-contained
         self.assertIn('id="rail"', present)
-        self.assertIn("ManimlRail.create", present)
+        self.assertIn("ManimsRail.create", present)
         self.assertNotIn("shell.css", present)
         self.assertNotIn("WebSocket", present)
 
@@ -657,7 +657,7 @@ class FrameTests(unittest.TestCase):
         page tells it none, or the Window menu and an
         update's relaunch would name the scene just left."""
         page = (STATIC / "app.html").read_text()
-        self.assertIn("ManimlBar.setDocument(null);", page)
+        self.assertIn("ManimsBar.setDocument(null);", page)
         bar = (STATIC / "bar.js").read_text()
         self.assertIn("if (!folder) return;", bar)
         # The pill names the parent folder alone, as Knuth's; the whole
@@ -782,21 +782,21 @@ class FrameTests(unittest.TestCase):
         self.assertIn("height: window.innerHeight - opening.clientHeight,", bar)
         self.assertIn("if (!shell) return;", bar[bar.index("function setShape"):])
         viewer = (STATIC / "viewer.html").read_text()
-        self.assertIn("ManimlBar.setShape(stageRatio, stageArea);", viewer)
+        self.assertIn("ManimsBar.setShape(stageRatio, stageArea);", viewer)
         self.assertIn("if (document.fullscreenElement) return;", viewer)
         console = viewer[viewer.index("function setConsole(open) {"):]
         self.assertIn("shapeWindow();", console[:console.index("\n}\n")])
         page = (STATIC / "app.html").read_text()
-        self.assertIn("ManimlBar.setShape(null);", page)
+        self.assertIn("ManimsBar.setShape(null);", page)
 
     def test_the_name_is_exactly_the_files_name(self):
         """The shell's smoke waits for #file-name to read the document's
-        name exactly (app/maniml.json `smoke.ready`), so the folder and the
+        name exactly (app/manims.json `smoke.ready`), so the folder and the
         scene are siblings beside it, never inside it."""
         viewer = (STATIC / "viewer.html").read_text()
         self.assertIn('<span id="file-name">scene.py</span>', viewer)
         self.assertIn('id="doc-folder" class="doc-folder" hidden><span dir="ltr"></span></span>', viewer)
-        self.assertIn('if ("path" in state) ManimlBar.setDocument(state.path, docFolder);', viewer)
+        self.assertIn('if ("path" in state) ManimsBar.setDocument(state.path, docFolder);', viewer)
 
     def test_an_open_menu_keeps_its_keys_from_the_scene(self):
         """The viewer forwards every key it hears to the engine, so a menu in
@@ -810,7 +810,7 @@ class FrameTests(unittest.TestCase):
         self.assertIn('if (swallowed.delete(event.key)) event.stopPropagation();', bar)
         # The folder is the shell's answer, never a path it refused.
         self.assertIn('shell.request({ type: "document", path: wanted })', bar)
-        for forbidden in ("maniml://", "WebSocket", "fetch("):
+        for forbidden in ("manims://", "WebSocket", "fetch("):
             self.assertNotIn(forbidden, bar, forbidden)
 
     def test_the_setup_page_moves_the_window_by_the_lights_band(self):

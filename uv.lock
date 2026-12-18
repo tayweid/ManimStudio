@@ -1183,7 +1183,7 @@ wheels = [
 ]
 
 [[package]]
-name = "maniml"
+name = "manims"
 version = "0.0.1"
 source = { editable = "." }
 dependencies = [

@@ -14,10 +14,10 @@ jobs:
     runs-on: ubuntu-22.04
 
     steps:
-      - name: Check out ManimLive
+      - name: Check out ManimStudio
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          path: maniml
+          path: manims
           persist-credentials: false
 
       - name: Check out current ManimCE
@@ -34,5 +34,5 @@ jobs:
           python-version: "3.14"
 
       - name: Compare API names without importing upstream code
-        working-directory: maniml
+        working-directory: manims
         run: python -m tests.ce_conformance.extract_ce_names ../manimce --check

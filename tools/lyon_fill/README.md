@@ -16,22 +16,22 @@ No helper binary, Cargo cache, or target directory belongs in the repository.
 From the repository root, build with an existing Rust toolchain:
 
 ```sh
-CARGO_HOME=/private/tmp/maniml-triangle-cargo \
-CARGO_TARGET_DIR=/private/tmp/maniml-triangle-target \
+CARGO_HOME=/private/tmp/manims-triangle-cargo \
+CARGO_TARGET_DIR=/private/tmp/manims-triangle-target \
 cargo build --release --locked --manifest-path tools/lyon_fill/Cargo.toml
 ```
 
 The macOS output is
-`/private/tmp/maniml-triangle-target/release/libmaniml_lyon_fill.dylib`.
-Linux uses `libmaniml_lyon_fill.so`; Windows uses `maniml_lyon_fill.dll`.
+`/private/tmp/manims-triangle-target/release/libmanims_lyon_fill.dylib`.
+Linux uses `libmanims_lyon_fill.so`; Windows uses `manims_lyon_fill.dll`.
 Only the macOS arm64 build has been exercised for A0. Set `CARGO_HOME` and
 `CARGO_TARGET_DIR` to suitable scratch directories on other systems.
 
 ```python
 import numpy as np
-from maniml.web.triangle_geometry import LyonFillTessellator
+from manims.web.triangle_geometry import LyonFillTessellator
 
-tessellator = LyonFillTessellator("/path/to/libmaniml_lyon_fill.dylib")
+tessellator = LyonFillTessellator("/path/to/libmanims_lyon_fill.dylib")
 # Manim's anchor, handle, anchor representation, in a chosen 2D space.
 path = np.array([[0, 0], [1, 2], [2, 0]], dtype=np.float32)
 mesh = tessellator.tessellate([path], tolerance=0.01)
@@ -39,8 +39,8 @@ mesh = tessellator.tessellate([path], tolerance=0.01)
 # mesh.attributes: (N, K) float32; mesh.status: "success" or "empty".
 ```
 
-The loader uses an explicit constructor path, then `MANIML_LYON_LIBRARY`,
-then a packaged `maniml_lyon_fill*.so`, `.pyd`, or `.dylib` beside the Python
+The loader uses an explicit constructor path, then `MANIMS_LYON_LIBRARY`,
+then a packaged `manims_lyon_fill*.so`, `.pyd`, or `.dylib` beside the Python
 adapter, in that order. Python/ABI extension suffixes are accepted. Multiple
 packaged candidates fail explicitly rather than picking an arbitrary binary.
 Nothing builds or downloads automatically at Python import time. The helper
@@ -53,8 +53,8 @@ and always frees the native allocation before returning.
 Run the isolated checks using the existing project Python environment:
 
 ```sh
-MANIML_LYON_LIBRARY=/private/tmp/maniml-triangle-target/release/libmaniml_lyon_fill.dylib \
-MPLCONFIGDIR=/private/tmp/maniml-triangle-mpl \
+MANIMS_LYON_LIBRARY=/private/tmp/manims-triangle-target/release/libmanims_lyon_fill.dylib \
+MPLCONFIGDIR=/private/tmp/manims-triangle-mpl \
 python -m unittest tests.test_triangle_geometry
 ```
 

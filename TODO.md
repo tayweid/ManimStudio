@@ -12,7 +12,7 @@ architecture after the beeline lives beside this repo in
 
 As of 2026-09-28, on `b4-integration` (not merged: `main` stays as Taylor
 teaches from it until he runs `git -C
-/Users/taylorjweidman/Projects/ManimLive/maniml merge --no-ff
+/Users/taylorjweidman/Projects/ManimStudio/manims merge --no-ff
 b4-integration`). The browser and native movie/checkpoint output share the
 Phase A triangle WebGPU backend, and the **Default** renderer draws Phase A's
 stack (Lyon meshes, surface grids, no GPU programs): no Phase B default
@@ -70,7 +70,7 @@ signal. What it has surfaced so far, and what is ready regardless:
      cost is what moved; history is objects + changes.
    - **No thaw at the frontier.** Stepping forward runs the next unit
      against the live graph; the thaw happens only after a navigation.
-   - `MANIML_VERIFY_LEDGER=1` compares every reuse against the live
+   - `MANIMS_VERIFY_LEDGER=1` compares every reuse against the live
      object and raises naming the attribute a missed bump left stale.
      The suite runs clean under it; run the course episodes with it
      on during the pause before trusting it unattended.
@@ -120,7 +120,7 @@ The two longstanding `AppShellE2E` failures are fixed: tests bind their own
 ephemeral app port and announce geometry mode before waiting for frames, so
 they cannot hand off to an unrelated running user engine.
 
-Profile anything that lags with `MANIML_PERF_PATH` before choosing:
+Profile anything that lags with `MANIMS_PERF_PATH` before choosing:
 the two engine costs show up in different stages (`checkpoint.*`
 versus `geometry.*`).
 
@@ -200,13 +200,13 @@ stands (the plans hold the record: [Phase B](docs/phase_b_plan.md), [B1](docs/ph
 [B4 and after](docs/phase_b4_plan.md)):
 
 - **Built behind flags, measured, not the default.** B1's patch fill
-  (`MANIML_FILL=patches`: a fan and a count, no mesh), B2's surfaces as
-  control nets (`MANIML_SURFACE=nets`), B3's animations as GPU programs
-  (`MANIML_PROGRAMS=shadow|gpu`, and B5.3's `strokes` on Phase A). Both
+  (`MANIMS_FILL=patches`: a fan and a count, no mesh), B2's surfaces as
+  control nets (`MANIMS_SURFACE=nets`), B3's animations as GPU programs
+  (`MANIMS_PROGRAMS=shadow|gpu`, and B5.3's `strokes` on Phase A). Both
   drivers draw all of them and the recording player reads them. The
   viewer's **Phase B** selection runs them together on any scene, its
   patches sent as rows: B5.1's rows on the wire are the patch source
-  wherever patches are drawn since B5.6 (`MANIML_PATCH_SOURCE=records` the
+  wherever patches are drawn since B5.6 (`MANIMS_PATCH_SOURCE=records` the
   override), pixels identical, the golden pin untouched (it states
   records). B6's test point retaken with both: 8.a's play 127.3 → 80.5 ms,
   every class's median within 0.5 ms; navigations +15-28% natively, until
@@ -433,13 +433,13 @@ with the orbit gesture (CHANGELOG, "The viewer"; the demo is
 
 ## Design questions, not scheduled
 
-- **ManimLive.app** (`docs/app_plan.md`, `docs/claerbout_experiment.md`):
-  on the Claerbout shell since 2026-10-01 (`app/maniml.json`; the launcher
+- **ManimStudio.app** (`docs/app_plan.md`, `docs/claerbout_experiment.md`):
+  on the Claerbout shell since 2026-10-01 (`app/manims.json`; the launcher
   script of 2026-09-29 is retired). The deploy (`.github/workflows/deploy.yml`,
   2026-10-01) builds the app on a GitHub Mac with the Lyon helper and
   publishes it beside the site with the install line and `latest.json`,
   as Knuth's and Plass's deploys do, and the app updates itself from
-  there. The agent and the PWA (`maniml agent`, the landing page's install
+  there. The agent and the PWA (`manims agent`, the landing page's install
   offer and its manifest), which the shell's app had no use for, were
   retired 2026-10-01 (DECISIONS.md); `sw.js` stays as a kill switch for
   the worker browsers installed. Next: Windows, with Knuth's.

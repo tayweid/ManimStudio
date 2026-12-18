@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ManimLive</title>
+<title>ManimStudio</title>
 <meta name="theme-color" content="#2b2a2d">
 <meta name="description" content="Live manim: checkpoints, hot reload, GPU client rendering. Runs on your own machine.">
 <!-- Deliberately not installable, and it reaches nothing. This page is a
      preview of an application that runs on your computer; it has no manifest,
      no file handlers, and no socket to a local engine. Only one app may own
-     the .py double-click, and that one is ManimLive.app, whose engine serves
-     its own page. See maniml/SECURITY.md and CLAUDE.md: a public origin
+     the .py double-click, and that one is ManimStudio.app, whose engine serves
+     its own page. See SECURITY.md and CLAUDE.md: a public origin
      must never talk to loopback here. -->
 <style>
   :root {
@@ -119,8 +119,8 @@
 <main class="card">
   <div class="card-head">
     <div class="kicker">Preview &middot; local Python, browser viewer</div>
-    <h1>Live manim, with the animation you are editing already on screen</h1>
-    <p>Checkpoints at every <code>play()</code>, hot reload that replays only what
+    <h1>ManimStudio</h1>
+    <p>Preview your Manim scenes as you edit. Get checkpoints at every <code>play()</code>, hot reload that replays only what
        changed, and scenes rendered by your own GPU.</p>
   </div>
 
@@ -128,18 +128,20 @@
     <span class="step-number">1</span>
     <div>
       <h2>Install it</h2>
-      <p>ManimLive runs your scenes, your packages and your files, so it runs on
-         your computer: ManimLive.app, for a Mac with Apple silicon. Nothing on
+      <p>ManimStudio runs your scenes, your packages and your files, so it runs on
+         your computer: ManimStudio.app, for a Mac with Apple silicon. Nothing on
          this page connects to it. One line in Terminal installs it into
          Applications, and running the line again updates it:</p>
       <div class="command-row">
         <code id="cmd-install">curl -fsSL https://maniml.tayweid.io/install | bash</code>
         <button class="command-copy" data-for="cmd-install">Copy</button>
       </div>
-      <p>Or <a href="app/ManimLive.app.zip">download ManimLive.app</a> and drag
+      <p>Or <a href="app/ManimStudio.app.zip">download ManimStudio.app</a> and drag
          it into Applications. The download is a few megabytes; the app
          completes itself on its first launch and sets up a Python of its
          own with uv, touching nothing else on your Mac.</p>
+      <p>Moving from ManimLive? Quit it and install ManimStudio once using
+         either option above.</p>
     </div>
   </section>
 
@@ -148,9 +150,9 @@
     <div>
       <h2>Open it</h2>
       <p>Open a scene file from the app's landing page, or double-click a
-         <code>.py</code> and choose ManimLive. Every scene runs in a window of
+         <code>.py</code> and choose ManimStudio. Every scene runs in a window of
          its own. The app checks this site for a newer build and updates
-         itself when you ask it to (ManimLive menu → Check for Updates…).
+         itself when you ask it to (ManimStudio menu → Check for Updates…).
          Scenes needing LaTeX or ffmpeg use the ones installed on your Mac.</p>
     </div>
   </section>

@@ -2,9 +2,9 @@
 
 Every mutation a checkpoint must see bumps the counter, so a retained source
 snapshot read at the same revision is the same source; the per-frame byte
-comparison of every array becomes the verify mode (MANIML_VERIFY_LEDGER=1),
+comparison of every array becomes the verify mode (MANIMS_VERIFY_LEDGER=1),
 which still reads the arrays and raises naming the attribute a bypassing
-write left stale. MANIML_RENDER_CACHE=bytes restores the comparison.
+write left stale. MANIMS_RENDER_CACHE=bytes restores the comparison.
 """
 
 import os
@@ -13,14 +13,14 @@ from unittest.mock import patch
 
 import numpy as np
 
-from maniml.constants import RED
-from maniml.mobject.geometry import Circle, Square
-from maniml.web import border_geometry, triangle_scene
-from maniml.web.border_geometry import BorderSource, RenderCacheStale, render_cache_policy
-from maniml.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
-from maniml.web.gpu_border_geometry import BorderRecipeCache
-from maniml.web.triangle_geometry import LyonFillTessellator, _packaged_library
-from maniml.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
+from manims.constants import RED
+from manims.mobject.geometry import Circle, Square
+from manims.web import border_geometry, triangle_scene
+from manims.web.border_geometry import BorderSource, RenderCacheStale, render_cache_policy
+from manims.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+from manims.web.gpu_border_geometry import BorderRecipeCache
+from manims.web.triangle_geometry import LyonFillTessellator, _packaged_library
+from manims.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
 from tests.renderer_fixtures import build_scene
 from tests.test_border_geometry import UNIFORMS
 
@@ -29,19 +29,19 @@ def shape(**kwargs):
     return Circle(fill_opacity=.5, stroke_width=0, fill_border_width=4, **kwargs)
 
 
-# The suite runs under MANIML_VERIFY_LEDGER=1, where every trusted reuse still
+# The suite runs under MANIMS_VERIFY_LEDGER=1, where every trusted reuse still
 # compares bytes; these tests pin what the default does without it.
-no_verify = patch.dict(os.environ, {"MANIML_VERIFY_LEDGER": "0"})
+no_verify = patch.dict(os.environ, {"MANIMS_VERIFY_LEDGER": "0"})
 
 
 class RenderCachePolicy(unittest.TestCase):
     def test_policy_defaults_to_revision_and_rejects_unknown_values(self):
         with patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("MANIML_RENDER_CACHE", None)
+            os.environ.pop("MANIMS_RENDER_CACHE", None)
             self.assertEqual(render_cache_policy(), "revision")
-        with patch.dict(os.environ, {"MANIML_RENDER_CACHE": "bytes"}):
+        with patch.dict(os.environ, {"MANIMS_RENDER_CACHE": "bytes"}):
             self.assertEqual(render_cache_policy(), "bytes")
-        with patch.dict(os.environ, {"MANIML_RENDER_CACHE": "hash"}), self.assertRaises(ValueError):
+        with patch.dict(os.environ, {"MANIMS_RENDER_CACHE": "hash"}), self.assertRaises(ValueError):
             render_cache_policy()
 
 
@@ -66,7 +66,7 @@ class BorderSourceRevision(unittest.TestCase):
 
     def test_bytes_policy_still_reads_arrays_every_frame(self):
         mob = shape()
-        with patch.dict(os.environ, {"MANIML_RENDER_CACHE": "bytes"}):
+        with patch.dict(os.environ, {"MANIMS_RENDER_CACHE": "bytes"}):
             cache = BorderRecipeCache()
             cache.begin_frame()
             first = cache.source(mob, UNIFORMS, revision=mob.revision)
@@ -83,7 +83,7 @@ class BorderSourceRevision(unittest.TestCase):
         cache.finish_frame()
         mob.data["point"][:, 0] += .5
         # The switch is read at begin_frame, once for the frame's reads.
-        with patch.dict(os.environ, {"MANIML_VERIFY_LEDGER": "1"}):
+        with patch.dict(os.environ, {"MANIMS_VERIFY_LEDGER": "1"}):
             cache.begin_frame()
             with self.assertRaisesRegex(RenderCacheStale, "Circle changed in 'data'"):
                 cache.source(mob, UNIFORMS, revision=mob.revision)
@@ -109,7 +109,7 @@ class BorderSourceRevision(unittest.TestCase):
         self.assertIsNot(BorderSource.read(custom, UNIFORMS, previous=first, trusted=True), first)
 
 
-@unittest.skipUnless(os.environ.get("MANIML_LYON_LIBRARY") or _packaged_library(),
+@unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY") or _packaged_library(),
                      "Lyon helper is neither packaged nor explicitly built")
 class MeshCacheRevision(unittest.TestCase):
     @classmethod
@@ -164,10 +164,10 @@ class MeshCacheRevision(unittest.TestCase):
         scene, cache = build_scene(circle), TriangleMeshCache()
         self.prepare(scene, cache)
         circle.data["point"][:, 1] += .25
-        with patch.dict(os.environ, {"MANIML_VERIFY_LEDGER": "1"}):
+        with patch.dict(os.environ, {"MANIMS_VERIFY_LEDGER": "1"}):
             with self.assertRaisesRegex(RenderCacheStale, "changed in '(points|data)'"):
                 self.prepare(scene, cache)
-        with patch.dict(os.environ, {"MANIML_RENDER_CACHE": "bytes"}):
+        with patch.dict(os.environ, {"MANIMS_RENDER_CACHE": "bytes"}):
             refreshed = self.prepare(scene, cache)
         self.assertEqual(refreshed.mesh_cache_stats["regenerations"], 1)
 
@@ -190,7 +190,7 @@ class MeshCacheRevision(unittest.TestCase):
         # both at begin_frame and hand them to their reads, so a frame's
         # reads do not grow with the scene.
         from contextlib import ExitStack
-        from maniml.web import gpu_border_geometry, gpu_net_geometry
+        from manims.web import gpu_border_geometry, gpu_net_geometry
         originals = {name: getattr(border_geometry, name)
                      for name in ("render_cache_policy", "verify_render_cache")}
 
@@ -221,7 +221,7 @@ class MeshCacheRevision(unittest.TestCase):
         scene = build_scene(shape(), Square(fill_opacity=.5, stroke_width=0, fill_border_width=2))
         frames = {}
         for policy in ("revision", "bytes"):
-            with patch.dict(os.environ, {"MANIML_RENDER_CACHE": policy}):
+            with patch.dict(os.environ, {"MANIMS_RENDER_CACHE": policy}):
                 cache = GeometryCache()
                 serialize_scene(scene, cache, renderer="triangles")
                 scene.camera.frame.shift([.01, 0, 0])
@@ -239,7 +239,7 @@ class ZoomStepLeftovers(unittest.TestCase):
     """A zoom step must not re-read or rebuild what only the camera changed."""
 
     def test_density_summary_reserves_exactly_what_the_step_counts_need(self):
-        from maniml.web.gpu_border_geometry import (
+        from manims.web.gpu_border_geometry import (
             density_summary, required_capacity, required_from_density)
         mob = shape()
         for scale in (8., 2., 1., .5, .1, .02, .005):
@@ -268,16 +268,16 @@ class ZoomStepLeftovers(unittest.TestCase):
         grown = cache.capacity(mob)
         self.assertGreater(grown, before)
         need = BorderSource.read(mob, closer)
-        from maniml.web.gpu_border_geometry import required_capacity
+        from manims.web.gpu_border_geometry import required_capacity
         self.assertGreaterEqual(grown, required_capacity(need))
         self.assertEqual(cache.source_updates, 1)
 
 
-@unittest.skipUnless(os.environ.get("MANIML_LYON_LIBRARY") or _packaged_library(),
+@unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY") or _packaged_library(),
                      "Lyon helper is neither packaged nor explicitly built")
 class BatchedProjectionBounds(unittest.TestCase):
     def test_batched_bounds_equal_the_per_entry_bounds(self):
-        from maniml.web.triangle_scene import _batched_projection_errors, _projection_state
+        from manims.web.triangle_scene import _batched_projection_errors, _projection_state
         shapes = [shape().shift([i - 2, .3 * i, 0]).scale(.5 + .2 * i) for i in range(5)]
         shapes.append(Square(fill_opacity=1, stroke_width=0).shift([0, -2, 0]))
         scene, cache = build_scene(*shapes), TriangleMeshCache()

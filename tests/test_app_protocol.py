@@ -12,11 +12,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, call, patch
 
-import maniml.utils.processes as process_utils
-from maniml.web.app import AppServer, SceneProcess, parse_viewer_launch_line
-from maniml.web.cli import run_app
-from maniml.web.server import ClientLease
-from maniml.web.viewer import WebViewer
+import manims.utils.processes as process_utils
+from manims.web.app import AppServer, SceneProcess, parse_viewer_launch_line
+from manims.web.cli import run_app
+from manims.web.server import ClientLease
+from manims.web.viewer import WebViewer
 
 URL = "http://localhost:8689/"
 
@@ -45,7 +45,7 @@ class ClientLeaseTests(unittest.TestCase):
 class ViewerLaunchProtocolTests(unittest.TestCase):
     def test_accepts_dedicated_launch_line(self):
         self.assertEqual(
-            parse_viewer_launch_line(f"maniml web viewer: {URL}\n"),
+            parse_viewer_launch_line(f"manims web viewer: {URL}\n"),
             URL,
         )
 
@@ -54,7 +54,7 @@ class ViewerLaunchProtocolTests(unittest.TestCase):
         so only the plain launch line counts as the handshake."""
         self.assertIsNone(
             parse_viewer_launch_line(
-                "[12:56:17] INFO maniml web viewer: viewer.py:86\n"
+                "[12:56:17] INFO manims web viewer: viewer.py:86\n"
             )
         )
         self.assertIsNone(
@@ -63,11 +63,11 @@ class ViewerLaunchProtocolTests(unittest.TestCase):
 
     def test_rejects_prefixed_or_suffixed_output(self):
         self.assertIsNone(parse_viewer_launch_line(f"log: {URL}\n"))
-        self.assertIsNone(parse_viewer_launch_line(f"maniml web viewer: {URL} extra\n"))
+        self.assertIsNone(parse_viewer_launch_line(f"manims web viewer: {URL} extra\n"))
 
 
 class SceneProcessLifecycleTests(unittest.TestCase):
-    @patch("maniml.web.app.SceneProcess")
+    @patch("manims.web.app.SceneProcess")
     def test_open_scene_names_its_process_for_the_relay(self, scene_process):
         process = scene_process.return_value
         process.wait_for_url.return_value = URL
@@ -98,7 +98,7 @@ class SceneProcessLifecycleTests(unittest.TestCase):
             },
         )
 
-    @patch("maniml.web.app.terminate_process_tree")
+    @patch("manims.web.app.terminate_process_tree")
     def test_stop_terminates_tree_once_then_closes_pipe(self, terminate_tree):
         scene_process = SceneProcess.__new__(SceneProcess)
         scene_process.proc = MagicMock()
@@ -113,8 +113,8 @@ class SceneProcessLifecycleTests(unittest.TestCase):
         scene_process._reader.join.assert_called_once_with(timeout=2)
         scene_process.proc.stdout.close.assert_called_once_with()
 
-    @patch("maniml.utils.processes._process_group_exists", side_effect=[True, False])
-    @patch("maniml.utils.processes.os.killpg")
+    @patch("manims.utils.processes._process_group_exists", side_effect=[True, False])
+    @patch("manims.utils.processes.os.killpg")
     def test_posix_tree_escalates_from_term_to_kill(self, killpg, group_exists):
         process = MagicMock(pid=4321)
 
@@ -132,12 +132,12 @@ class SceneProcessLifecycleTests(unittest.TestCase):
         self.assertEqual(group_exists.call_count, 2)
         process.wait.assert_called_once_with(timeout=0)
 
-    @patch("maniml.utils.processes._run_taskkill", side_effect=[True, True])
+    @patch("manims.utils.processes._run_taskkill", side_effect=[True, True])
     def test_windows_tree_escalates_to_forced_taskkill(self, taskkill):
         process = MagicMock(pid=4321)
         process.poll.side_effect = [None, None]
         process.wait.side_effect = [
-            subprocess.TimeoutExpired("maniml", 3),
+            subprocess.TimeoutExpired("manims", 3),
             0,
         ]
 
@@ -158,7 +158,7 @@ class SceneProcessLifecycleTests(unittest.TestCase):
         process.terminate.assert_not_called()
         process.kill.assert_not_called()
 
-    @patch("maniml.utils.processes.subprocess.run")
+    @patch("manims.utils.processes.subprocess.run")
     def test_windows_taskkill_uses_an_argument_vector(self, run):
         run.return_value = subprocess.CompletedProcess([], 0)
 
@@ -322,7 +322,7 @@ class OutputTapTests(unittest.TestCase):
     the scene is running."""
 
     def setUp(self):
-        from maniml.web.viewer import LogBuffer, OutputTap
+        from manims.web.viewer import LogBuffer, OutputTap
         self.buffer = LogBuffer(limit=4)
         self.written = io.StringIO()
         self.tap = OutputTap(self.written, "out", self.buffer)
@@ -330,9 +330,9 @@ class OutputTapTests(unittest.TestCase):
     def test_the_real_stream_still_gets_everything(self):
         """The app scrapes the launch line from this stream; swallowing it
         would break the handshake."""
-        self.tap.write("maniml web viewer: http://localhost:8687/\n")
+        self.tap.write("manims web viewer: http://localhost:8687/\n")
         self.assertEqual(
-            self.written.getvalue(), "maniml web viewer: http://localhost:8687/\n")
+            self.written.getvalue(), "manims web viewer: http://localhost:8687/\n")
 
     def test_a_line_is_held_until_its_newline(self):
         """print() writes its text and its terminator separately."""
@@ -377,7 +377,7 @@ class AppShutdownTests(unittest.TestCase):
 
         process.stop.assert_called_once_with()
 
-    @patch("maniml.web.cli.AppServer")
+    @patch("manims.web.cli.AppServer")
     def test_sigterm_runs_app_cleanup_and_restores_handler(self, app_server):
         server = app_server.return_value
         server.url = "http://localhost/"

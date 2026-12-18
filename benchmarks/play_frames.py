@@ -1,4 +1,4 @@
-"""Chosen plays of a course episode under MANIML_PROGRAMS modes that take
+"""Chosen plays of a course episode under MANIMS_PROGRAMS modes that take
 turns replay by replay.
 
     python -m benchmarks.play_frames \\
@@ -9,9 +9,9 @@ turns replay by replay.
 play (B5.4's programs gate, benchmarks/flip_gates.py programs).
 
 episode_frames.py and browser_frames.py sample the middle of the play into
-a pausepoint, their variants rotating frame by frame. A MANIML_PROGRAMS
+a pausepoint, their variants rotating frame by frame. A MANIMS_PROGRAMS
 mode cannot rotate frame by frame: an animation decides at its begin
-whether it records programs (maniml/utils/programs.py), so a play is drawn
+whether it records programs (manims/utils/programs.py), so a play is drawn
 under one mode from its first frame to its last. Here each replay of a
 play runs under one mode, the modes taking turns replay by replay (off,
 strokes, off, strokes, ...), each through a GeometryCache of its own kept
@@ -37,7 +37,7 @@ WgpuRenderer per mode) draws each full frame through its readback
 (render_ms, and complete_ms, serialize plus render), and each mode's
 first replay is compared with the first mode's frame by frame (the largest
 channel difference, the largest fraction of pixels over 24); run with
-MANIML_GPU_TIMESTAMPS=1 in the environment it is an attribution run and
+MANIMS_GPU_TIMESTAMPS=1 in the environment it is an attribution run and
 adds the GPU pass columns (benchmarks/README.md, "GPU pass timestamps":
 gate numbers come from a run without it). Under --browser each mode's play
 is recorded once more in both formats (the checkpoint before it, then each
@@ -72,10 +72,10 @@ from benchmarks.episode_frames import ROOT, git_state, load_episode, play_frame_
 
 # What every replay runs under, the mode aside: Phase A as the B5.3 gate
 # measures it.
-ENVIRONMENT = {"MANIML_FILL": "meshes", "MANIML_SURFACE": "grids", "MANIML_BORDER_GENERATOR": "gpu",
-               "MANIML_PATCH_SOURCE": "records", "MANIML_RETAINED_FRAME": "1"}
+ENVIRONMENT = {"MANIMS_FILL": "meshes", "MANIMS_SURFACE": "grids", "MANIMS_BORDER_GENERATOR": "gpu",
+               "MANIMS_PATCH_SOURCE": "records", "MANIMS_RETAINED_FRAME": "1"}
 # Switches that change what a frame costs and are not the run's to set.
-CLEARED = ("MANIML_VERIFY_LEDGER", "MANIML_RENDER_CACHE")
+CLEARED = ("MANIMS_VERIFY_LEDGER", "MANIMS_RENDER_CACHE")
 # The columns reduced per mode, in the table's order.
 COLUMNS = ("serialize_ms", "render_ms", "complete_ms", "gpu_total_ms", "scene_ms", "wire_bytes")
 # The browser replay's columns reduced per stream.
@@ -98,11 +98,11 @@ def replay(scene, target, cache, renderer, *, first, images=None):
     one row per frame of the play. ``first`` adds what each message
     carries and the movers at the middle frame, outside every timer;
     ``images`` receives each frame's picture under --render."""
-    from maniml.web.geometry import parse_geometry_message, serialize_scene
-    from maniml.web.triangle_scene import draw_order
+    from manims.web.geometry import parse_geometry_message, serialize_scene
+    from manims.web.triangle_scene import draw_order
 
     middle = play_frame_count(scene.camera.fps, scene.animation_checkpoints[target]["run_time"]) // 2
-    stamps = os.environ.get("MANIML_GPU_TIMESTAMPS") == "1"
+    stamps = os.environ.get("MANIMS_GPU_TIMESTAMPS") == "1"
     rows, last, before = [], [None], {}
 
     def draw(message):
@@ -178,22 +178,22 @@ def measure_play(scene, target, modes, replays, fmt, render, opener=0):
     the per-frame medians, the first replay's carried counts and the middle
     frame's movers; under ``render`` each mode's pixels against the first
     mode's, whichever opened."""
-    from maniml.utils import programs
-    from maniml.web.geometry import GeometryCache
+    from manims.utils import programs
+    from manims.web.geometry import GeometryCache
 
     caches, renderers = {}, {}
     for mode in modes:
         caches[mode] = GeometryCache()
         caches[mode].negotiate(fmt == 8)
         if render:
-            from maniml.web.wgpu_renderer import WgpuRenderer
+            from manims.web.wgpu_renderer import WgpuRenderer
             renderers[mode] = WgpuRenderer()
     runs = {mode: [] for mode in modes}
     pictures = {mode: [] for mode in modes} if render else {}
     try:
         for index in range(replays * len(modes)):
             mode = modes[(opener + index) % len(modes)]
-            os.environ["MANIML_PROGRAMS"] = mode
+            os.environ["MANIMS_PROGRAMS"] = mode
             assert programs.mode() == mode
             with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
                 runs[mode].append(replay(scene, target, caches[mode], renderers.get(mode), first=not runs[mode],
@@ -225,11 +225,11 @@ def record_browser(scene, target, modes, output):
     format 8 stream serialized in lockstep from the scene: the checkpoint
     before it, then every frame, one segment. Returns the stream folders
     by (mode, format)."""
-    from maniml.web.geometry import GeometryCache, serialize_scene
+    from manims.web.geometry import GeometryCache, serialize_scene
 
     folders = {}
     for mode in modes:
-        os.environ["MANIML_PROGRAMS"] = mode
+        os.environ["MANIMS_PROGRAMS"] = mode
         caches = {7: GeometryCache(), 8: GeometryCache()}
         caches[8].negotiate(True)
         messages = {fmt: [] for fmt in caches}
@@ -250,7 +250,7 @@ def record_browser(scene, target, modes, output):
                        for index, message in enumerate(stream)]
             folder = output / f"streams/{target}_{mode}_f{fmt}"
             write_stream(folder, scene, stream, entries, variant=f"{mode}_f{fmt}",
-                         environment={**ENVIRONMENT, "MANIML_PROGRAMS": mode})
+                         environment={**ENVIRONMENT, "MANIMS_PROGRAMS": mode})
             folders[(mode, fmt)] = folder
     return folders
 
@@ -301,7 +301,7 @@ def main(argv=None):
                         help="the checkpoints the plays saved (a checkpoint with a run_time)")
     chosen.add_argument("--every-play", action="store_true",
                         help="every checkpoint that saved a play, in order")
-    parser.add_argument("--modes", nargs="+", default=["off", "strokes"], help="MANIML_PROGRAMS values, in turn")
+    parser.add_argument("--modes", nargs="+", default=["off", "strokes"], help="MANIMS_PROGRAMS values, in turn")
     parser.add_argument("--replays", type=int, default=6, help="replays of each play under each mode")
     parser.add_argument("--format", type=int, choices=(7, 8), default=8,
                         help="serialize the format 8 stream a negotiated page is sent, or format 7 full frames")
@@ -322,13 +322,13 @@ def main(argv=None):
     os.environ.update(ENVIRONMENT)
     for key in CLEARED:
         os.environ.pop(key, None)
-    from maniml.utils import programs
+    from manims.utils import programs
     for mode in args.modes:
         if mode not in programs.MODES:
             parser.error(f"--modes: {mode} is not one of {programs.MODES}")
     args.output.mkdir(parents=True, exist_ok=True)
 
-    from maniml.web.geometry import _jsonable
+    from manims.web.geometry import _jsonable
 
     with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
         scene, error = load_episode(scene_path, args.scene[1])
@@ -342,9 +342,9 @@ def main(argv=None):
         if not 0 < target < len(checkpoints) or checkpoints[target].get("run_time") is None:
             parser.error(f"checkpoint {target} saved no play")
     paths = [Path(__file__), ROOT / "benchmarks/episode_frames.py", ROOT / "benchmarks/browser_frames.py",
-             HARNESS, ROOT / "maniml/web/static/webgpu.js", *(ROOT / "maniml/web").glob("*.py"),
-             *(ROOT / "maniml/animation").glob("*.py"), ROOT / "maniml/utils/programs.py",
-             *(ROOT / "maniml/web/static/wgsl").glob("*.wgsl"), scene_path]
+             HARNESS, ROOT / "manims/web/static/webgpu.js", *(ROOT / "manims/web").glob("*.py"),
+             *(ROOT / "manims/animation").glob("*.py"), ROOT / "manims/utils/programs.py",
+             *(ROOT / "manims/web/static/wgsl").glob("*.wgsl"), scene_path]
     hashes = {str(path.relative_to(ROOT) if path.is_relative_to(ROOT) else path): sha256(path.read_bytes()).hexdigest()
               for path in paths}
     report = {
@@ -353,7 +353,7 @@ def main(argv=None):
         "git": git_state(ROOT),
         "machine": {"platform": platform.platform(), "machine": platform.machine(), "node": platform.node()},
         "python": platform.python_version(), "numpy": np.__version__, "environment": ENVIRONMENT,
-        "gpu_timestamps": os.environ.get("MANIML_GPU_TIMESTAMPS") == "1", "modes": args.modes,
+        "gpu_timestamps": os.environ.get("MANIMS_GPU_TIMESTAMPS") == "1", "modes": args.modes,
         "replays": args.replays, "format": args.format, "render": args.render, "browser": args.browser,
         "rounds": args.rounds if args.browser else None, "source_files_sha256": hashes, "plays": [],
     }

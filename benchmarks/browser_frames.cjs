@@ -1,5 +1,5 @@
 // Play a recorded frame stream through the shipped browser driver
-// (maniml/web/static/webgpu.js) in Node on the counting fake device, and
+// (manims/web/static/webgpu.js) in Node on the counting fake device, and
 // print what every frame cost in JavaScript and in WebGPU calls.
 // benchmarks/browser_frames.py records the stream and reads this output;
 // nothing here touches a GPU.
@@ -52,7 +52,9 @@ function selection(realm, drivers) {
   const window = {};
   if (realm === "main") new Function("window", source)(window);
   else vm.runInNewContext(source, {window, TextDecoder});
-  return new window.ManimlRendererSelection({}, drivers);
+  // The benchmark can replay a viewer from before the package rename.
+  const Selection = window.ManimsRendererSelection ?? window.ManimlRendererSelection;
+  return new Selection({}, drivers);
 }
 
 async function main(directory, realm) {

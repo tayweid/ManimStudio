@@ -15,10 +15,10 @@ from unittest.mock import patch
 import numpy as np
 
 from benchmarks import browser_frames, episode_frames, flip_gates, gpu_borders, play_frames
-from maniml.web.triangle_geometry import _packaged_library
+from manims.web.triangle_geometry import _packaged_library
 from tests import surface_fixtures
 
-requires_lyon = unittest.skipUnless(os.environ.get("MANIML_LYON_LIBRARY") or _packaged_library(),
+requires_lyon = unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY") or _packaged_library(),
                                     "Lyon helper is neither packaged nor explicitly built")
 
 
@@ -39,7 +39,7 @@ class Stacks(unittest.TestCase):
                     # out as the selection's is, its plays recording GPU
                     # programs; judged against Phase A with nets beside it.
                     self.assertEqual((b, b_renderer), ("phase_b_forced", "phase_b"))
-                    self.assertIsNone(environment["MANIML_PATCH_SOURCE"])
+                    self.assertIsNone(environment["MANIMS_PATCH_SOURCE"])
                     self.assertEqual(gpu_borders.ROUTES[episode_frames.SAMPLED_AS[frames]], "phase_b")
                     self.assertEqual(pairs[flip_gates.PIXEL_PAIRS[flip]], (frames, "nets"))
                     continue
@@ -61,7 +61,7 @@ class Stacks(unittest.TestCase):
         for key, value in gpu_borders.SWITCHES["nets"].items():
             self.assertEqual(environment[key], value, key)
         self.assertEqual(flip_gates.stacks("nets", diagnostics=True), flip_gates.stacks("nets"))
-        self.assertEqual(flip_gates.PLAY_ENVIRONMENTS["phase_b_forced"], {"MANIML_PROGRAMS": "gpu"})
+        self.assertEqual(flip_gates.PLAY_ENVIRONMENTS["phase_b_forced"], {"MANIMS_PROGRAMS": "gpu"})
         self.assertEqual((flip_gates.GATE_LIMITS["phase_b"], flip_gates.GATE_MAJORITY["phase_b"],
                           flip_gates.GATE_FORMATS["phase_b"]), (1.25, 1.0, ("8",)))
         scenes = flip_gates.TIMED_SCENES["phase_b"]
@@ -74,7 +74,7 @@ class Stacks(unittest.TestCase):
 
 
 SCENE = textwrap.dedent('''\
-    from maniml import *
+    from manims import *
 
     class Flips(Scene):
         def construct(self):
@@ -174,7 +174,7 @@ class Serialize(unittest.TestCase):
                 self.assertTrue(any(message is None for message, fields in messages if fields["cls"] == "pausepoint"))
         # The Phase B plays record GPU programs (format 8: a program run's
         # scalars op), Phase A's none.
-        from maniml.web.geometry import parse_geometry_message
+        from manims.web.geometry import parse_geometry_message
 
         def programs(name):
             found = 0
@@ -727,7 +727,7 @@ class Device(unittest.TestCase):
 
 
 PLAYS = textwrap.dedent('''\
-    from maniml import *
+    from manims import *
 
     class Plays(Scene):
         def construct(self):
@@ -784,7 +784,7 @@ class TimedSet(unittest.TestCase):
                 "input_commits": {"serialize": git, "browser": git, "gpu": [git, git], "pixels": [git]},
                 "measured": {**{switch: True for switch in flip_gates.GATE_SWITCHES}, **(switches or {}),
                              "classes": list(classes if measured is None else measured)},
-                "source_files_sha256": {"maniml/web/geometry.py": "g", f"/somewhere/{file}": f"h-{file}",
+                "source_files_sha256": {"manims/web/geometry.py": "g", f"/somewhere/{file}": f"h-{file}",
                                         **(sources or {})},
                 "source_files_disagree": list(disagree),
                 "verdict": {fmt: {cls: dict(judged) for cls in classes} for fmt in ("7", "8")},
@@ -882,13 +882,13 @@ class TimedSet(unittest.TestCase):
                                                                   commit="decade")], self.FIXTURES, "nets", self.accurate())
         self.assertEqual(other["failures"], ["the runs name more than one commit: c0ffee, decade"])
         edited = flip_gates.gate_verdict(every[:4] + [self.summary("surface_scenes.py", "LatticeScene",
-                                                                   sources={"maniml/web/geometry.py": "g2"})],
+                                                                   sources={"manims/web/geometry.py": "g2"})],
                                          self.FIXTURES, "nets", self.accurate())
-        self.assertEqual(edited["failures"], ["the scenes' runs hash maniml/web/geometry.py differently"])
+        self.assertEqual(edited["failures"], ["the scenes' runs hash manims/web/geometry.py differently"])
         mixed = flip_gates.gate_verdict(every[:4] + [self.summary("surface_scenes.py", "LatticeScene",
-                                                                  disagree=["maniml/web/webgpu.js"])],
+                                                                  disagree=["manims/web/webgpu.js"])],
                                         self.FIXTURES, "nets", self.accurate())
-        self.assertEqual(mixed["failures"], ["LatticeScene: its inputs hash maniml/web/webgpu.js differently"])
+        self.assertEqual(mixed["failures"], ["LatticeScene: its inputs hash manims/web/webgpu.js differently"])
         # The two surface scenes share their file, hashed alike (every()
         # passes); edited between their runs, it fails.
         scene_file = {"/somewhere/surface_scenes.py": "h-edited"}

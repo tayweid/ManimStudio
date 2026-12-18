@@ -14,9 +14,9 @@ from unittest.mock import Mock, patch
 import numpy as np
 from PIL import Image
 
-from maniml import Scene, Square, VGroup
-from maniml.camera.camera import Camera
-from maniml.scene.checkpoints import deepcopy_namespace
+from manims import Scene, Square, VGroup
+from manims.camera.camera import Camera
+from manims.scene.checkpoints import deepcopy_namespace
 
 
 def wire():
@@ -58,7 +58,7 @@ class RejectGL(importlib.abc.MetaPathFinder):
         if fullname.split('.')[0] in {'moderngl', 'OpenGL'}:
             raise AssertionError('retired GL import: ' + fullname)
 sys.meta_path.insert(0, RejectGL())
-from maniml import *
+from manims import *
 scene = Scene(window=None, camera_config={'resolution': (32, 18)})
 scene.add(Square(), DotCloud(points=[[0, 0, 0]]), Sphere(resolution=(3, 3)))
 assert scene.camera._renderer is None
@@ -84,8 +84,8 @@ assert not hasattr(scene.mobjects[0], 'shader_wrapper')
                                   [[0, 0, 64, 64], [0, 255, 0, 255]]], dtype=np.uint8)
         renderer = Mock()
         renderer.render.return_value = Image.fromarray(premultiplied)
-        with patch("maniml.web.wgpu_renderer.WgpuRenderer", return_value=renderer), \
-             patch("maniml.web.geometry.serialize_scene", return_value=wire()) as encode:
+        with patch("manims.web.wgpu_renderer.WgpuRenderer", return_value=renderer), \
+             patch("manims.web.geometry.serialize_scene", return_value=wire()) as encode:
             camera.capture(Square())
             self.assertEqual(encode.call_args.kwargs["renderer"], "triangles")
         expected = np.array([[[255, 0, 0, 128], [0, 0, 0, 0]],
@@ -180,8 +180,8 @@ assert not hasattr(scene.mobjects[0], 'shader_wrapper')
             cache.sent.add("shape")
             return wire()
 
-        with patch("maniml.web.wgpu_renderer.WgpuRenderer", return_value=renderer), \
-             patch("maniml.web.geometry.serialize_scene", side_effect=encode):
+        with patch("manims.web.wgpu_renderer.WgpuRenderer", return_value=renderer), \
+             patch("manims.web.geometry.serialize_scene", side_effect=encode):
             with self.assertRaisesRegex(RuntimeError, "submission failed"):
                 camera.capture(Square())
             camera.capture(Square())
@@ -189,7 +189,7 @@ assert not hasattr(scene.mobjects[0], 'shader_wrapper')
         camera.release()
 
     def test_failed_release_discards_driver_and_sender_state_before_next_capture(self):
-        from maniml.web.geometry import GeometryCache
+        from manims.web.geometry import GeometryCache
 
         camera = Camera(resolution=(2, 2))
         camera._renderer = old_renderer = Mock()
@@ -212,8 +212,8 @@ assert not hasattr(scene.mobjects[0], 'shader_wrapper')
             knowledge.append(set(cache.sent))
             return wire()
 
-        with patch("maniml.web.wgpu_renderer.WgpuRenderer", return_value=new_renderer) as create, \
-             patch("maniml.web.geometry.serialize_scene", side_effect=encode):
+        with patch("manims.web.wgpu_renderer.WgpuRenderer", return_value=new_renderer) as create, \
+             patch("manims.web.geometry.serialize_scene", side_effect=encode):
             camera.capture(Square())
         create.assert_called_once()
         old_renderer.render.assert_not_called()
@@ -244,19 +244,19 @@ assert not hasattr(scene.mobjects[0], 'shader_wrapper')
         scene._web_viewer = Mock()
         scene._web_viewer.can_skip_native_capture.return_value = True
         scene.add(Square(fill_opacity=1))
-        with patch("maniml.web.wgpu_renderer.WgpuRenderer", side_effect=AssertionError("native capture")):
+        with patch("manims.web.wgpu_renderer.WgpuRenderer", side_effect=AssertionError("native capture")):
             scene.update_frame(force_draw=True)
         self.assertIsNone(scene.camera._renderer)
         scene._web_viewer.on_frame_rendered.assert_called_once()
 
     def test_geometry_only_recorder_bypasses_native_but_movie_output_does_not(self):
-        from maniml.web.export import GeometryRecorder
+        from manims.web.export import GeometryRecorder
 
         scene = Scene(window=None, camera_config={"resolution": (32, 18)})
         scene.add(Square(fill_opacity=1))
         recorder = GeometryRecorder(scene)
         scene._web_viewer = recorder
-        with patch("maniml.web.export.serialize_scene", return_value=wire()), \
+        with patch("manims.web.export.serialize_scene", return_value=wire()), \
              patch.object(scene.camera, "capture", side_effect=AssertionError("native capture")):
             scene.update_frame(force_draw=True)
         self.assertEqual(len(recorder.frames), 1)
@@ -268,7 +268,7 @@ assert not hasattr(scene.mobjects[0], 'shader_wrapper')
         self.assertFalse(recorder.can_skip_native_capture())
 
 
-@unittest.skipUnless(os.environ.get("MANIML_TEST_GPU") == "1", "real WebGPU check not requested")
+@unittest.skipUnless(os.environ.get("MANIMS_TEST_GPU") == "1", "real WebGPU check not requested")
 class NativeCameraPixels(unittest.TestCase):
     def test_transparent_capture_png_orientation_and_reinitialization_without_gl(self):
         with without_gl_imports():
@@ -293,9 +293,9 @@ class NativeCameraPixels(unittest.TestCase):
             scene.camera.release()
 
     def test_3d_and_textured_native_capture_uses_shared_generated_operations(self):
-        from maniml import ThreeDScene
-        from maniml.mobject.types.image_mobject import ImageMobject
-        from maniml.mobject.types.surface import Surface, TexturedSurface
+        from manims import ThreeDScene
+        from manims.mobject.types.image_mobject import ImageMobject
+        from manims.mobject.types.surface import Surface, TexturedSurface
 
         with tempfile.TemporaryDirectory() as directory, \
              without_gl_imports():

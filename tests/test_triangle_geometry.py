@@ -1,6 +1,6 @@
 """Independent geometry checks for the optional A0 Lyon adapter (no GPU).
 
-Native cases use the packaged helper or an explicit MANIML_LYON_LIBRARY.
+Native cases use the packaged helper or an explicit MANIMS_LYON_LIBRARY.
 These test covered regions and attribute fields, not one tessellator's exact
 choice of triangles or vertex order.
 """
@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-from maniml.web.triangle_geometry import (
+from manims.web.triangle_geometry import (
     LyonFillTessellator, TessellationError, TessellationLimitError,
     _packaged_library,
 )
@@ -52,24 +52,24 @@ def strict_coverage(mesh, samples, *, epsilon=1e-7):
 class OptionalLyonLoading(unittest.TestCase):
     def test_missing_library_has_explicit_opt_in_message(self):
         with patch.dict(os.environ, {}, clear=True), patch(
-                "maniml.web.triangle_geometry._packaged_library", return_value=None):
-            with self.assertRaisesRegex(TessellationError, "MANIML_LYON_LIBRARY"):
+                "manims.web.triangle_geometry._packaged_library", return_value=None):
+            with self.assertRaisesRegex(TessellationError, "MANIMS_LYON_LIBRARY"):
                 LyonFillTessellator()
 
     def test_packaged_abi_suffix_discovery_and_ambiguity(self):
         with TemporaryDirectory() as folder:
             module = Path(folder) / "triangle_geometry.py"
-            with patch("maniml.web.triangle_geometry.__file__", str(module)):
+            with patch("manims.web.triangle_geometry.__file__", str(module)):
                 self.assertIsNone(_packaged_library())
-                binary = Path(folder) / "maniml_lyon_fill.abi3.so"
+                binary = Path(folder) / "manims_lyon_fill.abi3.so"
                 binary.touch()
                 self.assertEqual(_packaged_library(), binary)
-                (Path(folder) / "maniml_lyon_fill.dylib").touch()
+                (Path(folder) / "manims_lyon_fill.dylib").touch()
                 with self.assertRaisesRegex(TessellationError, "Multiple packaged"):
                     _packaged_library()
 
 
-@unittest.skipUnless(os.environ.get("MANIML_LYON_LIBRARY") or _packaged_library(),
+@unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY") or _packaged_library(),
                      "Lyon helper is neither packaged nor explicitly built")
 class LyonFillGeometry(unittest.TestCase):
     @classmethod
@@ -246,7 +246,7 @@ class LyonFillGeometry(unittest.TestCase):
         np.testing.assert_array_equal(curve, original)
 
     def test_small_curved_holes_survive_or_close_at_the_geometric_width(self):
-        from maniml.mobject.geometry import Annulus
+        from manims.mobject.geometry import Annulus
         # Manim's quadratic circle is not an exact mathematical circle. Use
         # its actual convex contour area/perimeter in the parallel-body formula,
         # evaluated independently by high-order quadrature, not pi*radius**2.
@@ -304,7 +304,7 @@ class LyonFillGeometry(unittest.TestCase):
         from tests.renderer_quality_fixtures import (
             build_quality_frame, QualityFixtureUnavailable,
         )
-        from maniml.mobject.types.vectorized_mobject import VMobject
+        from manims.mobject.types.vectorized_mobject import VMobject
         try:
             frame = build_quality_frame("tex")
         except QualityFixtureUnavailable as error:

@@ -17,9 +17,9 @@ from PIL import Image
 from benchmarks import episode_frames, gpu_borders
 from benchmarks.generated_output import StageObserver
 from benchmarks.gpu_borders import gpu_columns
-from maniml.web.triangle_geometry import _packaged_library
+from manims.web.triangle_geometry import _packaged_library
 
-requires_lyon = unittest.skipUnless(os.environ.get("MANIML_LYON_LIBRARY") or _packaged_library(),
+requires_lyon = unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY") or _packaged_library(),
                                     "Lyon helper is neither packaged nor explicitly built")
 
 
@@ -158,11 +158,11 @@ class Variants(unittest.TestCase):
         # The retained frame is the default (docs/phase_b4_plan.md, B4.5),
         # and the archived runs of gpu_borders, paint_retention and
         # generated_output measured the whole-frame path: their samplers
-        # pin MANIML_RETAINED_FRAME to 0 whatever the environment says,
+        # pin MANIMS_RETAINED_FRAME to 0 whatever the environment says,
         # unless told otherwise, and hand the environment back.
         from benchmarks import paint_retention
-        from maniml.mobject.geometry import Square
-        from maniml.web import geometry
+        from manims.mobject.geometry import Square
+        from manims.web import geometry
         from tests.renderer_fixtures import build_scene
 
         samplers = {"gpu_borders": lambda scene, cache, stages, retained: gpu_borders.sample(
@@ -171,13 +171,13 @@ class Variants(unittest.TestCase):
                         scene, "triangles", cache, stages, retained=retained)}
         for (name, sampler), retained in ((item, retained) for item in samplers.items() for retained in ("0", "1")):
             with self.subTest(harness=name, retained=retained), patch.dict(os.environ):
-                os.environ.pop("MANIML_RETAINED_FRAME", None)
+                os.environ.pop("MANIMS_RETAINED_FRAME", None)
                 stages, cache = StageObserver(), geometry.GeometryCache()
                 scene = build_scene(Square(fill_opacity=1))
                 with patch.object(geometry, "performance", stages):
                     for _ in range(2):
                         sampler(scene, cache, stages, retained)
-                self.assertNotIn("MANIML_RETAINED_FRAME", os.environ)
+                self.assertNotIn("MANIMS_RETAINED_FRAME", os.environ)
                 if retained == "0":
                     self.assertIsNone(cache.retained_frame)
                 else:
@@ -191,17 +191,17 @@ class Variants(unittest.TestCase):
         # their other switches pinned, whatever the defaults or the
         # environment say; patch_fill's records packed, as B5.4 measured
         # them, whatever the patch source's default (rows since B5.6).
-        from maniml.mobject.geometry import Square
-        from maniml.utils import programs
-        from maniml.web import geometry
+        from manims.mobject.geometry import Square
+        from manims.utils import programs
+        from manims.web import geometry
         from tests.renderer_fixtures import build_scene
 
         expected = {"gpu_border": ("gpu", "meshes", "grids", "off", "records"),
                     "cpu_border": ("cpu", "meshes", "grids", "off", "records"),
                     "patch_fill": ("gpu", "patches", "grids", "off", "records"),
                     "nets": ("gpu", "meshes", "nets", "off", "records")}
-        with patch.dict(os.environ, MANIML_FILL="patches", MANIML_SURFACE="nets", MANIML_PROGRAMS="gpu",
-                        MANIML_PATCH_SOURCE="rows"), \
+        with patch.dict(os.environ, MANIMS_FILL="patches", MANIMS_SURFACE="nets", MANIMS_PROGRAMS="gpu",
+                        MANIMS_PATCH_SOURCE="rows"), \
                 patch.multiple(geometry, DEFAULT_FILL="patches", DEFAULT_SURFACE="nets", DEFAULT_PATCH_SOURCE="rows"), \
                 patch.object(programs, "DEFAULT_MODE", "gpu"):
             for variant, stack in expected.items():
@@ -217,23 +217,23 @@ class Variants(unittest.TestCase):
     def test_the_test_points_stacks_are_the_viewers_selections(self):
         # B6 (docs/phase_b4_plan.md): default is the default stack as the
         # generators' and the programs' defaults leave it, whatever the
-        # environment says (the run's MANIML_PROGRAMS=off included), and
+        # environment says (the run's MANIMS_PROGRAMS=off included), and
         # phase_b_retained the forced Phase B, stamped as the page's
         # selection reads it, its patch source the default's as the
         # selection's is (B5.6: rows); phase_b_retained_records is the same
         # with its records packed, the Phase B B6 measured. All three run
         # the retained frame.
-        from maniml.mobject.geometry import Square
-        from maniml.utils import programs
-        from maniml.web import geometry
+        from manims.mobject.geometry import Square
+        from manims.utils import programs
+        from manims.web import geometry
         from tests.renderer_fixtures import build_scene
 
         for defaults in (("meshes", "grids", "off", "records"), ("patches", "nets", "strokes", "rows")):
             fill, surface, mode, source = defaults
-            with patch.dict(os.environ, MANIML_FILL="patches" if fill == "meshes" else "meshes",
-                            MANIML_SURFACE="nets" if surface == "grids" else "grids",
-                            MANIML_PROGRAMS="strokes" if mode == "off" else "off",
-                            MANIML_PATCH_SOURCE="rows" if source == "records" else "records"), \
+            with patch.dict(os.environ, MANIMS_FILL="patches" if fill == "meshes" else "meshes",
+                            MANIMS_SURFACE="nets" if surface == "grids" else "grids",
+                            MANIMS_PROGRAMS="strokes" if mode == "off" else "off",
+                            MANIMS_PATCH_SOURCE="rows" if source == "records" else "records"), \
                     patch.multiple(geometry, DEFAULT_FILL=fill, DEFAULT_SURFACE=surface,
                                    DEFAULT_PATCH_SOURCE=source), \
                     patch.object(programs, "DEFAULT_MODE", mode):
@@ -255,20 +255,20 @@ class Variants(unittest.TestCase):
                         # Its plays record as the viewer's would: the
                         # selection's override, the default's mode.
                         self.assertEqual(episode_frames.play_mode(variant), stack[3])
-                self.assertEqual(os.environ["MANIML_FILL"], "patches" if fill == "meshes" else "meshes",
+                self.assertEqual(os.environ["MANIMS_FILL"], "patches" if fill == "meshes" else "meshes",
                                  "the environment is handed back")
 
     @requires_lyon
     def test_the_stage_observer_stands_in_for_the_recorder(self):
         # The harnesses put a StageObserver where the serializer reads its
         # recorder, the retained frame's gauge among what it reads.
-        from maniml.mobject.geometry import Square
-        from maniml.web import geometry
+        from manims.mobject.geometry import Square
+        from manims.web import geometry
         from tests.renderer_fixtures import build_scene
 
         stages, cache = StageObserver(), geometry.GeometryCache()
         scene = build_scene(Square(fill_opacity=1))
-        with patch.object(geometry, "performance", stages), patch.dict(os.environ, MANIML_RETAINED_FRAME="1"):
+        with patch.object(geometry, "performance", stages), patch.dict(os.environ, MANIMS_RETAINED_FRAME="1"):
             for _ in range(2):
                 geometry.serialize_scene(scene, cache)
         self.assertEqual(cache.retained_frame.stats["leaves_kept"], 1)
@@ -407,7 +407,7 @@ class Measure(unittest.TestCase):
 
 
 PLAY_SCENE = textwrap.dedent('''\
-    from maniml import *
+    from manims import *
 
     class PlayScene(Scene):
         def construct(self):
@@ -543,7 +543,7 @@ class PlayFrames(unittest.TestCase):
         # without programs, and a play's pixel pairs compare the two
         # replays' same frames. The program replay reads no points (the
         # source check would materialize what the variant draws).
-        from maniml.utils import programs
+        from manims.utils import programs
 
         scene = self.scene
         seen = []
@@ -559,7 +559,7 @@ class PlayFrames(unittest.TestCase):
             return row, picture, {"resolution": [64, 36]}
 
         variants = ("gpu_border", "phase_b_retained")
-        with patch.dict(os.environ, MANIML_PROGRAMS="off"), tempfile.TemporaryDirectory() as tmp:
+        with patch.dict(os.environ, MANIMS_PROGRAMS="off"), tempfile.TemporaryDirectory() as tmp:
             report = episode_frames.measure(scene, [4], variants, samples=2, warmups=1, sampler=sampler,
                                             output=Path(tmp), report={"variants_in_rotation": list(variants)},
                                             play_frames=True)
@@ -578,7 +578,7 @@ class PlayFrames(unittest.TestCase):
         self.assertAlmostEqual(block["pixels"]["phase_b_vs_gpu_border"]["fraction_pixels_rgb_over24"], 1 / (64 * 36))
         for variant in variants:
             self.assertEqual(report["variants"][variant]["play_timing_ms"]["prepare_ms"]["n"], 2)
-        self.assertEqual(os.environ.get("MANIML_PROGRAMS"), None, "the environment is handed back")
+        self.assertEqual(os.environ.get("MANIMS_PROGRAMS"), None, "the environment is handed back")
         self.assertEqual(scene.current_animation_index, 3)
 
     def test_the_default_stacks_plays_follow_the_programs_default(self):
@@ -586,7 +586,7 @@ class PlayFrames(unittest.TestCase):
         # page on the Default renderer would record them: with the default
         # "off" they share the run's replay, and a default that flips has
         # them replay under it, in a replay of their own.
-        from maniml.utils import programs
+        from manims.utils import programs
 
         scene = self.scene
         variants = ("gpu_border", "default")
@@ -600,7 +600,7 @@ class PlayFrames(unittest.TestCase):
                 return row, Image.new("RGBA", (64, 36), (0, 0, 0, 255)), {"resolution": [64, 36]}
 
             with self.subTest(default=default), patch.object(programs, "DEFAULT_MODE", default), \
-                    patch.dict(os.environ, MANIML_PROGRAMS="off"), tempfile.TemporaryDirectory() as tmp:
+                    patch.dict(os.environ, MANIMS_PROGRAMS="off"), tempfile.TemporaryDirectory() as tmp:
                 scope = episode_frames.scope(variants, False, True)
                 episode_frames.measure(scene, [4], variants, samples=2, warmups=1, sampler=sampler,
                                        output=Path(tmp), report={"variants_in_rotation": list(variants)},
@@ -613,7 +613,7 @@ class PlayFrames(unittest.TestCase):
                     self.assertNotIn("programs_scope", scope)
                 else:
                     self.assertEqual(play, [("gpu_border", "off")] * 3 + [("default", "strokes")] * 3)
-                    self.assertIn("default: MANIML_PROGRAMS=strokes", scope["programs_scope"])
+                    self.assertIn("default: MANIMS_PROGRAMS=strokes", scope["programs_scope"])
 
     def test_camera_moves_are_rounds_of_a_pan_a_zoom_and_the_camera_put_back(self):
         # browser_frames' moves, as rounds: one rotation of the variants per

@@ -11,7 +11,7 @@ fade in, a shift and the shift back.
     python -m benchmarks.episode_frames --scene benchmarks/surface_scenes.py OrbsScene ...
 """
 
-from maniml import *
+from manims import *
 
 
 class OrbsScene(ThreeDScene):

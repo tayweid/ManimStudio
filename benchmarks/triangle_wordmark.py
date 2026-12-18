@@ -1,7 +1,7 @@
 """Reproduce B0's exact source/camera while comparing four A0 render variants.
 
 Run with the optional Lyon helper and locked WebGPU dependencies available:
-    python -m benchmarks.triangle_wordmark --output /private/tmp/maniml-wordmark-a0
+    python -m benchmarks.triangle_wordmark --output /private/tmp/manims-wordmark-a0
 
 All comparisons use the original 211-square wordmark at 2160x1080. No source
 animation, browser transport, UI presentation or full-image readback is timed.
@@ -25,7 +25,7 @@ from benchmarks.triangle_renderer import TrianglePrototype, baseline_frame, envi
 from benchmarks.triangle_scene import TriangleMeshCache, prepare_triangle_frame
 from benchmarks.vector_fill import payload
 from tests.winding_reference_geometry import parse_geometry_message, serialize_scene
-from maniml.web.triangle_geometry import LyonFillTessellator
+from manims.web.triangle_geometry import LyonFillTessellator
 from tests.winding_reference_renderer import WgpuRenderer
 from tests.renderer_quality_fixtures import _source_digest
 from tests.test_fill_bounds import _wordmark
@@ -72,7 +72,7 @@ def _source_state(scene):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=Path("/private/tmp/maniml-wordmark-a0"))
+    parser.add_argument("--output", type=Path, default=Path("/private/tmp/manims-wordmark-a0"))
     parser.add_argument("--samples", type=int, default=5)
     args = parser.parse_args()
     if args.samples < 1:
@@ -153,7 +153,7 @@ def main():
              root/"benchmarks/triangle_scene.py", root/"benchmarks/triangle_renderer.py",
              root/"benchmarks/ordered_output.py", root/"benchmarks/renderer_motion.py",
              root/"benchmarks/renderer_quality.py", root/"benchmarks/renderer_timing.py",
-             root/"maniml/utils/space_ops.py"]
+             root/"manims/utils/space_ops.py"]
     report = {
         "status": "A0 B0 wordmark comparison; no production compatibility acceptance",
         "compatibility_accepted": False,

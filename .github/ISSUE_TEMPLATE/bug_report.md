@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Report unexpected ManimLive behavior or a ManimCE compatibility regression
+about: Report unexpected ManimStudio behavior or a ManimCE compatibility regression
 title: ""
 labels: bug
 assignees: ""
@@ -21,12 +21,12 @@ assignees: ""
 Command used:
 
 ```console
-maniml ...
+manims ...
 ```
 
 ## Environment
 
-- ManimLive version or commit:
+- ManimStudio version or commit:
 - Python version:
 - OS and version:
 - Preview mode: native / `--web` / `--render` / `--export`

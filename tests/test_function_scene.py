@@ -1,5 +1,5 @@
 """Function scenes: a scene written as a function under a scene class used
-as its decorator (maniml/scene/function_scene.py).
+as its decorator (manims/scene/function_scene.py).
 
 The source map reads the function's body as it reads construct()'s, the
 verbs reach the running scene, and the checkpoint engine runs the body
@@ -14,16 +14,16 @@ import unittest
 
 import numpy as np
 
-import maniml
-from maniml import Scene, ThreeDScene
-from maniml.__main__ import load_scene_module
-from maniml.scene import function_scene
-from maniml.scene.source_map import build_units, pause_anchored
-from maniml.web.library import find_scene_classes
+import manims
+from manims import Scene, ThreeDScene
+from manims.__main__ import load_scene_module
+from manims.scene import function_scene
+from manims.scene.source_map import build_units, pause_anchored
+from manims.web.library import find_scene_classes
 
 
 CLASS_BODY = textwrap.dedent('''\
-    from maniml import *
+    from manims import *
 
     HELPER_SHIFT = 0.5
 
@@ -40,7 +40,7 @@ CLASS_BODY = textwrap.dedent('''\
 ''')
 
 FUNCTION_BODY = textwrap.dedent('''\
-    from maniml import *
+    from manims import *
 
     HELPER_SHIFT = 0.5
 
@@ -57,7 +57,7 @@ FUNCTION_BODY = textwrap.dedent('''\
 ''')
 
 PAUSED = textwrap.dedent('''\
-    from maniml import *
+    from manims import *
 
     @Scene
     def PauseScene():
@@ -144,8 +144,8 @@ class TestSourceMap(unittest.TestCase):
 class TestDiscovery(unittest.TestCase):
     def test_the_library_scan_lists_function_scenes_in_file_order(self):
         src = textwrap.dedent('''\
-            import maniml
-            from maniml import *
+            import manims
+            from manims import *
 
             @Scene
             def A():
@@ -162,7 +162,7 @@ class TestDiscovery(unittest.TestCase):
             def also_not():
                 pass
 
-            @maniml.ThreeDScene
+            @manims.ThreeDScene
             def C(s):
                 pass
         ''')
@@ -200,10 +200,10 @@ class TestDecorator(unittest.TestCase):
 
     def test_the_verbs_are_exported_and_need_a_running_scene(self):
         for name in function_scene.VERBS:
-            self.assertIn(name, maniml.__all__)
+            self.assertIn(name, manims.__all__)
         function_scene._active = None
         with self.assertRaisesRegex(RuntimeError, 'no scene is running'):
-            maniml.play()
+            manims.play()
 
 
 class HeadlessScene:
@@ -330,7 +330,7 @@ class TestHelpers(unittest.TestCase):
     one written at module level reaches the scene through the verbs."""
 
     SOURCE = textwrap.dedent('''\
-        from maniml import *
+        from manims import *
 
         def fade_in(mob):
             play(FadeIn(mob), run_time=0.05)

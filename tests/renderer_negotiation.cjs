@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const root = path.join(__dirname, "..", "maniml", "web", "static");
+const root = path.join(__dirname, "..", "manims", "web", "static");
 const page = fs.readFileSync(path.join(root, "viewer.html"), "utf8");
 function section(start, end) {
   const first = page.indexOf(start);
@@ -45,7 +45,7 @@ function fixture(origin) {
   const context = vm.createContext({
     window: {}, WebSocket: Socket, canvas: element("view"),
     document: { getElementById: element, body: element("body") },
-    ManimlWGPU: drivers.triangles, ManimlWindingWGPU: drivers.winding,
+    ManimsWGPU: drivers.triangles, ManimsWindingWGPU: drivers.winding,
     crypto: { randomUUID: () => origin }, wsUrl: "ws://fixture/",
     clearTimeout() {}, scheduleReconnect() {}, hideConnectionIssue() {},
     applyCapabilities() {}, appendLog() {}, setRenderError() {},
@@ -67,7 +67,7 @@ function fixture(origin) {
     console,
   });
   vm.runInContext(fs.readFileSync(path.join(root, "renderer_selection.js"), "utf8"), context);
-  vm.runInContext("const ManimlRendererSelection = window.ManimlRendererSelection;", context);
+  vm.runInContext("const ManimsRendererSelection = window.ManimsRendererSelection;", context);
   vm.runInContext(section("let ws = null;", "const OVERLAY_AFTER_RECONNECTS"), context);
   vm.runInContext(section("function send(obj)", "function applyCapabilities"), context);
   vm.runInContext(section('const glWarn = document.getElementById("glwarn");', "function setRenderError"), context);
@@ -196,7 +196,7 @@ function fixture(origin) {
   await flush();
   assert.equal(concurrentA.element("renderer-select").value, "winding");
 
-  // Default, Phase A and Phase B are one driver (ManimlWGPU) under three
+  // Default, Phase A and Phase B are one driver (ManimsWGPU) under three
   // names: an engine state naming Phase A, or a choice of it, selects it
   // and initializes that driver, as Phase B does.
   const forced = fixture("forced");

@@ -1,14 +1,14 @@
 name: Deploy the site and the app
 
 # The hosted origin is a preview and the app's download, nothing more: it
-# shows what ManimLive is and how to install it, and it reaches no engine
-# (one artifact, local only; never publish maniml/web/static here, which
-# tests/check_site.py enforces). The application is ManimLive.app, built
-# here on a Mac from app/maniml.json by the Claerbout shell (the
+# shows what ManimStudio is and how to install it, and it reaches no engine
+# (one artifact, local only; never publish manims/web/static here, which
+# tests/check_site.py enforces). The application is ManimStudio.app, built
+# here on a Mac from app/manims.json by the Claerbout shell (the
 # `claerbout` package, pinned to a tag in package.json) and published
 # beside the site, without Electron's
-# framework: app/ManimLive-arm64.zip for the install line, which completes
-# it before moving it into place; app/ManimLive.app.zip for the page's
+# framework: app/ManimStudio-arm64.zip for the install line, which completes
+# it before moving it into place; app/ManimStudio.app.zip for the page's
 # download, which completes itself on its first launch; and
 # app/latest.json, what an installed app checks for an update. Nothing is
 # committed; every deploy is the app's release. A failure of the app
@@ -51,7 +51,7 @@ jobs:
           rustup toolchain install 1.97.0 --profile minimal
           rustup default 1.97.0
       # The package the bundle carries, with the Lyon helper compiled in
-      # place (maniml/web/maniml_lyon_fill.*.so): uv cannot build it on a
+      # place (manims/web/manims_lyon_fill.*.so): uv cannot build it on a
       # user's machine, so it ships built. The engine's dependencies are
       # not needed here; the app installs them on its first launch.
       - name: Build the Lyon helper into the package
@@ -61,29 +61,29 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Package ManimLive.app
-        run: node node_modules/claerbout/package.mjs --config app/maniml.json --arch arm64 --zip published/app
+      - name: Package ManimStudio.app
+        run: node node_modules/claerbout/package.mjs --config app/manims.json --arch arm64 --zip published/app
       # The way a user gets it: the install line against these zips, which
       # fetches Electron's release and checks it. Then the app itself, on a
       # scene: uv's Python installed, the engine started, the viewer up.
       - name: Install it with the install line
-        run: MANIML_SITE="$PWD/published" MANIML_APP="$RUNNER_TEMP/ManimLive.app" MANIML_SIBLINGS="" bash site/install
+        run: MANIMS_SITE="$PWD/published" MANIMS_APP="$RUNNER_TEMP/ManimStudio.app" MANIMS_SIBLINGS="" bash site/install
       - name: Smoke-test the installed app
-        run: node node_modules/claerbout/smoke.mjs --config app/maniml.json uv "$RUNNER_TEMP/ManimLive.app"
+        run: node node_modules/claerbout/smoke.mjs --config app/manims.json uv "$RUNNER_TEMP/ManimStudio.app"
       # The page's download: the app completing itself on its first launch,
       # with no sibling to clone from, so Electron's release is fetched.
       - name: Smoke-test the download completing itself
         run: |
           mkdir "$RUNNER_TEMP/download"
-          ditto -x -k published/app/ManimLive.app.zip "$RUNNER_TEMP/download"
-          CLAERBOUT_SIBLINGS=/nonexistent node node_modules/claerbout/smoke.mjs --config app/maniml.json uv "$RUNNER_TEMP/download/ManimLive.app"
+          ditto -x -k published/app/ManimStudio.app.zip "$RUNNER_TEMP/download"
+          CLAERBOUT_SIBLINGS=/nonexistent node node_modules/claerbout/smoke.mjs --config app/manims.json uv "$RUNNER_TEMP/download/ManimStudio.app"
       # The installed app updating itself (shell 0.2.0): the same app
       # packaged again under another build id into a site folder of its
       # own, and the installed one asked, through its page, to take it.
       - name: Smoke-test the app updating itself
         run: |
-          CLAERBOUT_BUILD=next node node_modules/claerbout/package.mjs --config app/maniml.json --arch arm64 --zip "$RUNNER_TEMP/next/app"
-          node node_modules/claerbout/smoke.mjs --config app/maniml.json update "$RUNNER_TEMP/ManimLive.app" "$RUNNER_TEMP/next"
+          CLAERBOUT_BUILD=next node node_modules/claerbout/package.mjs --config app/manims.json --arch arm64 --zip "$RUNNER_TEMP/next/app"
+          node node_modules/claerbout/smoke.mjs --config app/manims.json update "$RUNNER_TEMP/ManimStudio.app" "$RUNNER_TEMP/next"
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: app
@@ -130,7 +130,7 @@ jobs:
         run: |
           mkdir -p published/app
           kept=0
-          for file in ManimLive-arm64.zip ManimLive.app.zip latest.json; do
+          for file in ManimStudio-arm64.zip ManimStudio.app.zip latest.json; do
             if curl -fsSL -o "published/app/$file" "https://maniml.tayweid.io/app/$file"; then
               kept=$((kept + 1))
             else
@@ -138,9 +138,10 @@ jobs:
             fi
           done
           if [ "$kept" -eq 3 ]; then
-            echo "::warning::ManimLive.app did not build; the site keeps serving the previous app."
+            echo "::warning::ManimStudio.app did not build; the site keeps serving the previous app."
           else
-            echo "::warning::ManimLive.app did not build and the previous app was not all found; maniml.tayweid.io/install may fail until it does."
+            echo "::error::No complete ManimStudio build is available. Keep the existing site online."
+            exit 1
           fi
 
       - name: Configure Pages

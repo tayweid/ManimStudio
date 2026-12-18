@@ -1,7 +1,7 @@
 """Opt-in A0 triangle rendering and comparison; never selected by the viewer.
 
 Run with the pinned Lyon helper and the optional locked WebGPU dependencies:
-    MANIML_LYON_LIBRARY=/path/to/helper python -m benchmarks.triangle_renderer \
+    MANIMS_LYON_LIBRARY=/path/to/helper python -m benchmarks.triangle_renderer \
         --output /tmp/triangle-a0 --samples 5
 
 Diagnostic images deliberately expose incomplete paint/border behavior. The
@@ -25,7 +25,7 @@ from wgpu.backends import wgpu_native
 
 from benchmarks.triangle_scene import prepare_triangle_frame
 from tests.winding_reference_geometry import parse_geometry_message, serialize_scene
-from maniml.web.triangle_geometry import GENERATOR_ID, LyonFillTessellator
+from manims.web.triangle_geometry import GENERATOR_ID, LyonFillTessellator
 from tests.winding_reference_renderer import (
     COMPOSITE_BLEND, DEPTH_FORMAT, MODULE_SOURCES, PIPELINE_SPECS,
     UNIFORM_BYTES, WgpuRenderer, load_wgsl, pack_uniforms,

@@ -7,8 +7,8 @@ import tempfile
 import unittest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-SECURITY_PATH = REPO_ROOT / "maniml" / "web" / "security.py"
-SPEC = importlib.util.spec_from_file_location("maniml_web_security", SECURITY_PATH)
+SECURITY_PATH = REPO_ROOT / "manims" / "web" / "security.py"
+SPEC = importlib.util.spec_from_file_location("manims_web_security", SECURITY_PATH)
 security = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(security)
 

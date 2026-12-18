@@ -27,7 +27,7 @@ TESTS = Path(__file__).resolve().parent
 # A fade, a pausepoint, then a shift watched by an updater, so the second
 # pausepoint ticks and both plays are recorded mid-interpolation.
 SCENE = textwrap.dedent('''\
-    from maniml import *
+    from manims import *
 
     class PlayScene(Scene):
         def construct(self):
@@ -44,11 +44,11 @@ SCENE = textwrap.dedent('''\
 
 
 def _lyon():
-    return bool(os.environ.get("MANIML_LYON_LIBRARY")) or importlib.util.find_spec("maniml.web.maniml_lyon_fill")
+    return bool(os.environ.get("MANIMS_LYON_LIBRARY")) or importlib.util.find_spec("manims.web.manims_lyon_fill")
 
 
 def messages_of(stream):
-    from maniml.web.geometry import parse_geometry_message
+    from manims.web.geometry import parse_geometry_message
 
     blob = gzip.open(stream.directory / "scene.bin.gz").read()
     offset, parsed = 0, []
@@ -71,23 +71,23 @@ class Variants(unittest.TestCase):
         # stack with its switches taken out, so the defaults select it.
         self.assertEqual(browser_frames.RENDERERS, {"phase_a": "phase_a", "phase_b_forced": "phase_b",
                                                     "phase_b_forced_records": "phase_b"})
-        self.assertEqual(browser_frames.UNSET, {"default": ("MANIML_FILL", "MANIML_SURFACE", "MANIML_PROGRAMS",
-                                                            "MANIML_PATCH_SOURCE"),
-                                                "phase_b_forced": ("MANIML_PATCH_SOURCE",)})
-        self.assertNotIn("MANIML_PATCH_SOURCE", browser_frames.ENVIRONMENTS["phase_b_forced"])
+        self.assertEqual(browser_frames.UNSET, {"default": ("MANIMS_FILL", "MANIMS_SURFACE", "MANIMS_PROGRAMS",
+                                                            "MANIMS_PATCH_SOURCE"),
+                                                "phase_b_forced": ("MANIMS_PATCH_SOURCE",)})
+        self.assertNotIn("MANIMS_PATCH_SOURCE", browser_frames.ENVIRONMENTS["phase_b_forced"])
         self.assertEqual(browser_frames.ENVIRONMENTS["phase_b_forced_records"],
-                         dict(browser_frames.ENVIRONMENTS["phase_b_forced"], MANIML_PATCH_SOURCE="records"))
+                         dict(browser_frames.ENVIRONMENTS["phase_b_forced"], MANIMS_PATCH_SOURCE="records"))
         # The variants B5.1 and B5.4 measured state their patch source.
         for variant, source in (("phase_b", "records"), ("phase_b_rows", "rows"), ("phase_a_patches", "records")):
-            self.assertEqual(browser_frames.ENVIRONMENTS[variant]["MANIML_PATCH_SOURCE"], source, variant)
+            self.assertEqual(browser_frames.ENVIRONMENTS[variant]["MANIMS_PATCH_SOURCE"], source, variant)
         for variant, environment in browser_frames.ENVIRONMENTS.items():
             if variant in browser_frames.RENDERERS or variant in browser_frames.UNSET:
                 continue
             with self.subTest(variant=variant):
-                self.assertLessEqual({"MANIML_FILL", "MANIML_SURFACE", "MANIML_PROGRAMS"}, set(environment))
+                self.assertLessEqual({"MANIMS_FILL", "MANIMS_SURFACE", "MANIMS_PROGRAMS"}, set(environment))
         # The forced Phase B's plays record programs, as the viewer's
         # selection has them record.
-        self.assertEqual(browser_frames.ENVIRONMENTS["phase_b_forced"]["MANIML_PROGRAMS"], "gpu")
+        self.assertEqual(browser_frames.ENVIRONMENTS["phase_b_forced"]["MANIMS_PROGRAMS"], "gpu")
 
 
 @unittest.skipIf(shutil.which("node") is None, "node not available")
@@ -132,7 +132,7 @@ class BrowserFrames(unittest.TestCase):
         cls.tmpdir.cleanup()
 
     def test_the_stream_is_the_export_recorders_folder_with_the_frames_named(self):
-        from maniml.web.geometry import FULL_FRAME_FORMAT_VERSION
+        from manims.web.geometry import FULL_FRAME_FORMAT_VERSION
 
         stream = self.streams["phase_a"]
         meta = stream.meta
@@ -226,7 +226,7 @@ class BrowserFrames(unittest.TestCase):
         # a page that announced format 8 is sent them, draw what the format
         # 7 frames draw (deltaEqualsFull), with nothing sent where no byte
         # changed.
-        from maniml.web.geometry import GEOMETRY_FORMAT_VERSION
+        from manims.web.geometry import GEOMETRY_FORMAT_VERSION
 
         for variant, stream in self.deltas.items():
             self.assertEqual((stream.meta["format_version"], stream.meta["variant"]),
@@ -274,7 +274,7 @@ class BrowserFrames(unittest.TestCase):
                  if entry["phase"] == "camera"]
         self.assertEqual([entry["move"] for entry, _, _ in moves], ["pan", "zoom", "back"])
         self.assertEqual({browser_frames.frame_class(entry) for entry, _, _ in moves}, {"camera"})
-        from maniml.web.geometry import parse_geometry_message
+        from manims.web.geometry import parse_geometry_message
         pan = parse_geometry_message(moves[0][2])[0]
         self.assertIn("camera", pan)
         self.assertEqual((pan["splices"], pan["scalars"]), ([], []))

@@ -9,10 +9,10 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from maniml import Scene, Square
-from maniml.web import geometry
-from maniml.web.geometry import GeometryCache
-from maniml.web.viewer import WebViewer
+from manims import Scene, Square
+from manims.web import geometry
+from manims.web.geometry import GeometryCache
+from manims.web.viewer import WebViewer
 
 
 class RendererSelectionProtocol(unittest.TestCase):
@@ -44,7 +44,7 @@ class RendererSelectionProtocol(unittest.TestCase):
             self.assertFalse(viewer._geometry_cache.sent)
             self.assertTrue(viewer._needs_refresh)
             self.assertIsNone(viewer._last_state)
-            with patch("maniml.web.geometry.serialize_scene", return_value=b"fresh") as serialize:
+            with patch("manims.web.geometry.serialize_scene", return_value=b"fresh") as serialize:
                 viewer._handle_event({"type": "geometry_request"})
             serialize.assert_called_once_with(scene, viewer._geometry_cache, renderer=selected)
             viewer.server.broadcast.assert_called_with(b"fresh")
@@ -55,14 +55,14 @@ class RendererSelectionProtocol(unittest.TestCase):
 
     def test_rejected_frame_resets_cache_reports_error_and_valid_frame_recovers(self):
         viewer = self.viewer()
-        with patch("maniml.web.geometry.serialize_scene", side_effect=ValueError("unsupported shape")):
+        with patch("manims.web.geometry.serialize_scene", side_effect=ValueError("unsupported shape")):
             viewer._send_geometry()
             viewer._send_geometry()
         self.assertFalse(viewer._geometry_cache.sent)
         viewer.server.broadcast.assert_not_called()
         viewer.server.broadcast_json.assert_called_once()
         self.assertEqual(viewer._render_error["message"], "unsupported shape")
-        with patch("maniml.web.geometry.serialize_scene", return_value=b"full frame"):
+        with patch("manims.web.geometry.serialize_scene", return_value=b"full frame"):
             viewer._send_geometry()
         self.assertIsNone(viewer._render_error)
         viewer.server.broadcast.assert_called_once_with(b"full frame")
@@ -105,7 +105,7 @@ class RendererSelectionProtocol(unittest.TestCase):
         the viewer's one cache streams deltas only while every client
         connected has said, in its last mode message, that it reads them.
         A change starts an epoch, so the next frame is a full frame."""
-        from maniml.web.viewer import LogBuffer
+        from manims.web.viewer import LogBuffer
         viewer = self.viewer()
         viewer.logs = LogBuffer()
         viewer.server.clients.return_value = frozenset({1, 2})
@@ -119,7 +119,7 @@ class RendererSelectionProtocol(unittest.TestCase):
         self.assertTrue(viewer._deltas_negotiated())
         cache = viewer._geometry_cache
         epoch = cache.epoch
-        with patch("maniml.web.geometry.serialize_scene", return_value=b"frame"):
+        with patch("manims.web.geometry.serialize_scene", return_value=b"frame"):
             viewer._send_geometry()
         self.assertTrue(cache.deltas)
         self.assertEqual(cache.epoch, epoch + 1)
@@ -143,9 +143,9 @@ class RendererSelectionProtocol(unittest.TestCase):
         self.assertFalse(viewer._deltas_negotiated())
 
     def test_a_frame_that_changes_nothing_is_not_broadcast(self):
-        from maniml.performance import performance
+        from manims.performance import performance
         viewer = self.viewer()
-        with patch("maniml.web.geometry.serialize_scene", return_value=None), \
+        with patch("manims.web.geometry.serialize_scene", return_value=None), \
                 patch.object(performance, "increment") as increment:
             viewer._send_geometry()
         viewer.server.broadcast.assert_not_called()
@@ -176,11 +176,11 @@ class RendererSelectionProtocol(unittest.TestCase):
         of the environment, stamped as its own renderer so the client draws
         it; the default's environment rules and the export path are
         untouched, and the program override goes when the selection does."""
-        from maniml.utils import programs
+        from manims.utils import programs
         viewer = self.viewer()
         scene = viewer.scene
         with patch.dict("os.environ"):
-            for name in ("MANIML_FILL", "MANIML_SURFACE", "MANIML_PROGRAMS"):
+            for name in ("MANIMS_FILL", "MANIMS_SURFACE", "MANIMS_PROGRAMS"):
                 os.environ.pop(name, None)
             try:
                 viewer._handle_event({"type": "mode", "geometry": True, "renderer": "phase_b"})
@@ -211,10 +211,10 @@ class RendererSelectionProtocol(unittest.TestCase):
         is selected; its frames are the bytes Phase A always wrote, stamped
         "triangles", while the default ("triangles") follows the
         environment."""
-        from maniml.utils import programs
+        from manims.utils import programs
         viewer = self.viewer()
         scene = viewer.scene
-        phase_b = {"MANIML_FILL": "patches", "MANIML_SURFACE": "nets", "MANIML_PROGRAMS": "gpu"}
+        phase_b = {"MANIMS_FILL": "patches", "MANIMS_SURFACE": "nets", "MANIMS_PROGRAMS": "gpu"}
         flipped = {"DEFAULT_FILL": "patches", "DEFAULT_SURFACE": "nets"}
         try:
             with patch.dict("os.environ"):
@@ -253,9 +253,9 @@ class RendererSelectionProtocol(unittest.TestCase):
         fills patches and its plays GPU programs (the whole Phase B
         stack, Taylor's call over B5.10's failed gate), so native capture (and the export recorder, which
         serializes the same "triangles") sends a Surface as its net;
-        Phase A forced and MANIML_SURFACE=grids send the grid."""
-        from maniml import Sphere, ThreeDScene
-        from maniml.utils import programs
+        Phase A forced and MANIMS_SURFACE=grids send the grid."""
+        from manims import Sphere, ThreeDScene
+        from manims.utils import programs
 
         self.assertEqual((geometry.DEFAULT_FILL, geometry.DEFAULT_SURFACE, programs.DEFAULT_MODE),
                          ("patches", "nets", "gpu"))
@@ -263,12 +263,12 @@ class RendererSelectionProtocol(unittest.TestCase):
         scene = ThreeDScene(window=None, camera_config={"resolution": (64, 36)})
         scene.add(Sphere(radius=1, resolution=(12, 8)))
         with patch.dict("os.environ"):
-            for name in ("MANIML_FILL", "MANIML_SURFACE", "MANIML_PROGRAMS"):
+            for name in ("MANIMS_FILL", "MANIMS_SURFACE", "MANIMS_PROGRAMS"):
                 os.environ.pop(name, None)
             nets = lambda message: [batch for batch in self.header_of(message)["batches"] if "net" in batch]
             self.assertEqual(len(nets(geometry.serialize_scene(scene, GeometryCache()))), 1)
             self.assertEqual(nets(geometry.serialize_scene(scene, GeometryCache(), renderer="phase_a")), [])
-            with patch.dict("os.environ", {"MANIML_SURFACE": "grids"}):
+            with patch.dict("os.environ", {"MANIMS_SURFACE": "grids"}):
                 self.assertEqual(nets(geometry.serialize_scene(scene, GeometryCache())), [])
             scene.update_frame(force_draw=True)
             try:
@@ -284,8 +284,8 @@ class RendererSelectionProtocol(unittest.TestCase):
         reorders the grid's triangle indices in place, reorders what grids
         draw and nothing a net draws. On the Default a translucent surface
         sorted back to front sends the bytes it sends unsorted; its sort is
-        drawn under MANIML_SURFACE=grids and Phase A."""
-        from maniml import RIGHT, Sphere, ThreeDScene
+        drawn under MANIMS_SURFACE=grids and Phase A."""
+        from manims import RIGHT, Sphere, ThreeDScene
 
         def frame(sort, renderer="triangles"):
             scene = ThreeDScene(window=None, camera_config={"resolution": (64, 36)})
@@ -298,13 +298,13 @@ class RendererSelectionProtocol(unittest.TestCase):
             return geometry.serialize_scene(scene, GeometryCache(), renderer=renderer)
 
         with patch.dict("os.environ"):
-            for name in ("MANIML_FILL", "MANIML_SURFACE", "MANIML_PROGRAMS"):
+            for name in ("MANIMS_FILL", "MANIMS_SURFACE", "MANIMS_PROGRAMS"):
                 os.environ.pop(name, None)
             sorted_net = frame(True)
             self.assertEqual(sum("net" in batch for batch in self.header_of(sorted_net)["batches"]), 1)
             self.assertEqual(sorted_net, frame(False), "a net draws no triangle indices")
             self.assertNotEqual(frame(True, "phase_a"), frame(False, "phase_a"), "a grid draws them")
-            with patch.dict("os.environ", {"MANIML_SURFACE": "grids"}):
+            with patch.dict("os.environ", {"MANIMS_SURFACE": "grids"}):
                 self.assertNotEqual(frame(True), frame(False))
 
 

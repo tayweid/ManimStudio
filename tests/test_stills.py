@@ -1,5 +1,5 @@
 """Stills: mobjects written as SVG with no scene and no renderer
-(maniml/stills.py, docs/plot_package_plan.md).
+(manims/stills.py, docs/plot_package_plan.md).
 
 The writer is held to the renderer where the two could part: the path is
 the mobject's own points, the stroke width goes through the renderer's
@@ -21,10 +21,10 @@ from pathlib import Path
 
 import numpy as np
 
-from maniml import (
+from manims import (
     BLUE, RED, UP, Circle, Dot, DotCloud, Line, Sphere, Square, Text, VGroup)
-from maniml import stills
-from maniml.stills import StillError, save_svg, to_svg
+from manims import stills
+from manims.stills import StillError, save_svg, to_svg
 
 try:
     import resvg_py
@@ -71,7 +71,7 @@ class TestPaths(unittest.TestCase):
         self.assertEqual(path.get("d").count("Z"), 2)
 
     def test_stroke_width_is_the_renderers_conversion(self):
-        shader = (REPO_ROOT / "maniml/web/static/wgsl/stroke.wgsl").read_text()
+        shader = (REPO_ROOT / "manims/web/static/wgsl/stroke.wgsl").read_text()
         in_shader = float(re.search(
             r"const STROKE_WIDTH_CONVERSION: f32 = ([0-9.]+);", shader).group(1))
         self.assertEqual(stills.STROKE_WIDTH_CONVERSION, in_shader)
@@ -155,8 +155,8 @@ class TestPixels(unittest.TestCase):
     def _both(self, *mobjects):
         from PIL import Image
 
-        from maniml import FRAME_HEIGHT, FRAME_WIDTH
-        from maniml.camera.camera import Camera
+        from manims import FRAME_HEIGHT, FRAME_WIDTH
+        from manims.camera.camera import Camera
 
         camera = Camera(resolution=(self.WIDTH, self.HEIGHT),
                         background_color=self.BACKGROUND)
@@ -181,7 +181,7 @@ class TestPixels(unittest.TestCase):
         self.assertLess((difference > 96).mean(), far)
 
     def test_shapes_strokes_and_fills(self):
-        from maniml import DOWN, LEFT, RIGHT, YELLOW, Triangle
+        from manims import DOWN, LEFT, RIGHT, YELLOW, Triangle
 
         shapes = VGroup(
             Circle(stroke_color=RED, stroke_width=8),
@@ -202,7 +202,7 @@ class TestPixels(unittest.TestCase):
         self.assertGreater((difference > 96).mean(), 0.008)
 
     def test_order_and_overlap(self):
-        from maniml import GREEN
+        from manims import GREEN
 
         back = Square(fill_color=RED, fill_opacity=1, stroke_width=0).scale(1.5)
         front = Circle(fill_color=GREEN, fill_opacity=1, stroke_width=0).shift(UP)
@@ -219,7 +219,7 @@ class TestPixels(unittest.TestCase):
         self.assertGreater(np.abs(rendered - before).mean(), 2.0)
 
     def test_a_plot_with_its_text(self):
-        from maniml.plotting import plot
+        from manims.plotting import plot
 
         rng = np.random.default_rng(3)
         educ = rng.uniform(8, 20, 80)
@@ -249,10 +249,10 @@ class TestImports(unittest.TestCase):
     an install without the renderer would run (docs/plot_package_plan.md,
     "Keeping student install open")."""
 
-    ALLOWED = ("maniml.constants", "maniml.mobject", "maniml.utils.color",
-               "maniml.plotting", "maniml.stills", "numpy")
-    FILES = ["maniml/stills.py"] + sorted(
-        str(p.relative_to(REPO_ROOT)) for p in (REPO_ROOT / "maniml/plotting").glob("*.py"))
+    ALLOWED = ("manims.constants", "manims.mobject", "manims.utils.color",
+               "manims.plotting", "manims.stills", "numpy")
+    FILES = ["manims/stills.py"] + sorted(
+        str(p.relative_to(REPO_ROOT)) for p in (REPO_ROOT / "manims/plotting").glob("*.py"))
 
     def test_only_the_object_layer_is_imported(self):
         import sys

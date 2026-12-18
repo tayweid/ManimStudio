@@ -48,16 +48,16 @@ import struct
 
 import numpy as np
 
-from maniml.performance import performance
-from maniml.web.fill_bounds import fill_composite_rects
-from maniml.utils.family_ops import DrawBatchHazard
-from maniml.utils.family_ops import draw_pass_content
-from maniml.utils.family_ops import padded_draw_bbox
+from manims.performance import performance
+from manims.web.fill_bounds import fill_composite_rects
+from manims.utils.family_ops import DrawBatchHazard
+from manims.utils.family_ops import draw_pass_content
+from manims.utils.family_ops import padded_draw_bbox
 
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from maniml.scene.scene import Scene
+    from manims.scene.scene import Scene
 
 GEOMETRY_MESSAGE_TYPE = 0x03
 # Increment when a geometry header or payload change is not backward
@@ -108,7 +108,7 @@ def _triangulated_fill_data(sm):
     flat per-mobject fill color, normals implied by a +z offset point.
     Returns (vertex_struct_array, index_array) or None."""
     from tests.gl_reference_shader_wrapper import VShaderWrapper
-    from maniml.utils.color import color_to_rgb
+    from manims.utils.color import color_to_rgb
 
     triangulation = VShaderWrapper._get_triangulation(sm)
     if triangulation is None:
@@ -162,11 +162,11 @@ def _texture_file(path: str) -> tuple[str, bytes]:
 
 def _unsupported_geometry_name(sm) -> str | None:
     """Return the serializer incompatibility for one drawable, if any."""
-    from maniml.mobject.types.vectorized_mobject import VMobject
-    from maniml.mobject.types.dot_cloud import DotCloud
-    from maniml.mobject.types.image_mobject import ImageMobject
-    from maniml.mobject.types.surface import Surface
-    from maniml.camera.camera_frame import CameraFrame
+    from manims.mobject.types.vectorized_mobject import VMobject
+    from manims.mobject.types.dot_cloud import DotCloud
+    from manims.mobject.types.image_mobject import ImageMobject
+    from manims.mobject.types.surface import Surface
+    from manims.camera.camera_frame import CameraFrame
 
     if isinstance(sm, CameraFrame):
         return None
@@ -183,10 +183,10 @@ def _unsupported_geometry_name(sm) -> str | None:
 def _collect_records(scene, unsupported):
     """One record per drawable submobject, in draw order, carrying the
     numpy data and the draw state that decides merge compatibility."""
-    from maniml.mobject.types.dot_cloud import DotCloud
-    from maniml.mobject.types.image_mobject import ImageMobject
-    from maniml.mobject.types.surface import Surface, TexturedSurface
-    from maniml.camera.camera_frame import CameraFrame
+    from manims.mobject.types.dot_cloud import DotCloud
+    from manims.mobject.types.image_mobject import ImageMobject
+    from manims.mobject.types.surface import Surface, TexturedSurface
+    from manims.camera.camera_frame import CameraFrame
 
     def plain_record(sm, kind, stride, textures=None):
         data = sm.get_shader_data()
@@ -333,9 +333,9 @@ def serialize_scene(scene: Scene, cache: GeometryCache | None = None, *,
     hold ship as `"cached": true` + hash only — metadata (uniforms,
     stroke_verts) is still sent fresh, since it can change (e.g. with
     zoom) without the vertex bytes changing."""
-    renderer = renderer if renderer is not None else os.environ.get("MANIML_RENDERER", "winding")
+    renderer = renderer if renderer is not None else os.environ.get("MANIMS_RENDERER", "winding")
     if renderer not in ("winding", "triangles"):
-        raise ValueError("MANIML_RENDERER must be 'winding' or 'triangles'")
+        raise ValueError("MANIMS_RENDERER must be 'winding' or 'triangles'")
     if cache is not None and cache.renderer != renderer:
         cache.reset()
         cache.renderer = renderer
@@ -462,9 +462,9 @@ def _serialize_triangle_scene(scene, cache):
     checkpoint graph. The selector remains temporary until A2/A3 acceptance.
     Unsupported material semantics fail explicitly rather than dropping draws.
     """
-    from maniml.web.generated_geometry import serialize_generated_frame
-    from maniml.web.triangle_geometry import LyonFillTessellator
-    from maniml.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
+    from manims.web.generated_geometry import serialize_generated_frame
+    from manims.web.triangle_geometry import LyonFillTessellator
+    from manims.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
 
     state = cache if cache is not None else GeometryCache()
     if state.triangle_tessellator is None:

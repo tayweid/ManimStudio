@@ -16,11 +16,11 @@ import numpy as np
 from PIL import Image
 
 from benchmarks.renderer_quality import difference_metrics, read_native, source_contract
-from maniml.web.generated_geometry import serialize_generated_frame
-from maniml.web.geometry import SURFACE_DTYPE, parse_geometry_message
-from maniml.web.triangle_geometry import LyonFillTessellator
-from maniml.web.triangle_scene import TriangleDraw, TriangleFrame, TriangleMeshCache, prepare_triangle_frame
-from maniml.web.wgpu_renderer import WgpuRenderer
+from manims.web.generated_geometry import serialize_generated_frame
+from manims.web.geometry import SURFACE_DTYPE, parse_geometry_message
+from manims.web.triangle_geometry import LyonFillTessellator
+from manims.web.triangle_scene import TriangleDraw, TriangleFrame, TriangleMeshCache, prepare_triangle_frame
+from manims.web.wgpu_renderer import WgpuRenderer
 from tests.renderer_quality_fixtures import quality_cases
 
 
@@ -151,8 +151,8 @@ def main():
               "coverage_scope": "16x paragraph reference reuses identical generated geometry/paint and only tests sampling convergence. Exact triangle control independently clips each unit pixel.",
               "quality": results, "exact_area_control": area_control(renderer),
               "code_sha256": {str(path): sha256(path.read_bytes()).hexdigest() for path in (
-                  Path(__file__), Path(__file__).parents[1] / "maniml/web/wgpu_renderer.py",
-                  Path(__file__).parents[1] / "maniml/web/static/wgsl/resolve2.wgsl")}}
+                  Path(__file__), Path(__file__).parents[1] / "manims/web/wgpu_renderer.py",
+                  Path(__file__).parents[1] / "manims/web/static/wgsl/resolve2.wgsl")}}
     renderer.close()
     (args.output / "report.json").write_text(json.dumps(report, indent=2) + "\n")
 

@@ -17,16 +17,16 @@ import unittest
 from unittest.mock import patch
 
 from benchmarks import browser_frames, episode_frames, flip_gates, gpu_borders, test_point
-from maniml.web.triangle_geometry import _packaged_library
+from manims.web.triangle_geometry import _packaged_library
 from tests.test_flip_gates import browser_rows, gpu_report
 
-requires_lyon = unittest.skipUnless(os.environ.get("MANIML_LYON_LIBRARY") or _packaged_library(),
+requires_lyon = unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY") or _packaged_library(),
                                     "Lyon helper is neither packaged nor explicitly built")
 
 
 class Stacks(unittest.TestCase):
     def test_each_stack_is_the_variant_the_other_harnesses_measure(self):
-        from maniml.web import geometry
+        from manims.web import geometry
 
         pairs = {name: (image, reference) for name, image, reference in episode_frames.PIXEL_PAIRS}
         for name, stack in test_point.STACKS.items():
@@ -36,7 +36,7 @@ class Stacks(unittest.TestCase):
                 self.assertIn(stack.frames, episode_frames.VARIANTS)
                 self.assertEqual(browser_frames.RENDERERS.get(stack.browser, "triangles"), stack.renderer)
                 # The retained frame as episode_frames runs the variant.
-                self.assertEqual(stack.environment["MANIML_RETAINED_FRAME"],
+                self.assertEqual(stack.environment["MANIMS_RETAINED_FRAME"],
                                  episode_frames.RETAINED.get(stack.frames, "0"))
                 if stack.pair is not None:
                     self.assertEqual(pairs[stack.pair], (stack.frames, "gpu_border"))
@@ -54,21 +54,21 @@ class Stacks(unittest.TestCase):
         self.assertEqual(set(gpu_borders.UNSET["default"]), set(browser_frames.UNSET["default"]))
         for name in ("default", "phase_b", "phase_b_records"):
             stack = test_point.STACKS[name]
-            self.assertEqual(stack.play["MANIML_PROGRAMS"], episode_frames.PLAY_PROGRAMS[stack.frames], name)
+            self.assertEqual(stack.play["MANIMS_PROGRAMS"], episode_frames.PLAY_PROGRAMS[stack.frames], name)
         for name in ("phase_b", "phase_b_records"):
             stack = test_point.STACKS[name]
-            self.assertEqual(stack.play["MANIML_PROGRAMS"],
-                             browser_frames.ENVIRONMENTS[stack.browser]["MANIML_PROGRAMS"], name)
+            self.assertEqual(stack.play["MANIMS_PROGRAMS"],
+                             browser_frames.ENVIRONMENTS[stack.browser]["MANIMS_PROGRAMS"], name)
         # The forced Phase B takes the patch source out in every harness,
         # as the viewer's selection sends it (B5.6); phase_b_records states
         # the records packed in every harness, as B6 measured it.
-        self.assertIsNone(test_point.STACKS["phase_b"].environment["MANIML_PATCH_SOURCE"])
-        self.assertEqual(browser_frames.UNSET[test_point.STACKS["phase_b"].browser], ("MANIML_PATCH_SOURCE",))
+        self.assertIsNone(test_point.STACKS["phase_b"].environment["MANIMS_PATCH_SOURCE"])
+        self.assertEqual(browser_frames.UNSET[test_point.STACKS["phase_b"].browser], ("MANIMS_PATCH_SOURCE",))
         self.assertEqual(gpu_borders.UNSET[episode_frames.SAMPLED_AS[test_point.STACKS["phase_b"].frames]],
-                         ("MANIML_PATCH_SOURCE",))
+                         ("MANIMS_PATCH_SOURCE",))
         records = test_point.STACKS["phase_b_records"]
-        self.assertEqual(records.environment["MANIML_PATCH_SOURCE"], "records")
-        self.assertEqual(browser_frames.ENVIRONMENTS[records.browser]["MANIML_PATCH_SOURCE"], "records")
+        self.assertEqual(records.environment["MANIMS_PATCH_SOURCE"], "records")
+        self.assertEqual(browser_frames.ENVIRONMENTS[records.browser]["MANIMS_PATCH_SOURCE"], "records")
         self.assertNotIn(episode_frames.SAMPLED_AS[records.frames], gpu_borders.UNSET, "sample pins records")
         self.assertEqual(list(test_point.serializers()), [("today", 7), ("phase_a", 7), ("phase_a", 8), ("default", 7),
                                                           ("default", 8), ("phase_b", 7), ("phase_b", 8),
@@ -76,7 +76,7 @@ class Stacks(unittest.TestCase):
 
 
 SCENE = textwrap.dedent('''\
-    from maniml import *
+    from manims import *
 
     class Point(Scene):
         def construct(self):
@@ -114,18 +114,18 @@ class Serialize(unittest.TestCase):
         # today's and phase_a's are Phase A's, with or without the retained
         # frame, and the forced Phase B's patches go as the selection sends
         # them (rows, B5.6) and as phase_b_records states (records).
-        from maniml.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+        from manims.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
 
         scene = self.scene
         episode_frames.show_frame(scene, episode_frames.select_frames(scene.animation_checkpoints)[0])
         messages = {}
-        with patch.dict(os.environ, MANIML_FILL="meshes", MANIML_SURFACE="grids", MANIML_PROGRAMS="off",
-                        MANIML_PATCH_SOURCE="records"):
+        with patch.dict(os.environ, MANIMS_FILL="meshes", MANIMS_SURFACE="grids", MANIMS_PROGRAMS="off",
+                        MANIMS_PATCH_SOURCE="records"):
             for (name, fmt), (renderer, environment, _) in test_point.serializers().items():
                 if fmt == 7:
                     with flip_gates.stack_environment(environment):
                         messages[name] = serialize_scene(scene, GeometryCache(), renderer=renderer)
-            self.assertEqual(os.environ["MANIML_FILL"], "meshes", "the environment is handed back")
+            self.assertEqual(os.environ["MANIMS_FILL"], "meshes", "the environment is handed back")
         self.assertEqual(messages["today"], messages["phase_a"])
         default, default_payload = parse_geometry_message(messages["default"])
         phase_b, phase_b_payload = parse_geometry_message(messages["phase_b"])
@@ -141,7 +141,7 @@ class Serialize(unittest.TestCase):
     def test_the_serializers_take_turns_per_class(self):
         scene = self.scene
         indices = episode_frames.select_frames(scene.animation_checkpoints)
-        with patch.dict(os.environ, MANIML_PROGRAMS="off"):
+        with patch.dict(os.environ, MANIMS_PROGRAMS="off"):
             frames = flip_gates.measure_serializers(scene, indices, test_point.serializers(), samples=2, warmups=1,
                                                     replays=1, tick_updaters=True, play_frames=True)
         keys = [flip_gates.key_name(*key) for key in test_point.serializers()]
@@ -176,7 +176,7 @@ class Serialize(unittest.TestCase):
         self.assertGreater(reduced["default_f8"]["ticked"]["scene_ms"]["mean"], 0)
         self.assertEqual(reduced["today_f7"]["play"]["programs"]["mean"], 0)
         self.assertGreater(reduced["phase_b_f8"]["play"]["programs"]["mean"], 0)
-        self.assertEqual(report["environment"].get("MANIML_PROGRAMS"), "off")
+        self.assertEqual(report["environment"].get("MANIMS_PROGRAMS"), "off")
 
 
 def serialize_block(ms):
@@ -384,9 +384,13 @@ class Page(unittest.TestCase):
     def test_a_revisions_page_is_its_static_beside_this_trees_harness(self):
         with tempfile.TemporaryDirectory() as tmp:
             harness, commit = test_point.page_tree("HEAD", Path(tmp))
-            committed = subprocess.run(["git", "show", f"{commit}:maniml/web/static/webgpu.js"],
+            paths = subprocess.check_output(
+                ["git", "ls-tree", "-r", "--name-only", commit, "manims/web/static/webgpu.js",
+                 "maniml/web/static/webgpu.js"], cwd=test_point.ROOT, text=True).splitlines()
+            self.assertEqual(len(paths), 1)
+            committed = subprocess.run(["git", "show", f"{commit}:{paths[0]}"],
                                        cwd=test_point.ROOT, capture_output=True, check=True).stdout
-            self.assertEqual((Path(tmp) / "maniml/web/static/webgpu.js").read_bytes(), committed)
+            self.assertEqual((Path(tmp) / "manims/web/static/webgpu.js").read_bytes(), committed)
             self.assertEqual(harness.read_bytes(), browser_frames.HARNESS.read_bytes())
             self.assertEqual((Path(tmp) / "tests/webgpu_fake_device.cjs").read_bytes(),
                              browser_frames.FAKE_DEVICE.read_bytes())

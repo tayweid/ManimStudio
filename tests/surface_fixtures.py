@@ -21,11 +21,11 @@ import tempfile
 
 import numpy as np
 
-from maniml.constants import BLUE, BLUE_D, DEGREES, GREEN, LEFT, OUT, RED, RIGHT, YELLOW
-from maniml.mobject.coordinate_systems import ThreeDAxes
-from maniml.mobject.three_dimensions import Cube, Sphere, Torus
-from maniml.mobject.types.surface import Surface, TexturedSurface
-from maniml.utils import bezier_net
+from manims.constants import BLUE, BLUE_D, DEGREES, GREEN, LEFT, OUT, RED, RIGHT, YELLOW
+from manims.mobject.coordinate_systems import ThreeDAxes
+from manims.mobject.three_dimensions import Cube, Sphere, Torus
+from manims.mobject.types.surface import Surface, TexturedSurface
+from manims.utils import bezier_net
 from tests.renderer_fixtures import build_scene
 
 
@@ -33,7 +33,7 @@ def image_path():
     """A 64x64 gradient, test_wgpu_port's texture."""
     from PIL import Image
 
-    path = os.path.join(tempfile.gettempdir(), "maniml_wgpu_port_tex.png")
+    path = os.path.join(tempfile.gettempdir(), "manims_wgpu_port_tex.png")
     if not os.path.exists(path):
         image = Image.new("RGB", (64, 64))
         for x in range(64):
@@ -142,10 +142,10 @@ SURFACE_FIXTURES = {
 
 # The nets flip's stack, the default renderer under these switches, as
 # benchmarks.browser_frames' phase_a_nets and episode_frames' nets draw it.
-NETS = {"MANIML_FILL": "meshes", "MANIML_SURFACE": "nets", "MANIML_PROGRAMS": "off", "MANIML_BORDER_GENERATOR": "gpu"}
+NETS = {"MANIMS_FILL": "meshes", "MANIMS_SURFACE": "nets", "MANIMS_PROGRAMS": "off", "MANIMS_BORDER_GENERATOR": "gpu"}
 # Phase A forced reads only these of the stack's switches: stated so that a
 # caller's environment cannot move the reference.
-PHASE_A = {"MANIML_BORDER_GENERATOR": "gpu"}
+PHASE_A = {"MANIMS_BORDER_GENERATOR": "gpu"}
 # B5.4's gate, nets against grids, a diagnostic since B5.9: the share of
 # pixels more than 24/255 off in any channel.
 PIXEL_LIMIT = .005
@@ -156,7 +156,7 @@ def draw(scene, driver, renderer, environment):
     drawn by ``driver``: (straight RGBA as an int array, header)."""
     from unittest.mock import patch
 
-    from maniml.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+    from manims.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
 
     with patch.dict(os.environ, environment):
         message = serialize_scene(scene, GeometryCache(), renderer=renderer)
@@ -576,7 +576,7 @@ def reference_frames(scene, driver, camera, resolution, tolerance=REFERENCE_TOLE
     image}, per-surface records)."""
     from unittest.mock import patch
 
-    from maniml.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+    from manims.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
 
     images = {}
     with true_surfaces(scene, camera, resolution, tolerance, samples_cache) as surfaces:

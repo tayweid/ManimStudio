@@ -1,6 +1,6 @@
-"""End-to-end test of the maniml app shell.
+"""End-to-end test of the manims app shell.
 
-Launches `maniml app` in a temp directory containing a scene file, then acts
+Launches `manims app` in a temp directory containing a scene file, then acts
 as the browser: fetches the landing page over HTTP, drives the control
 WebSocket *on the same port* to list and open scenes, and confirms the scene
 process serves its own viewer and streams a frame — one origin per process,
@@ -47,13 +47,13 @@ class AppShellE2E(unittest.TestCase):
             # This suite owns its server and root: port 0, never a
             # terminal's 8685.
             [sys.executable, "-c",
-             "import sys; from maniml.web.cli import run_app; "
+             "import sys; from manims.web.cli import run_app; "
              # A short grace: the suite closes windows and waits for it.
              "run_app(sys.argv[1], open_browser=False, port=0, scene_grace=1.0)",
              cls.tmpdir.name],
             env={**os.environ, "PYTHONPATH": REPO_ROOT,
                  "PYTHONUNBUFFERED": "1",
-                 "MANIML_RECENTS_PATH": os.path.join(
+                 "MANIMS_RECENTS_PATH": os.path.join(
                      cls.tmpdir.name, "recents.json")},
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         cls.lines = []
@@ -69,7 +69,7 @@ class AppShellE2E(unittest.TestCase):
                 raise AssertionError(
                     "app died:\n" + "".join(cls.lines))
             for line in cls.lines:
-                match = re.search(r"maniml app: (http://localhost:(\d+)/)", line)
+                match = re.search(r"manims app: (http://localhost:(\d+)/)", line)
                 if match:
                     cls.url = match.group(1)
                     cls.port = int(match.group(2))
@@ -119,7 +119,7 @@ class AppShellE2E(unittest.TestCase):
     def test_open_scene_from_landing(self):
         # The landing page comes off the same port the socket listens on.
         page = urllib.request.urlopen(self.url, timeout=5).read().decode()
-        self.assertIn("maniml", page)
+        self.assertIn("manims", page)
 
         scene_path = os.path.join(self.tmpdir.name, "app_scene.py")
         with self._control() as ws:
@@ -365,7 +365,7 @@ class AppShellE2E(unittest.TestCase):
         """The scene dies on an import, the engine tries to add its package
         from uv's cache, and, finding nothing, offers the download: the
         page's button sends `install`. The file is left as it was."""
-        from maniml.environment import find_uv
+        from manims.environment import find_uv
         source = ("import not_a_real_module_xyz\n"
                   "from manim import *\n"
                   "class Broken(Scene):\n"
@@ -400,7 +400,7 @@ class AppShellE2E(unittest.TestCase):
         """A package uv already holds on this Mac goes into the file's
         header, pinned, and the scene starts in the same request: the
         scene process layers the header's environment on its own."""
-        from maniml.environment import find_uv, parse_header, pinned_version
+        from manims.environment import find_uv, parse_header, pinned_version
         from tests.uv_fixtures import cached, importable
         if find_uv() is None:
             self.skipTest("uv is not installed")
@@ -436,7 +436,7 @@ class AppShellE2E(unittest.TestCase):
         itself adds the package uv has to the file's header and reloads,
         and the page's next state shows the rebuilt checkpoints on the
         new line numbers (the header above shifts them)."""
-        from maniml.environment import find_uv, pinned_version
+        from manims.environment import find_uv, pinned_version
         from tests.uv_fixtures import cached, importable
         if find_uv() is None:
             self.skipTest("uv is not installed")
@@ -470,7 +470,7 @@ class AppShellE2E(unittest.TestCase):
         """The reload stops with the offer in the page's state; the page's
         install message runs the add with the network, and the state after
         says how it ended — here, that there is no such package."""
-        from maniml.environment import find_uv
+        from manims.environment import find_uv
         if find_uv() is None:
             self.skipTest("uv is not installed")
         path = os.path.join(self.tmpdir.name, "reload_scene_lacking.py")
@@ -567,7 +567,7 @@ class SearchPathTests(unittest.TestCase):
     ever adds somewhere to look (the test the agent module carried)."""
 
     def test_search_path_only_ever_adds_somewhere_to_look(self):
-        from maniml.web import cli
+        from manims.web import cli
 
         base = os.pathsep.join(["/usr/bin", "/bin"])
         result = cli.search_path(base).split(os.pathsep)
@@ -579,14 +579,14 @@ class SearchPathTests(unittest.TestCase):
 
 
 class PortFallbackTests(unittest.TestCase):
-    """The default port is a rendezvous, not a requirement: a second `maniml
+    """The default port is a rendezvous, not a requirement: a second `manims
     app` from a terminal must still come up on a working port of its own.
-    (ManimLive.app's engine is started on the shell's port and never
+    (ManimStudio.app's engine is started on the shell's port and never
     competes.)"""
 
     def test_a_taken_port_falls_back_to_an_assigned_one(self):
         import tempfile
-        from maniml.web.app import DEFAULT_APP_PORT, AppServer
+        from manims.web.app import DEFAULT_APP_PORT, AppServer
 
         with tempfile.TemporaryDirectory() as tmpdir:
             holder = AppServer(tmpdir, port=0)
@@ -610,13 +610,13 @@ class PortFallbackTests(unittest.TestCase):
 
 
 class IdleExitTests(unittest.TestCase):
-    """ManimLive.app starts the engine and nothing else will stop it: with
+    """ManimStudio.app starts the engine and nothing else will stop it: with
     idle_exit the server stops once no window has held a socket to it for that
     long, while a window that stays open keeps it up however long it idles."""
 
     def _serving(self, idle_exit):
         import tempfile
-        from maniml.web.app import AppServer
+        from manims.web.app import AppServer
 
         tmpdir = tempfile.TemporaryDirectory()
         self.addCleanup(tmpdir.cleanup)
@@ -648,7 +648,7 @@ class IdleExitTests(unittest.TestCase):
 
     def test_run_app_returns_when_idle(self):
         import tempfile
-        from maniml.web.cli import run_app
+        from manims.web.cli import run_app
 
         self.addCleanup(os.environ.__setitem__, "PATH", os.environ.get("PATH", ""))
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -666,19 +666,19 @@ class NativeDialogGrantTests(unittest.TestCase):
 
     def setUp(self):
         import tempfile
-        from maniml.web.app import AppServer
+        from manims.web.app import AppServer
 
         self.tmpdir = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmpdir.cleanup)
         self.outside = tempfile.TemporaryDirectory()
         self.addCleanup(self.outside.cleanup)
         recents = os.path.join(self.tmpdir.name, "recents.json")
-        previous = os.environ.get("MANIML_RECENTS_PATH")
-        os.environ["MANIML_RECENTS_PATH"] = recents
+        previous = os.environ.get("MANIMS_RECENTS_PATH")
+        os.environ["MANIMS_RECENTS_PATH"] = recents
         self.addCleanup(
-            lambda: os.environ.__setitem__("MANIML_RECENTS_PATH", previous)
+            lambda: os.environ.__setitem__("MANIMS_RECENTS_PATH", previous)
             if previous is not None
-            else os.environ.pop("MANIML_RECENTS_PATH", None)
+            else os.environ.pop("MANIMS_RECENTS_PATH", None)
         )
         # grant_file resolves; macOS hands out /var paths that resolve to
         # /private/var, so compare against the resolved form.
@@ -722,7 +722,7 @@ class NativeDialogGrantTests(unittest.TestCase):
         """Recents are the landing page's only discovery surface, so a file
         picked through the OS dialog has to survive a restart. A fresh server
         on the same recents file seeds its grants from it."""
-        from maniml.web.app import AppServer
+        from manims.web.app import AppServer
 
         outside = Path(self.outside.name) / "elsewhere.py"
         outside.write_text("from manim import *\nclass Far(Scene): pass\n")
@@ -760,7 +760,7 @@ class NativeDialogGrantTests(unittest.TestCase):
     def test_choose_shows_the_dialog_where_the_request_says(self):
         """The `choose` op carries `near`, the viewer's state path; what is
         granted is still only the file picked in the dialog."""
-        import maniml.web.app as app_module
+        import manims.web.app as app_module
 
         outside = Path(self.outside.name, "episode.py").resolve()
         outside.write_text("from manim import *\nclass Ep(Scene): pass\n")

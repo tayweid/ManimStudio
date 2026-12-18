@@ -7,8 +7,8 @@ import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-CACHE_PATH = REPO_ROOT / "maniml" / "utils" / "safe_text_cache.py"
-SPEC = importlib.util.spec_from_file_location("maniml_safe_text_cache", CACHE_PATH)
+CACHE_PATH = REPO_ROOT / "manims" / "utils" / "safe_text_cache.py"
+SPEC = importlib.util.spec_from_file_location("manims_safe_text_cache", CACHE_PATH)
 safe_text_cache = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(safe_text_cache)
 

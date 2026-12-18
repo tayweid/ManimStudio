@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 
 from websockets.sync.client import connect as ws_connect
 
-from maniml.web.app import parse_viewer_launch_line
+from manims.web.app import parse_viewer_launch_line
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -56,10 +56,10 @@ class Session:
             **os.environ,
             "PYTHONPATH": str(REPO_ROOT),
             "PYTHONUNBUFFERED": "1",
-            "MANIML_PERF_PATH": str(profile),
+            "MANIMS_PERF_PATH": str(profile),
         }
         self.proc = subprocess.Popen(
-            [sys.executable, "-m", "maniml", str(source), self.args.scene,
+            [sys.executable, "-m", "manims", str(source), self.args.scene,
              "--web", "--no-browser"],
             cwd=source.parent,
             env=env,

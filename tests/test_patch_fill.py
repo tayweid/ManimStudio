@@ -1,5 +1,5 @@
 """The patch fill (docs/phase_b1_plan.md): preparation, wire, driver commands
-and, with MANIML_TEST_GPU=1, pixels against CPU-border Phase A."""
+and, with MANIMS_TEST_GPU=1, pixels against CPU-border Phase A."""
 
 import importlib.util
 import os
@@ -9,20 +9,20 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from maniml.constants import BLUE, GREEN, RED
-from maniml.mobject.geometry import Circle, Square
-from maniml.mobject.types.vectorized_mobject import VMobject
-from maniml.web.generated_geometry import serialize_generated_frame
-from maniml.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
-from maniml.web.gpu_border_geometry import (
+from manims.constants import BLUE, GREEN, RED
+from manims.mobject.geometry import Circle, Square
+from manims.mobject.types.vectorized_mobject import VMobject
+from manims.web.generated_geometry import serialize_generated_frame
+from manims.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+from manims.web.gpu_border_geometry import (
     OBJECT_WORDS, PATCH_VERTICES_PER_CURVE, indices_per_curve, patch_draw_count,
 )
-from maniml.web.triangle_geometry import LyonFillTessellator
-from maniml.web.triangle_scene import TriangleMeshCache, UnsupportedPrototype, prepare_triangle_frame
+from manims.web.triangle_geometry import LyonFillTessellator
+from manims.web.triangle_scene import TriangleMeshCache, UnsupportedPrototype, prepare_triangle_frame
 from tests.renderer_fixtures import build_scene, closed_contours, renderer_cases
 
-HAVE_LYON = bool(os.environ.get("MANIML_LYON_LIBRARY")) or importlib.util.find_spec("maniml.web.maniml_lyon_fill")
-no_mesh = patch("maniml.web.triangle_scene._generate_mesh",
+HAVE_LYON = bool(os.environ.get("MANIMS_LYON_LIBRARY")) or importlib.util.find_spec("manims.web.manims_lyon_fill")
+no_mesh = patch("manims.web.triangle_scene._generate_mesh",
                 side_effect=AssertionError("the patch fill generated a mesh"))
 
 
@@ -112,7 +112,7 @@ class PatchFillPreparation(unittest.TestCase):
             changed, = current.draws
             for field in ("border_sources", "fill_objects"):
                 self.assertIs(getattr(draw, field), getattr(changed, field))
-            with patch("maniml.web.generated_geometry.hashlib.blake2b",
+            with patch("manims.web.generated_geometry.hashlib.blake2b",
                        side_effect=AssertionError("rehashed a camera-only frame")):
                 updated, payload = _encode(current, scene, wire)
             self.assertEqual(payload, b"")
@@ -185,8 +185,8 @@ class PatchFillPreparation(unittest.TestCase):
         self.assertEqual([group for _, _, group in depth[0].patch_layout], [0, 1])
 
     def test_opaque_same_colour_objects_of_one_winding_sign_share_a_group(self):
-        from maniml.mobject.geometry import Annulus
-        from maniml.web.gpu_border_geometry import patch_groups, winding_sign
+        from manims.mobject.geometry import Annulus
+        from manims.web.gpu_border_geometry import patch_groups, winding_sign
         from tests.renderer_fixtures import get_fixture
         same = [Square(side_length=1, fill_color=RED, fill_opacity=1, stroke_width=0).shift([x, 0, 0])
                 for x in (-1.5, 0, 1.5)]
@@ -224,18 +224,18 @@ class PatchFillPreparation(unittest.TestCase):
 
     def test_switch_selects_patches_and_needs_the_gpu_border_generator(self):
         scene, wire = _squares(), GeometryCache()
-        with patch.dict(os.environ, MANIML_FILL="patches", MANIML_BORDER_GENERATOR="gpu"):
+        with patch.dict(os.environ, MANIMS_FILL="patches", MANIMS_BORDER_GENERATOR="gpu"):
             header, raw = parse_geometry_message(serialize_scene(scene, wire, renderer="triangles"))
             self.assertEqual([batch["pipeline"] for batch in header["batches"]], ["patch"])
             self.assertTrue(header["object_data"])
-        with patch.dict(os.environ, MANIML_FILL="meshes"):
+        with patch.dict(os.environ, MANIMS_FILL="meshes"):
             header, raw = parse_geometry_message(serialize_scene(scene, wire, renderer="triangles"))
             self.assertEqual([batch["pipeline"] for batch in header["batches"]], ["surface"])
             self.assertTrue(raw, "the switch resets the wire cache")
-        with patch.dict(os.environ, MANIML_FILL="patches", MANIML_BORDER_GENERATOR="cpu"):
+        with patch.dict(os.environ, MANIMS_FILL="patches", MANIMS_BORDER_GENERATOR="cpu"):
             with self.assertRaises(ValueError):
                 serialize_scene(scene, wire, renderer="triangles")
-        with patch.dict(os.environ, MANIML_FILL="rasters"):
+        with patch.dict(os.environ, MANIMS_FILL="rasters"):
             with self.assertRaises(ValueError):
                 serialize_scene(scene, wire, renderer="triangles")
 
@@ -247,7 +247,7 @@ class PatchFillCommands(unittest.TestCase):
 
     def setUp(self):
         from tests.test_generated_wgpu import _Device
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.web.wgpu_renderer import WgpuRenderer
         _prepare.tessellator = LyonFillTessellator()
 
         class Device(_Device):
@@ -358,14 +358,14 @@ class PatchFillCommands(unittest.TestCase):
         self.assertFalse(any(event[0] == "submit" for event in self.renderer.device.events))
 
 
-@unittest.skipUnless(os.environ.get("MANIML_TEST_GPU") == "1", "GPU image comparison not requested")
+@unittest.skipUnless(os.environ.get("MANIMS_TEST_GPU") == "1", "GPU image comparison not requested")
 class PatchFillPixels(unittest.TestCase):
     """Patches against CPU-border Phase A at the existing gate: at most 0.5%
     of pixels off by more than 24 of 255."""
 
     @classmethod
     def setUpClass(cls):
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.web.wgpu_renderer import WgpuRenderer
         cls.drivers = (WgpuRenderer(), WgpuRenderer())
         _prepare.tessellator = LyonFillTessellator()
 

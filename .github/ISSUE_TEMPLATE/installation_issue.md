@@ -1,6 +1,6 @@
 ---
 name: Installation issue
-about: Report a ManimLive installation or startup problem
+about: Report a ManimStudio installation or startup problem
 title: ""
 labels: bug, installation
 assignees: ""
@@ -9,8 +9,8 @@ assignees: ""
 ## Preliminaries
 
 - [ ] I used a supported Python version listed in `pyproject.toml`.
-- [ ] I installed ManimLive in a fresh virtual environment.
-- [ ] I am reporting a ManimLive issue, not a ManimCE installation issue.
+- [ ] I installed ManimStudio in a fresh virtual environment.
+- [ ] I am reporting a ManimStudio issue, not a ManimCE installation issue.
 
 ## Installation command and error
 

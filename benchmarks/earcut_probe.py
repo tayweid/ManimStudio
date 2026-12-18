@@ -1,6 +1,6 @@
 """A0 coverage comparison of the existing Earcut wrapper and optional Lyon.
 
-Run with MANIML_LYON_LIBRARY set and `python -m benchmarks.earcut_probe`.
+Run with MANIMS_LYON_LIBRARY set and `python -m benchmarks.earcut_probe`.
 This tests the existing ring classifier as well as mapbox_earcut. It does not
 claim that classifier implements nonzero fill for arbitrary compound paths.
 Coverage is checked from source contours, independently of either output mesh.
@@ -19,9 +19,9 @@ import time
 import numpy as np
 from mapbox_earcut import triangulate_float32
 
-from maniml.mobject.types.vectorized_mobject import VMobject
-from maniml.utils.space_ops import earclip_triangulation
-from maniml.web.triangle_geometry import FillMesh, LyonFillTessellator
+from manims.mobject.types.vectorized_mobject import VMobject
+from manims.utils.space_ops import earclip_triangulation
+from manims.web.triangle_geometry import FillMesh, LyonFillTessellator
 from tests.renderer_fixtures import closed_contours, concave_quad, get_fixture
 
 
@@ -262,7 +262,7 @@ def evaluate_case(case, tessellator, tolerance=.001, grid_size=37):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=Path("/private/tmp/maniml-earcut-a0/report.json"))
+    parser.add_argument("--output", type=Path, default=Path("/private/tmp/manims-earcut-a0/report.json"))
     parser.add_argument("--no-tex", action="store_true", help="explicitly omit the real-TeX subset")
     args = parser.parse_args()
     tess = LyonFillTessellator()
@@ -284,7 +284,7 @@ def main():
         "source_files_sha256": {str(path.relative_to(Path(__file__).resolve().parents[1])):
                                  hashlib.sha256(path.read_bytes()).hexdigest()
                                  for path in (Path(__file__).resolve(),
-                                              Path(__file__).resolve().parents[1]/"maniml/utils/space_ops.py")},
+                                              Path(__file__).resolve().parents[1]/"manims/utils/space_ops.py")},
         "lyon_helper_sha256": hashlib.sha256(Path(tess.library_path).read_bytes()).hexdigest(),
         "oracle": "independent 128-sample/curve signed ray crossing; probes exclude 4x flattening tolerance plus oracle error near boundary",
         "timing_scope": "one untuned CPU generation call; not a performance comparison; oracle time excluded",

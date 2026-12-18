@@ -9,12 +9,12 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image
 
-from maniml.constants import RIGHT
-from maniml.mobject.three_dimensions import Sphere, Square3D, SurfaceMesh, Torus
-from maniml.mobject.types.surface import ParametricSurface, Surface, TexturedSurface
-from maniml.mobject.types.vectorized_mobject import VMobject
-from maniml.mobject.types.vmobject_3d import VMobject3D
-from maniml.utils import bezier_net
+from manims.constants import RIGHT
+from manims.mobject.three_dimensions import Sphere, Square3D, SurfaceMesh, Torus
+from manims.mobject.types.surface import ParametricSurface, Surface, TexturedSurface
+from manims.mobject.types.vectorized_mobject import VMobject
+from manims.mobject.types.vmobject_3d import VMobject3D
+from manims.utils import bezier_net
 
 
 def sampled(surface):
@@ -120,7 +120,7 @@ class NetCacheAccounting(unittest.TestCase):
         # The entry was overwritten with its bytes still counted: the
         # budget filled with nothing until it evicted every live net.
         import gc
-        from maniml.web.gpu_net_geometry import NetRecipeCache
+        from manims.web.gpu_net_geometry import NetRecipeCache
 
         def net(cache, surface):
             return cache.source(surface, revision=surface.revision, pixels_per_unit=100, frame_scale=1)
@@ -151,7 +151,7 @@ class NetCacheSweep(unittest.TestCase):
     the reservation's rules give what they gave before their memos."""
 
     def test_an_unused_entry_is_swept_and_a_frame_that_used_all_is_not(self):
-        from maniml.web.gpu_net_geometry import NetRecipeCache
+        from manims.web.gpu_net_geometry import NetRecipeCache
         cache, a, b = NetRecipeCache(), Sphere(resolution=(7, 5)), Sphere(resolution=(9, 5))
 
         def read(surface, keep=False):
@@ -182,7 +182,7 @@ class NetCacheSweep(unittest.TestCase):
 
     def test_the_memoized_rules_are_the_rules(self):
         import numpy as np
-        from maniml.web import gpu_net_geometry as g
+        from manims.web import gpu_net_geometry as g
         for density, ppu, scale in ((0.0, 270.0, 1.0), (.013, 270.0, 1.0), (.2, 270.0, .02), (3.1, 540.0, 1 / 64),
                                     (1e-3, 1e3, 1e-9), (float("inf"), 1.0, 1.0)):
             pixels = float(density) * float(ppu) / float(scale)
@@ -202,7 +202,7 @@ class NetEvaluationPlan(unittest.TestCase):
     (docs/phase_b4_plan.md, B5.5): the steps, and the grouping."""
 
     def test_steps_follow_the_kernels_rule_and_stay_within_the_capacity(self):
-        from maniml.web.gpu_net_geometry import evaluation_steps
+        from manims.web.gpu_net_geometry import evaluation_steps
         # 90 pixels per unit at frame scale 1 (180 rows, rescale 1).
         self.assertEqual(evaluation_steps(0, 1.0, 180, 1.0, 8), 2)
         self.assertEqual(evaluation_steps(4 / 90, 1.0, 180, 1.0, 8), 2, "four pixels or fewer: two steps")
@@ -216,7 +216,7 @@ class NetEvaluationPlan(unittest.TestCase):
             evaluation_steps(.2, 1.0, 180, 1.0, 40)
 
     def test_a_frames_nets_group_into_dispatches_within_the_budget(self):
-        from maniml.web.gpu_net_geometry import dispatch_shape, pack_table, plan_evaluation
+        from manims.web.gpu_net_geometry import dispatch_shape, pack_table, plan_evaluation
         # One dispatch, each source gathered once, outputs and patches in order.
         plan = plan_evaluation([("a", 100, 400, 2), ("b", 60, 400, 3), ("a", 100, 800, 2)], budget=1 << 20)
         self.assertEqual(len(plan), 1)
@@ -241,7 +241,7 @@ class NetRuns(unittest.TestCase):
     draw are one batch, a run drawn in one draw over its members' outputs."""
 
     def test_the_steps_pattern_is_the_capacitys_without_its_zero_area_triangles(self):
-        from maniml.web.gpu_net_geometry import net_indices, run_count, run_indices
+        from manims.web.gpu_net_geometry import net_indices, run_count, run_indices
         for patches, capacity, steps in ((1, 2, 2), (3, 8, 4), (2, 6, 3), (4, 5, 2), (1, 32, 7)):
             with self.subTest(patches=patches, capacity=capacity, steps=steps):
                 # The kernel's output: rows and columns past the steps repeat
@@ -266,7 +266,7 @@ class NetRuns(unittest.TestCase):
 
     @staticmethod
     def net(resolution=(7, 5), uniforms=None, pipeline="surface_depth", capacity=4, program=None):
-        from maniml.web.triangle_scene import TriangleDraw
+        from manims.web.triangle_scene import TriangleDraw
         nu, nv = resolution
         patches = ((nu - 1) // 2) * ((nv - 1) // 2)
         return TriangleDraw(pipeline, np.zeros(0, dtype=Sphere().data.dtype), uniforms or {"shading": [0, 0, 0]},
@@ -275,14 +275,14 @@ class NetRuns(unittest.TestCase):
                             net_capacity=capacity, net_density=.1, program=program)
 
     def test_nets_join_a_run_as_grids_do(self):
-        from maniml.web.triangle_scene import coalesce_draws, run_kind
+        from manims.web.triangle_scene import coalesce_draws, run_kind
         nets = [self.net(), self.net((9, 7), capacity=6), self.net()]
         run, = coalesce_draws(nets)
         self.assertEqual(run.net_members, tuple(nets))
         self.assertIsNone(run.net)
         self.assertEqual(run.count, sum(draw.count for draw in nets))
         # What cannot share the draw closes the run: another depth mode or
-        # uniforms, a textured net, a program's net; and MANIML_NET_RUNS=0.
+        # uniforms, a textured net, a program's net; and MANIMS_NET_RUNS=0.
         barriers = [self.net(pipeline="surface"), self.net(uniforms={"shading": [.5, 0, 0]}),
                     self.net(pipeline="texsurface_depth"), self.net(program={"kind": "blend", "sources": [], "scalars": [0]})]
         self.assertEqual([run_kind(draw) for draw in barriers], ["net", "net", None, None])
@@ -297,9 +297,9 @@ class NetRuns(unittest.TestCase):
                               for draw in coalesce_draws([self.net()] * 5)], [2, 2, 1])
 
     def test_a_run_is_one_batch_listing_its_members(self):
-        from maniml.web.generated_geometry import MessageParts, encode_draw
-        from maniml.web.gpu_net_geometry import vertices_per_patch
-        from maniml.web.triangle_scene import coalesce_draws
+        from manims.web.generated_geometry import MessageParts, encode_draw
+        from manims.web.gpu_net_geometry import vertices_per_patch
+        from manims.web.triangle_scene import coalesce_draws
         nets = [self.net(), self.net((9, 7), capacity=6)]
         run, = coalesce_draws(nets)
         batch = encode_draw(run, {"shading": [0, 0, 0]}, parts := MessageParts(None))
@@ -316,27 +316,27 @@ class NetRuns(unittest.TestCase):
         self.assertNotEqual(swapped["hash"], batch["hash"], "the members' order is the layout")
 
     def test_the_switch(self):
-        from maniml.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+        from manims.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
         from tests.renderer_fixtures import build_scene
         scene = build_scene(Sphere(radius=.5, resolution=(9, 7)), Sphere(radius=.4, resolution=(7, 5)).shift(RIGHT),
                             resolution=(320, 180), samples=4)
         cache = GeometryCache()
         for value, members in (("1", [2]), ("0", [1, 1]), (None, [2])):
-            with self.subTest(runs=value), patch.dict(os.environ, {"MANIML_SURFACE": "nets"}):
+            with self.subTest(runs=value), patch.dict(os.environ, {"MANIMS_SURFACE": "nets"}):
                 if value is not None:
-                    os.environ["MANIML_NET_RUNS"] = value
+                    os.environ["MANIMS_NET_RUNS"] = value
                 else:
-                    os.environ.pop("MANIML_NET_RUNS", None)
+                    os.environ.pop("MANIMS_NET_RUNS", None)
                 header = parse_geometry_message(serialize_scene(scene, cache, renderer="triangles"))[0]
                 self.assertEqual([len(batch["net"]) if isinstance(batch["net"], list) else 1
                                   for batch in header["batches"]], members)
                 self.assertEqual(cache.net_runs, value != "0")
-        with patch.dict(os.environ, {"MANIML_SURFACE": "nets", "MANIML_NET_RUNS": "yes"}), self.assertRaises(ValueError):
+        with patch.dict(os.environ, {"MANIMS_SURFACE": "nets", "MANIMS_NET_RUNS": "yes"}), self.assertRaises(ValueError):
             serialize_scene(scene, GeometryCache(), renderer="triangles")
 
 
 def triangle_scene_module():
-    from maniml.web import triangle_scene
+    from manims.web import triangle_scene
     return triangle_scene
 
 
@@ -368,14 +368,14 @@ class ReferenceOrder(unittest.TestCase):
             grid_ranks(sphere)
 
 
-@unittest.skipUnless(os.environ.get("MANIML_TEST_GPU") == "1", "GPU image comparison not requested")
+@unittest.skipUnless(os.environ.get("MANIMS_TEST_GPU") == "1", "GPU image comparison not requested")
 class NetEvaluationOnTheGpu(unittest.TestCase):
     """The driver's net stage against the CPU grid (docs/phase_b2_plan.md)."""
 
     @classmethod
     def setUpClass(cls):
-        from maniml.web.triangle_geometry import LyonFillTessellator
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.web.triangle_geometry import LyonFillTessellator
+        from manims.web.wgpu_renderer import WgpuRenderer
         cls.tessellator = LyonFillTessellator()
         cls.driver = WgpuRenderer()
 
@@ -384,9 +384,9 @@ class NetEvaluationOnTheGpu(unittest.TestCase):
         cls.driver.close()
 
     def frame(self, scene, nets, cache=None, wire=None):
-        from maniml.web.generated_geometry import serialize_generated_frame
-        from maniml.web.geometry import GeometryCache, parse_geometry_message
-        from maniml.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
+        from manims.web.generated_geometry import serialize_generated_frame
+        from manims.web.geometry import GeometryCache, parse_geometry_message
+        from manims.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
         frame = prepare_triangle_frame(scene, self.tessellator, mesh_cache=cache or TriangleMeshCache(),
                                        fill_borders=True, gpu_borders=True, net_surfaces=nets)
         frame.samples, frame.supersample = 4, 2
@@ -447,7 +447,7 @@ class NetEvaluationOnTheGpu(unittest.TestCase):
         against grids, B5.4's gate, is reported and not judged: a net is
         drawn rounder than its grid, so it measured sameness to the old
         look."""
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.web.wgpu_renderer import WgpuRenderer
         from tests.surface_fixtures import SURFACE_FIXTURES, against_reference
 
         nets, reference = WgpuRenderer(), WgpuRenderer()
@@ -475,8 +475,8 @@ class NetEvaluationOnTheGpu(unittest.TestCase):
         picture and not an opaque one's; and the scene is put back as it
         was."""
         from unittest.mock import patch
-        from maniml.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+        from manims.web.wgpu_renderer import WgpuRenderer
         from tests import surface_fixtures as fixtures
 
         reference = WgpuRenderer()
@@ -541,9 +541,9 @@ class NetEvaluationOnTheGpu(unittest.TestCase):
         and a driver that kept its outputs across the moves draws what a
         fresh driver draws."""
         from unittest.mock import patch
-        from maniml.web import gpu_net_geometry
-        from maniml.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.web import gpu_net_geometry
+        from manims.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+        from manims.web.wgpu_renderer import WgpuRenderer
         from tests.surface_fixtures import NETS, orbs
 
         scene, drivers = orbs(), [WgpuRenderer(), WgpuRenderer(), WgpuRenderer()]
@@ -607,15 +607,15 @@ class NetEvaluationOnTheGpu(unittest.TestCase):
     def test_net_runs_draw_what_each_net_draws(self):
         """B5.7: the orbs' seventy nets are one batch drawn in one draw with
         the index pattern of each member's steps, and draw pixel for pixel
-        what seventy batches (MANIML_NET_RUNS=0) and the capacity's pattern
+        what seventy batches (MANIMS_NET_RUNS=0) and the capacity's pattern
         (zero-area triangles past the steps) draw, through a zoom walk and a
         play where some members move; the kept driver evaluates only the
         members that moved or whose steps did, and draws what a fresh one
         draws."""
         from unittest.mock import patch
-        from maniml.web import gpu_net_geometry
-        from maniml.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.web import gpu_net_geometry
+        from manims.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+        from manims.web.wgpu_renderer import WgpuRenderer
         from tests.surface_fixtures import NETS, orbs
 
         scene = orbs()
@@ -641,7 +641,7 @@ class NetEvaluationOnTheGpu(unittest.TestCase):
             return lambda members: rule([(patches, capacity, capacity) for patches, capacity, _ in members])
 
         def draw(name, cache=None, driver=None):
-            with patch.dict(os.environ, {**NETS, "MANIML_NET_RUNS": "0" if name == "each" else "1"}):
+            with patch.dict(os.environ, {**NETS, "MANIMS_NET_RUNS": "0" if name == "each" else "1"}):
                 header, payload = parse_geometry_message(serialize_scene(
                     scene, caches[name] if cache is None else cache, renderer="triangles"))
             # "capacity" evaluates at the steps and draws the capacity's
@@ -687,8 +687,8 @@ class NetEvaluationOnTheGpu(unittest.TestCase):
                 driver.close()
 
     def test_camera_changes_resend_nothing_and_a_zoom_grows_the_reservation(self):
-        from maniml.web.geometry import GeometryCache
-        from maniml.web.triangle_scene import TriangleMeshCache
+        from manims.web.geometry import GeometryCache
+        from manims.web.triangle_scene import TriangleMeshCache
         from tests.renderer_fixtures import build_scene
         scene = build_scene(Sphere(radius=1.0), resolution=(480, 270), samples=4)
         cache, wire = TriangleMeshCache(), GeometryCache()

@@ -12,8 +12,8 @@ from unittest.mock import Mock
 
 import numpy as np
 
-from maniml.web.geometry import SURFACE_DTYPE, parse_geometry_message
-from maniml.web.generated_geometry import serialize_generated_frame
+from manims.web.geometry import SURFACE_DTYPE, parse_geometry_message
+from manims.web.generated_geometry import serialize_generated_frame
 from tests.renderer_fixtures import build_scene
 
 
@@ -62,7 +62,7 @@ def _border_wire(*, curves=1, fill_count=4, copies=1, samples=4, capacity=None):
     """A GPU border message. ``capacity=None`` is the format 5 wire, whose
     complete index buffer travelled at 64 vertices per curve; a capacity
     makes the format 6 wire: fill indices plus the run layout."""
-    from maniml.web.gpu_border_geometry import indices_per_curve
+    from manims.web.gpu_border_geometry import indices_per_curve
     from tests.test_border_compute import source_records, strip_indices
     from tests.test_border_geometry import segment
     data = np.concatenate([segment(points=((-2, -2, 0), (0, -3, 0), (2, -2, 0)),
@@ -181,7 +181,7 @@ class _Device:
 @unittest.skipUnless(importlib.util.find_spec("wgpu"), "optional WebGPU dependency unavailable")
 class GeneratedWgpuCommands(unittest.TestCase):
     def setUp(self):
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.web.wgpu_renderer import WgpuRenderer
         self.renderer = WgpuRenderer.__new__(WgpuRenderer)
         self.renderer.device = _Device()
         self.renderer._generated_geometry = {}
@@ -223,7 +223,7 @@ class GeneratedWgpuCommands(unittest.TestCase):
             name=name, get_bind_group_layout=lambda group: (name, samples, group)))
 
     def test_one_pass_preserves_indexed_plain_and_uniform_draw_order(self):
-        from maniml.web.wgpu_renderer import UNIFORM_FIELDS
+        from manims.web.wgpu_renderer import UNIFORM_FIELDS
         header, data = _message(_draw(), _draw(indexed=False, uniforms={"is_fixed_in_frame": 1}),
                                  _draw(pipeline="surface_depth"), background=(.4, .2, .8, .25))
         self.renderer.render(header, data)
@@ -252,7 +252,7 @@ class GeneratedWgpuCommands(unittest.TestCase):
         self.assertNotEqual(*values)
 
     def test_delta_reuses_resources_and_absent_entries_retire_after_submit(self):
-        from maniml.web.geometry import GeometryCache
+        from manims.web.geometry import GeometryCache
         cache = GeometryCache()
         header, data = _message(_draw(), cache=cache)
         self.renderer.render(header, data)
@@ -288,7 +288,7 @@ class GeneratedWgpuCommands(unittest.TestCase):
         self.assertFalse(any(event[0] == "submit" for event in self.renderer.device.events))
 
     def test_generated_pipeline_blend_and_depth_use_shared_scene_target(self):
-        from maniml.web.wgpu_renderer import PREMULTIPLIED_BLEND, PIPELINE_SPECS
+        from manims.web.wgpu_renderer import PREMULTIPLIED_BLEND, PIPELINE_SPECS
         self.assertTrue(all(name.startswith("generated_") for name in PIPELINE_SPECS))
         for base in ("surface", "paint", "stroke", "dot", "image", "texsurface"):
             for suffix in ("", "_depth"):
@@ -304,7 +304,7 @@ class GeneratedWgpuCommands(unittest.TestCase):
         self.assertFalse(self.renderer.device.events)
 
     def test_paint_updates_reuse_geometry_and_retire_only_unused_materials(self):
-        from maniml.web.geometry import GeometryCache
+        from manims.web.geometry import GeometryCache
         cache = GeometryCache()
         first = _draw(pipeline="paint")
         first.paint = _constant_paint([1, 0, 0, .5])
@@ -464,7 +464,7 @@ class GeneratedWgpuCommands(unittest.TestCase):
 
     def test_format_6_border_runs_expand_indices_locally_and_rekey_by_occurrence(self):
         import struct
-        from maniml.web.gpu_border_geometry import expand_run_indices, indices_per_curve
+        from manims.web.gpu_border_geometry import expand_run_indices, indices_per_curve
         header, raw, _, _ = _border_wire(curves=3, fill_count=40, capacity=8)
         batch = header["batches"][0]
         self.assertEqual(batch["index_count"], 6)
@@ -650,14 +650,14 @@ class GeneratedWgpuCommands(unittest.TestCase):
         self.assertEqual(coverage.sum(), 2)
 
 
-@unittest.skipUnless(os.environ.get("MANIML_TEST_GPU") == "1", "real WebGPU check not requested")
+@unittest.skipUnless(os.environ.get("MANIMS_TEST_GPU") == "1", "real WebGPU check not requested")
 class GeneratedWgpuPixels(unittest.TestCase):
     def test_filled_camera_facing_strokes_do_not_sink_into_their_fill(self):
         from dataclasses import replace
-        from maniml.mobject.geometry import Square
-        from maniml.web.triangle_geometry import LyonFillTessellator
-        from maniml.web.triangle_scene import prepare_triangle_frame
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.mobject.geometry import Square
+        from manims.web.triangle_geometry import LyonFillTessellator
+        from manims.web.triangle_scene import prepare_triangle_frame
+        from manims.web.wgpu_renderer import WgpuRenderer
         renderer, tessellator = WgpuRenderer(), LyonFillTessellator()
         self.addCleanup(renderer.close)
         for angle in (0, 35):
@@ -700,9 +700,9 @@ class GeneratedWgpuPixels(unittest.TestCase):
 
     def test_real_tex_101_glyph_fast_path_is_identical_to_stencil_at_both_zooms(self):
         from dataclasses import replace
-        from maniml.web.triangle_geometry import LyonFillTessellator
-        from maniml.web.triangle_scene import TriangleMeshCache, coalesce_draws, prepare_triangle_frame
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.web.triangle_geometry import LyonFillTessellator
+        from manims.web.triangle_scene import TriangleMeshCache, coalesce_draws, prepare_triangle_frame
+        from manims.web.wgpu_renderer import WgpuRenderer
         from tests.renderer_quality_fixtures import _configure_camera, build_quality_frame
         renderer, tessellator, cache = WgpuRenderer(), LyonFillTessellator(), TriangleMeshCache()
         quality = build_quality_frame("tex", border_policy="production_default")
@@ -725,10 +725,10 @@ class GeneratedWgpuPixels(unittest.TestCase):
 
     def test_opaque_painter_fast_path_is_pixel_identical_to_per_object_stencil(self):
         from dataclasses import replace
-        from maniml.mobject.geometry import Circle, Square
-        from maniml.web.triangle_geometry import LyonFillTessellator
-        from maniml.web.triangle_scene import TriangleMeshCache, coalesce_draws, prepare_triangle_frame
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.mobject.geometry import Circle, Square
+        from manims.web.triangle_geometry import LyonFillTessellator
+        from manims.web.triangle_scene import TriangleMeshCache, coalesce_draws, prepare_triangle_frame
+        from manims.web.wgpu_renderer import WgpuRenderer
         renderer, tessellator, cache = WgpuRenderer(), LyonFillTessellator(), TriangleMeshCache()
         red = Square(fill_color="#ff0000", fill_opacity=1, stroke_width=0, fill_border_width=20)
         blue = Circle(fill_color="#0000ff", fill_opacity=1, stroke_width=0, fill_border_width=20).shift([.2, .1, 0])
@@ -760,7 +760,7 @@ class GeneratedWgpuPixels(unittest.TestCase):
         renderer.close()
 
     def test_coverage_union_is_once_per_sample_and_nearest_depth_is_retained(self):
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.web.wgpu_renderer import WgpuRenderer
         renderer = WgpuRenderer()
         draw = _draw(pipeline="surface_depth")
         # Fill comes first. The overlapping border lies closer to the camera;
@@ -786,7 +786,7 @@ class GeneratedWgpuPixels(unittest.TestCase):
         renderer.close()
 
     def test_coverage_reference_rollover_matches_independent_object_compositing(self):
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.web.wgpu_renderer import WgpuRenderer
         renderer = WgpuRenderer()
         ordinary = _draw((.7, .2, .9, .05))
         covered = deepcopy(ordinary)
@@ -799,8 +799,8 @@ class GeneratedWgpuPixels(unittest.TestCase):
         renderer.close()
 
     def test_paint_storage_updates_change_pixels_without_geometry_upload(self):
-        from maniml.web.geometry import GeometryCache
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.web.geometry import GeometryCache
+        from manims.web.wgpu_renderer import WgpuRenderer
         renderer, cache = WgpuRenderer(), GeometryCache()
         draw = _draw(pipeline="paint")
         draw.paint = _constant_paint([1, 0, 0, .5])
@@ -817,8 +817,8 @@ class GeneratedWgpuPixels(unittest.TestCase):
         renderer.close()
 
     def test_binary_paint_shared_geometry_uses_distinct_materials_and_resets_cleanly(self):
-        from maniml.web.geometry import GeometryCache
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.web.geometry import GeometryCache
+        from manims.web.wgpu_renderer import WgpuRenderer
         renderer, cache = WgpuRenderer(), GeometryCache()
         left = _draw(pipeline="paint", uniforms={"clip_plane": [-1, 0, 0, 0]})
         right = _draw(pipeline="paint", uniforms={"clip_plane": [1, 0, 0, 0]})
@@ -861,8 +861,8 @@ class GeneratedWgpuPixels(unittest.TestCase):
             renderer.close()
 
     def test_gpu_border_output_matches_cpu_emitter_and_keeps_source_immutable(self):
-        from maniml.web.border_geometry import emit_border_triangles
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.web.border_geometry import emit_border_triangles
+        from manims.web.wgpu_renderer import WgpuRenderer
         header, raw, source, fill = _border_wire(copies=2)
         header["batches"][1]["uniforms"].update(camera_position=[0, -10, 10], clip_plane=[1, 0, 0, 0])
         header["batches"][0]["uniforms"]["clip_plane"] = [-1, 0, 0, 0]
@@ -892,8 +892,8 @@ class GeneratedWgpuPixels(unittest.TestCase):
             renderer.close()
 
     def test_gpu_border_only_geometry_with_empty_fill_renders(self):
-        from maniml.web.border_geometry import emit_border_triangles
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.web.border_geometry import emit_border_triangles
+        from manims.web.wgpu_renderer import WgpuRenderer
         header, raw, source, _ = _border_wire(fill_count=0)
         renderer = WgpuRenderer()
         try:
@@ -913,10 +913,10 @@ class GeneratedWgpuPixels(unittest.TestCase):
             renderer.close()
 
     def test_production_gpu_border_preserves_paint_depth_clip_fixed_family_and_stroke(self):
-        from maniml import Circle, Square, VGroup
-        from maniml.web.triangle_scene import prepare_triangle_frame, TriangleMeshCache
-        from maniml.web.triangle_geometry import LyonFillTessellator
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims import Circle, Square, VGroup
+        from manims.web.triangle_scene import prepare_triangle_frame, TriangleMeshCache
+        from manims.web.triangle_geometry import LyonFillTessellator
+        from manims.web.wgpu_renderer import WgpuRenderer
         from tests.renderer_quality_fixtures import _source_digest
         gradient = Square(fill_opacity=.45, fill_border_width=35, stroke_width=4).shift([-2, 0, 0])
         x = gradient.data["point"][:, 0]
@@ -931,7 +931,7 @@ class GeneratedWgpuPixels(unittest.TestCase):
         before = _source_digest(scene.mobjects)
         drivers = [WgpuRenderer(), WgpuRenderer()]
         caches = [TriangleMeshCache(), TriangleMeshCache()]
-        from maniml.web.geometry import GeometryCache
+        from manims.web.geometry import GeometryCache
         wires = [GeometryCache(), GeometryCache()]
         try:
             for scale in (1, .95):
@@ -957,7 +957,7 @@ class GeneratedWgpuPixels(unittest.TestCase):
 
     def test_more_spatial_samples_converge_toward_exact_pixel_coverage(self):
         from benchmarks.renderer_aa import area_control
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.web.wgpu_renderer import WgpuRenderer
         renderer = WgpuRenderer()
         values = area_control(renderer)
         means = {name: np.mean([sample["rms_coverage_error"] for sample in samples])
@@ -967,7 +967,7 @@ class GeneratedWgpuPixels(unittest.TestCase):
         renderer.close()
 
     def test_spatial_resolve_matches_high_resolution_rgba_during_subpixel_motion_and_resize(self):
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.web.wgpu_renderer import WgpuRenderer
         renderer = WgpuRenderer()
         draw = _draw((.8, .3, .5, .4))
         draw.vertices["point"][2, :2] = [.17, 1.51]
@@ -999,15 +999,15 @@ class GeneratedWgpuPixels(unittest.TestCase):
 
     def test_all_primitive_layouts_textures_and_delta_lifetime(self):
         from PIL import Image
-        from maniml.mobject.geometry import Square
-        from maniml.mobject.types.dot_cloud import DotCloud
-        from maniml.mobject.types.image_mobject import ImageMobject
-        from maniml.mobject.types.surface import Surface, TexturedSurface
-        from maniml.web.geometry import GeometryCache
+        from manims.mobject.geometry import Square
+        from manims.mobject.types.dot_cloud import DotCloud
+        from manims.mobject.types.image_mobject import ImageMobject
+        from manims.mobject.types.surface import Surface, TexturedSurface
+        from manims.web.geometry import GeometryCache
         from tests.winding_reference_geometry import serialize_scene
         from tests.winding_reference_renderer import WgpuRenderer as WindingRenderer
-        from maniml.web.triangle_scene import prepare_triangle_frame
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.web.triangle_scene import prepare_triangle_frame
+        from manims.web.wgpu_renderer import WgpuRenderer
         generated, legacy = WgpuRenderer(), WindingRenderer()
         def render(message):
             # This comparison isolates primitive semantics; spatial AA has its
@@ -1054,7 +1054,7 @@ class GeneratedWgpuPixels(unittest.TestCase):
                     np.testing.assert_array_equal(render(returning), pixels)
 
     def test_depth_draws_occlude_independently_of_order_and_painter_overlay_wins(self):
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.web.wgpu_renderer import WgpuRenderer
         renderer = WgpuRenderer()
         red = _draw((1, 0, 0, 1), pipeline="surface_depth")
         blue = _draw((0, 0, 1, 1), pipeline="surface_depth")
@@ -1070,7 +1070,7 @@ class GeneratedWgpuPixels(unittest.TestCase):
         np.testing.assert_array_equal(np.asarray(overlaid)[18, 32], [255, 255, 255, 255])
 
     def test_painter_order_and_premultiplied_alpha_at_both_sample_counts(self):
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.web.wgpu_renderer import WgpuRenderer
         renderer = WgpuRenderer()
         red, blue = _draw(), _draw((0, 0, 1, .5), indexed=False)
         for samples in (1, 4):
@@ -1081,8 +1081,8 @@ class GeneratedWgpuPixels(unittest.TestCase):
                 np.testing.assert_allclose(np.asarray(image)[18, 32], [128, 0, 64, 192], atol=1)
 
     def test_clip_plane_and_cached_camera_update_reach_shader(self):
-        from maniml.web.geometry import GeometryCache
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.web.geometry import GeometryCache
+        from manims.web.wgpu_renderer import WgpuRenderer
         renderer, cache = WgpuRenderer(), GeometryCache()
         square = _draw((1, 0, 0, 1), uniforms={"clip_plane": [1, 0, 0, 0]})
         first = renderer.render(*_message(square, cache=cache))

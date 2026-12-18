@@ -22,11 +22,11 @@ zoom and the camera put back), one rotation of the variants per move: what a
 move costs the GPU where it re-evaluates something (a surface net follows the
 zoom).
 The GPU pass columns
-appear under --gpu-timestamps (MANIML_GPU_TIMESTAMPS=1), an attribution run;
+appear under --gpu-timestamps (MANIMS_GPU_TIMESTAMPS=1), an attribution run;
 the gate's completion totals come from a run without it.
 
 The variant ``retained`` is ``gpu_border`` (Phase A) with the retained frame
-(MANIML_RETAINED_FRAME=1, docs/phase_b4_plan.md); every other variant runs
+(MANIMS_RETAINED_FRAME=1, docs/phase_b4_plan.md); every other variant runs
 with it off, as the serializer stood before Phase B4, so ``--variants
 gpu_border retained`` measures what the retained frame changes. Its bytes are
 gpu_border's, so its pixels are too (retained_vs_gpu_border). ``gpu_border``
@@ -44,7 +44,7 @@ records its plays under its own program mode (PLAY_PROGRAMS), in a replay
 of its own where that is not the run's "off", since an animation decides
 at its begin; each against gpu_border (default_vs_gpu_border,
 phase_b_vs_gpu_border). ``phase_b_retained_records`` is the forced Phase B
-with its records packed (MANIML_PATCH_SOURCE=records), the Phase B B6
+with its records packed (MANIMS_PATCH_SOURCE=records), the Phase B B6
 measured, against gpu_border (phase_b_records_vs_gpu_border) and as the
 reference of phase_b_retained (phase_b_vs_records: the two sources' pixels).
 """
@@ -72,7 +72,7 @@ from benchmarks.paint_retention import difference
 VARIANTS = ("patch_fill", "gpu_border", "retained", "cpu_border", "original_2d", "nets", "default",
             "phase_b_retained", "phase_b_retained_records")
 DEFAULT_VARIANTS = ("patch_fill", "gpu_border", "original_2d")
-# gpu_borders.sample's renderer for each variant, and MANIML_RETAINED_FRAME
+# gpu_borders.sample's renderer for each variant, and MANIMS_RETAINED_FRAME
 # as the variant runs it.
 SAMPLED_AS = {"retained": "gpu_border", "phase_b_retained": "phase_b",
               "phase_b_retained_records": "phase_b_records"}
@@ -81,7 +81,7 @@ RETAINED = {"retained": "1", "default": "1", "phase_b_retained": "1", "phase_b_r
 # "off" (play_mode): the viewer's Phase B selection sets "gpu"
 # (programs.set_override), and the default stack's plays follow the
 # programs' default (None: programs.DEFAULT_MODE, what taking
-# MANIML_PROGRAMS out selects, as browser_frames and test_point take it
+# MANIMS_PROGRAMS out selects, as browser_frames and test_point take it
 # out). An animation decides at its begin whether it records programs, so
 # the variants of each mode share a replay of the play and the modes do not.
 PLAY_PROGRAMS = {"phase_b_retained": "gpu", "phase_b_retained_records": "gpu", "default": None}
@@ -226,7 +226,7 @@ def load_episode(path, name):
     present mode does. An error inside the episode's own construct() comes
     back with the checkpoint it reached instead of being raised: the frames
     before it are still real frames."""
-    from maniml.__main__ import load_scene_module
+    from manims.__main__ import load_scene_module
 
     module = load_scene_module(str(path))
     scene = getattr(module, name)(window=None)
@@ -284,7 +284,7 @@ def source_contract(scene):
     """generated_output.source_contract taken over the authored mobject
     list: a real Scene's render_groups are _RenderBatch wrappers derived
     from it, not mobjects with families of their own."""
-    from maniml.web import geometry
+    from manims.web import geometry
     from tests.renderer_quality_fixtures import _source_digest
 
     identities, style = [], []
@@ -309,7 +309,7 @@ def sample_round(scene, order, sampler, failed, errors, fields, *, check_sources
     materializes the pending programs (writes the rows they describe),
     work the stack's own frame does not do, which a read inside the
     variant's frame would then find done."""
-    from maniml.web import geometry
+    from manims.web import geometry
 
     expected = source_contract(scene) if check_sources else None
     pose = geometry._jsonable(scene.camera.uniforms)
@@ -386,9 +386,9 @@ def replay_play(scene, target, on_frame):
 
 def play_mode(variant):
     """The program mode ``variant``'s plays record under: PLAY_PROGRAMS'
-    (None the programs' default), else the run's (MANIML_PROGRAMS, "off"
+    (None the programs' default), else the run's (MANIMS_PROGRAMS, "off"
     as main sets it)."""
-    from maniml.utils import programs
+    from manims.utils import programs
 
     if variant not in PLAY_PROGRAMS:
         return programs.env_mode()
@@ -424,7 +424,7 @@ def measure_play(scene, index, variants, samples, warmups, sampler, counter, fie
     window = min(frames, warmups + samples)
     first, warm = (frames - window) // 2, min(warmups, max(window - 1, 0))
     failed, pictures, inside = set(), {}, {}
-    from maniml.utils import programs
+    from manims.utils import programs
 
     run_mode, groups = programs.env_mode(), {}
     for variant in variants:
@@ -453,7 +453,7 @@ def measure_play(scene, index, variants, samples, warmups, sampler, counter, fie
                 for variant, row in round_rows.items():
                     rows[variant].append(row)
 
-        with patch.dict(os.environ, MANIML_PROGRAMS=mode):
+        with patch.dict(os.environ, MANIMS_PROGRAMS=mode):
             replay_play(scene, target, on_frame)
 
     for position, (mode, group) in enumerate(groups):
@@ -477,7 +477,7 @@ def measure(scene, indices, variants, samples, warmups, sampler, output, report,
     consecutive frames of the play that leads into it. report.json is
     rewritten after each frame so an interrupted run keeps the frames it
     finished."""
-    from maniml.web import geometry
+    from manims.web import geometry
 
     variants = tuple(variants)
     report["frames"] = []
@@ -560,7 +560,7 @@ def measure(scene, indices, variants, samples, warmups, sampler, output, report,
 
 def sample_variant(scene, variant, cache, stages, renderer=None, queue=None):
     """gpu_borders.sample for ``variant``: ``retained`` is gpu_border's
-    sample with MANIML_RETAINED_FRAME=1, every other variant's runs with it
+    sample with MANIMS_RETAINED_FRAME=1, every other variant's runs with it
     0 (sample's own default). sample adds the gpu_ columns itself when the
     renderer has the instrument, after its timers; a row sampled through
     the retained frame also carries its counts (kept, prepared, adopted,
@@ -581,8 +581,8 @@ def run(scene, indices, variants, samples, warmups, stages, output, report, *, i
     whole run as a viewer session keeps one: a frame's retained geometry
     carries into the next as it does on screen."""
     from benchmarks.generated_output import QueueObserver
-    from maniml.web.geometry import GeometryCache
-    from maniml.web.wgpu_renderer import WgpuRenderer
+    from manims.web.geometry import GeometryCache
+    from manims.web.wgpu_renderer import WgpuRenderer
     from tests.winding_reference_renderer import WgpuRenderer as WindingRenderer
 
     variants = tuple(variants)
@@ -713,7 +713,7 @@ def scope(variants, tick_updaters, play_frames, camera_moves=False):
     }
     if "retained" in variants:
         result["retained_scope"] = (
-            "retained is gpu_border with MANIML_RETAINED_FRAME=1 and every other variant runs with it 0; each "
+            "retained is gpu_border with MANIMS_RETAINED_FRAME=1 and every other variant runs with it 0; each "
             "keeps its own cache, and its messages are the flag-off bytes of that cache's history "
             "(retained_vs_gpu_border compares the pixels). The variants share one scene, whose reads write to it "
             "(a path's derived columns are refreshed by the first read that finds them flagged), so a leaf the "
@@ -723,9 +723,9 @@ def scope(variants, tick_updaters, play_frames, camera_moves=False):
     if programs and play_frames:
         result["programs_scope"] = (
             f"{', '.join(programs)} record{'s' if len(programs) == 1 else ''} programs in plays "
-            f"({', '.join(f'{v}: MANIML_PROGRAMS={play_mode(v)}' for v in programs)}), as the viewer draws them "
+            f"({', '.join(f'{v}: MANIMS_PROGRAMS={play_mode(v)}' for v in programs)}), as the viewer draws them "
             "(the Phase B selection's override; the default stack's programs.DEFAULT_MODE), and every other "
-            "variant none (the run's MANIML_PROGRAMS=off). An animation "
+            "variant none (the run's MANIMS_PROGRAMS=off). An animation "
             "decides at its begin, so each program mode samples a replay of its own, the variants of each rotating "
             "in theirs, the run's own mode first; a play's pixel pairs compare the same frame of the two replays. "
             "The source contract is not checked in a replay recording programs: reading the points would "
@@ -748,7 +748,7 @@ def main(argv=None):
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--variants", nargs="+", choices=VARIANTS, default=list(DEFAULT_VARIANTS),
                         help="renderers to alternate per frame; two alone is the completion comparison to trust. "
-                             "retained is gpu_border with the retained frame (MANIML_RETAINED_FRAME=1), and "
+                             "retained is gpu_border with the retained frame (MANIMS_RETAINED_FRAME=1), and "
                              "default, phase_b_retained and phase_b_retained_records (the default stack and the "
                              "forced Phase B, its plays recording GPU programs, as the selection sends it and with "
                              "its records packed) run it too; every other variant runs with it off")
@@ -765,39 +765,39 @@ def main(argv=None):
                         help="after each pausepoint's rounds, rounds of camera moves (a pan, a 2%% zoom and the "
                              "camera put back), one rotation of the variants per move")
     parser.add_argument("--gpu-timestamps", action="store_true",
-                        help="per-pass GPU timestamps on the generated renderers (MANIML_GPU_TIMESTAMPS=1): "
+                        help="per-pass GPU timestamps on the generated renderers (MANIMS_GPU_TIMESTAMPS=1): "
                              "an attribution run, not the gate's totals")
     args = parser.parse_args(argv)
     if min(args.samples, args.warmups, args.every, args.max_frames) < 1:
         parser.error("samples, warmups, every and max-frames must be positive")
     # Absolute, not resolved: an episode reached through a symbolic link
     # finds its own ../_Assets beside the link, as the pin's scratch tree
-    # keeps PriceDiscovery (tests/test_retained_frame.py, MANIML_EPISODES).
+    # keeps PriceDiscovery (tests/test_retained_frame.py, MANIMS_EPISODES).
     scene_path = Path(os.path.abspath(args.scene[0]))
     if not scene_path.is_file():
         parser.error(f"no scene file at {scene_path}")
     # The renderer reads the switch when it is constructed, in run().
     if args.gpu_timestamps:
-        os.environ["MANIML_GPU_TIMESTAMPS"] = "1"
+        os.environ["MANIMS_GPU_TIMESTAMPS"] = "1"
     # Every variant draws programs off but where PLAY_PROGRAMS says (the
     # forced Phase B's "gpu", the default stack's programs.DEFAULT_MODE), in
     # a replay of its own, and a play's animations decide at their begin
-    # whether they write programs (maniml/utils/programs.py): stated, so no
+    # whether they write programs (manims/utils/programs.py): stated, so no
     # default that flips changes what the other variants' plays record.
-    os.environ["MANIML_PROGRAMS"] = "off"
+    os.environ["MANIMS_PROGRAMS"] = "off"
     args.output.mkdir(parents=True, exist_ok=True)
 
     import wgpu
     from benchmarks.generated_output import StageObserver
-    from maniml.web import geometry, winding_geometry
+    from manims.web import geometry, winding_geometry
 
     scene, error = load_episode(scene_path, args.scene[1])
     checkpoints = scene.animation_checkpoints
     indices = select_frames(checkpoints, args.every, args.max_frames)
     paths = [Path(__file__), ROOT / "benchmarks/gpu_borders.py", ROOT / "benchmarks/generated_output.py",
              ROOT / "benchmarks/paint_retention.py", ROOT / "tests/winding_reference_renderer.py",
-             ROOT / "tests/winding_reference_geometry.py", *(ROOT / "maniml/web").glob("*.py"),
-             *(ROOT / "maniml/web/static/wgsl").glob("*.wgsl"), *(ROOT / "tests/winding_reference_wgsl").glob("*.wgsl"),
+             ROOT / "tests/winding_reference_geometry.py", *(ROOT / "manims/web").glob("*.py"),
+             *(ROOT / "manims/web/static/wgsl").glob("*.wgsl"), *(ROOT / "tests/winding_reference_wgsl").glob("*.wgsl"),
              scene_path]
     hashes = {str(path.relative_to(ROOT) if path.is_relative_to(ROOT) else path): sha256(path.read_bytes()).hexdigest()
               for path in paths}
@@ -815,9 +815,9 @@ def main(argv=None):
         "python": platform.python_version(), "wgpu": wgpu.__version__, "numpy": np.__version__,
         "samples": args.samples, "warmups": args.warmups, "every": args.every, "max_frames": args.max_frames,
         "variants_in_rotation": list(args.variants),
-        "gpu_timestamps": os.environ.get("MANIML_GPU_TIMESTAMPS") == "1",
+        "gpu_timestamps": os.environ.get("MANIMS_GPU_TIMESTAMPS") == "1",
         "tick_updaters": args.tick_updaters, "play_frames": args.play_frames, "camera_moves": args.camera_moves,
-        "environment": {key: value for key, value in os.environ.items() if key.startswith("MANIML_")},
+        "environment": {key: value for key, value in os.environ.items() if key.startswith("MANIMS_")},
         "source_files_sha256": hashes,
         **scope(args.variants, args.tick_updaters, args.play_frames, args.camera_moves),
     }

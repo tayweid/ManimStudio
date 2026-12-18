@@ -1,7 +1,7 @@
 """B3b (docs/phase_b3_plan.md): the affine, paint and partial programs;
-their animations under MANIML_PROGRAMS; composition with CPU writes; and,
-with MANIML_TEST_GPU=1, pixels against the CPU path at several alphas.
-B5.3 (docs/phase_b4_plan.md): the same under MANIML_PROGRAMS=strokes on
+their animations under MANIMS_PROGRAMS; composition with CPU writes; and,
+with MANIMS_TEST_GPU=1, pixels against the CPU path at several alphas.
+B5.3 (docs/phase_b4_plan.md): the same under MANIMS_PROGRAMS=strokes on
 Phase A, where only a path without fill is a program."""
 
 import importlib.util
@@ -11,35 +11,35 @@ from unittest.mock import patch
 
 import numpy as np
 
-from maniml.animation.composition import LaggedStart
-from maniml.animation.creation import DrawBorderThenFill, ShowCreation, Uncreate, Write
-from maniml.animation.fading import FadeIn, FadeOut, VFadeIn, VFadeOut
-from maniml.animation.indication import ShowPassingFlash
-from maniml.animation.rotation import Rotate, Rotating
-from maniml.animation.transform import Transform
-from maniml.constants import BLUE, DOWN, GREEN, GREY, PINK, RED, RIGHT, UP, YELLOW
-from maniml.mobject.functions import FunctionGraph
-from maniml.mobject.geometry import Circle, DashedLine, Dot, Line, Square
-from maniml.mobject.mobject import Mobject
-from maniml.mobject.svg.text_mobject import Text
-from maniml.mobject.types.vectorized_mobject import VGroup, partial_points
-from maniml.scene.checkpoints import DERIVED_DATA_KEYS
-from maniml.utils import programs
-from maniml.utils.space_ops import rotation_matrix_transpose
-from maniml.web import gpu_program_geometry as programs_geometry
-from maniml.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+from manims.animation.composition import LaggedStart
+from manims.animation.creation import DrawBorderThenFill, ShowCreation, Uncreate, Write
+from manims.animation.fading import FadeIn, FadeOut, VFadeIn, VFadeOut
+from manims.animation.indication import ShowPassingFlash
+from manims.animation.rotation import Rotate, Rotating
+from manims.animation.transform import Transform
+from manims.constants import BLUE, DOWN, GREEN, GREY, PINK, RED, RIGHT, UP, YELLOW
+from manims.mobject.functions import FunctionGraph
+from manims.mobject.geometry import Circle, DashedLine, Dot, Line, Square
+from manims.mobject.mobject import Mobject
+from manims.mobject.svg.text_mobject import Text
+from manims.mobject.types.vectorized_mobject import VGroup, partial_points
+from manims.scene.checkpoints import DERIVED_DATA_KEYS
+from manims.utils import programs
+from manims.utils.space_ops import rotation_matrix_transpose
+from manims.web import gpu_program_geometry as programs_geometry
+from manims.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
 from tests.renderer_fixtures import build_scene
 
-HAVE_LYON = bool(os.environ.get("MANIML_LYON_LIBRARY")) or importlib.util.find_spec("maniml.web.maniml_lyon_fill")
+HAVE_LYON = bool(os.environ.get("MANIMS_LYON_LIBRARY")) or importlib.util.find_spec("manims.web.manims_lyon_fill")
 # The CPU path the programs are held to packs its curve records on the CPU
-# (MANIML_PATCH_SOURCE=records, stated since B5.6 made rows the default
+# (MANIMS_PATCH_SOURCE=records, stated since B5.6 made rows the default
 # wherever patches are drawn), so a fault in row_finalize.wgsl, which
 # finalizes both a program's output and a rows-sourced path, cannot cancel
 # on both sides. PHASE_B_ROWS is the stack the viewer's Phase B draws.
-PHASE_B = dict(MANIML_FILL="patches", MANIML_BORDER_GENERATOR="gpu", MANIML_SURFACE="nets",
-               MANIML_PATCH_SOURCE="records")
-PHASE_B_ROWS = dict(PHASE_B, MANIML_PATCH_SOURCE="rows")
-PHASE_A = dict(MANIML_FILL="meshes", MANIML_BORDER_GENERATOR="gpu", MANIML_SURFACE="grids")
+PHASE_B = dict(MANIMS_FILL="patches", MANIMS_BORDER_GENERATOR="gpu", MANIMS_SURFACE="nets",
+               MANIMS_PATCH_SOURCE="records")
+PHASE_B_ROWS = dict(PHASE_B, MANIMS_PATCH_SOURCE="rows")
+PHASE_A = dict(MANIMS_FILL="meshes", MANIMS_BORDER_GENERATOR="gpu", MANIMS_SURFACE="grids")
 
 
 def _shapes():
@@ -66,7 +66,7 @@ ALPHAS = (0.0, .11, .3, .5, .62, .8, .97, 1.0)
 def _strokes():
     """Paths without fill, as an episode's axes, curves and dashed lines
     are, beside a filled square and a word, whose animations keep the CPU
-    path under MANIML_PROGRAMS=strokes (docs/phase_b4_plan.md, B5.3)."""
+    path under MANIMS_PROGRAMS=strokes (docs/phase_b4_plan.md, B5.3)."""
     axes = VGroup(Line([-4, -2.5, 0], [4, -2.5, 0], stroke_width=3),
                   Line([-4, -2.5, 0], [-4, 2, 0], stroke_width=3),
                   *(Line([x, -2.65, 0], [x, -2.35, 0], stroke_width=2) for x in (-2, 0, 2)))
@@ -121,7 +121,7 @@ def _play(name, mode, frames=None, render=None, *, cases=CASES, shapes=_shapes, 
     """Run a case under a mode; ``render(header, payload)`` per frame when
     given, ``interpolated(group)`` after each frame's interpolation and
     ``inspect(group, header)`` after its serialization too."""
-    with patch.dict(os.environ, **env, MANIML_PROGRAMS=mode):
+    with patch.dict(os.environ, **env, MANIMS_PROGRAMS=mode):
         group = shapes()
         anims = cases[name](group)
         # A case's own mobject is drawn beside the group unless it only
@@ -167,7 +167,7 @@ def _play_survey(mode, render=None, inspect=None):
     begin: a fresh DashedLine's, base points not yet written. The pick's
     set_opacity fills the dashes too (a patch program each). Returns the
     rendered frames and the program (pipeline, kind) pairs sent."""
-    with patch.dict(os.environ, **PHASE_B, MANIML_PROGRAMS=mode):
+    with patch.dict(os.environ, **PHASE_B, MANIMS_PROGRAMS=mode):
         hub, end = np.array([2.5, -1.5, 0]), np.array([-3.5, -.5, 0])
         rays = VGroup(*(Line(hub, [3 * np.cos(t) - 1, 3 * np.sin(t), 0]).set_stroke(GREY, width=2, opacity=.5)
                         for t in np.linspace(.3, 2.8, 9)))
@@ -279,7 +279,7 @@ class LibraryAnimations(unittest.TestCase):
     def test_gpu_frames_read_no_rows(self):
         for name in ("rotate", "vfade", "show_creation", "flash"):
             with patch.object(Mobject, "_materialize_program", side_effect=AssertionError(f"{name} read rows mid-play")):
-                with patch.dict(os.environ, **PHASE_B, MANIML_PROGRAMS="gpu"):
+                with patch.dict(os.environ, **PHASE_B, MANIMS_PROGRAMS="gpu"):
                     group = _shapes()
                     anims = CASES[name](group)
                     extra = [a.mobject for a in anims if a.mobject not in group.get_family()]
@@ -294,7 +294,7 @@ class LibraryAnimations(unittest.TestCase):
                 anim.finish()
 
     def test_updaters_and_composition_keep_the_cpu_path(self):
-        with patch.dict(os.environ, **PHASE_B, MANIML_PROGRAMS="gpu"):
+        with patch.dict(os.environ, **PHASE_B, MANIMS_PROGRAMS="gpu"):
             live = Circle(fill_opacity=.5)
             live.add_updater(lambda m, dt: None)
             fade = VFadeIn(live)
@@ -311,7 +311,7 @@ class LibraryAnimations(unittest.TestCase):
             for anim in anims:
                 anim.interpolate(.5)
             self.assertNotIn("_program", mob.__dict__)
-            with patch.dict(os.environ, MANIML_PROGRAMS="off"):
+            with patch.dict(os.environ, MANIMS_PROGRAMS="off"):
                 expected, expected_target = Circle(fill_opacity=.5).shift([-1, 0, 0]), Square(fill_opacity=.5).shift([1, 0, 0])
                 reference = [Transform(expected, expected_target), VFadeIn(expected)]
                 for anim in reference:
@@ -336,7 +336,7 @@ class LibraryAnimations(unittest.TestCase):
                  lambda ring: [Transform(ring, ring.copy().shift(UP)), Rotate(ring, angle=1.0)])
 
         def frames(play, mode, env):
-            with patch.dict(os.environ, **env, MANIML_PROGRAMS=mode):
+            with patch.dict(os.environ, **env, MANIMS_PROGRAMS=mode):
                 ring = Circle(radius=1.2, stroke_color=RED, stroke_width=6)
                 anims = play(ring)
                 for anim in anims:
@@ -375,7 +375,7 @@ class LibraryAnimations(unittest.TestCase):
             np.testing.assert_array_equal(rows[0::2, 13:16], np.broadcast_to(rows[0, :3], rows[0::2, :3].shape))
 
     def test_an_arc_transform_keeps_the_cpu_path(self):
-        with patch.dict(os.environ, **PHASE_B, MANIML_PROGRAMS="gpu"):
+        with patch.dict(os.environ, **PHASE_B, MANIMS_PROGRAMS="gpu"):
             mob = Circle()
             anim = Transform(mob, Square(), path_arc=1.0)
             anim.begin()
@@ -419,20 +419,20 @@ def _filled(mobject):
 
 @unittest.skipUnless(HAVE_LYON, "the Lyon helper is the frame preparer's tessellator")
 class StrokePrograms(unittest.TestCase):
-    """B5.3 (docs/phase_b4_plan.md): MANIML_PROGRAMS=strokes on Phase A. A
+    """B5.3 (docs/phase_b4_plan.md): MANIMS_PROGRAMS=strokes on Phase A. A
     path without fill is a program, drawn as a stroke from its finalized
     rows; a filled member's animation is the CPU path's, frame by frame."""
 
     def test_the_switch_needs_no_patch_fill(self):
         scene = build_scene(Square(), Circle(fill_opacity=.5))
-        with patch.dict(os.environ, **PHASE_A, MANIML_PROGRAMS="strokes"):
+        with patch.dict(os.environ, **PHASE_A, MANIMS_PROGRAMS="strokes"):
             self.assertEqual(programs.mode(), "strokes")
             self.assertTrue(programs.deferred(programs.mode()))
             serialize_scene(scene, GeometryCache(), renderer="triangles")
         for mode in ("shadow", "gpu"):
-            with patch.dict(os.environ, **PHASE_A, MANIML_PROGRAMS=mode), self.assertRaises(ValueError):
+            with patch.dict(os.environ, **PHASE_A, MANIMS_PROGRAMS=mode), self.assertRaises(ValueError):
                 serialize_scene(scene, GeometryCache(), renderer="triangles")
-        with patch.dict(os.environ, **PHASE_B, MANIML_PROGRAMS="strokes"):
+        with patch.dict(os.environ, **PHASE_B, MANIMS_PROGRAMS="strokes"):
             serialize_scene(scene, GeometryCache(), renderer="triangles")
 
     def test_every_case_ends_in_the_cpu_paths_state(self):
@@ -492,7 +492,7 @@ class StrokePrograms(unittest.TestCase):
     def test_a_stream_sends_a_programs_scalars(self):
         # Format 8 (docs/phase_b4_plan.md, B4.8): past a play's first frame
         # a program run that holds its place is a scalars op.
-        with patch.dict(os.environ, **PHASE_A, MANIML_PROGRAMS="strokes"):
+        with patch.dict(os.environ, **PHASE_A, MANIMS_PROGRAMS="strokes"):
             group = _strokes()
             scene, wire = build_scene(group, resolution=(480, 270), samples=4), GeometryCache()
             wire.negotiate(True)
@@ -515,14 +515,14 @@ class StrokePrograms(unittest.TestCase):
             self.assertFalse(any("program" in batch for _, _, batches in header["splices"] for batch in batches))
 
 
-@unittest.skipUnless(os.environ.get("MANIML_TEST_GPU") == "1", "GPU image comparison not requested")
+@unittest.skipUnless(os.environ.get("MANIMS_TEST_GPU") == "1", "GPU image comparison not requested")
 class LibraryPixels(unittest.TestCase):
     """Every mode draws the same frames at the existing gate, and to the
     pixel where the arithmetic is the same (everything but the blends)."""
 
     @classmethod
     def setUpClass(cls):
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.web.wgpu_renderer import WgpuRenderer
         cls.driver = WgpuRenderer()
 
     @classmethod
@@ -541,7 +541,7 @@ class LibraryPixels(unittest.TestCase):
                 # viewer's Phase B (its paths that are not programs sent as
                 # rows) against the same reference.
                 for mode, env in (("shadow", PHASE_B), ("gpu", PHASE_B), ("gpu", PHASE_B_ROWS)):
-                    source = env["MANIML_PATCH_SOURCE"]
+                    source = env["MANIMS_PATCH_SOURCE"]
                     _, _, frames = _play(name, mode, render=self.render, env=env)
                     for alpha, frame, expected in zip(ALPHAS, frames, reference):
                         diff = np.abs(frame - expected)

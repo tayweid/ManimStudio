@@ -1,11 +1,11 @@
-// WebGPU browser driver — the JS mirror of maniml/web/wgpu_renderer.py.
+// WebGPU browser driver — the JS mirror of manims/web/wgpu_renderer.py.
 // Same WGSL (fetched from wgsl/), same pipeline specs, same pass
 // structure; keep the two in sync. Presents via a blit pass because
 // the canvas swapchain format is platform-preferred (bgra8unorm on
 // macOS) while the scene target stays rgba8unorm like the reference.
 "use strict";
 
-const ManimlWGPU = (() => {
+const ManimsWGPU = (() => {
   const VERTEX_STRIDE = 68;
   const INSTANCE_STRIDE = 3 * VERTEX_STRIDE;
   const UNIFORM_FLOATS = 48;  // must match UNIFORM_FIELDS / struct Uniforms
@@ -581,7 +581,7 @@ const ManimlWGPU = (() => {
     }
     for (const b of frameBuffers) b.destroy();
     frameBuffers = [];
-    if (cacheMissed && ManimlWGPU.onCacheMiss) ManimlWGPU.onCacheMiss();
+    if (cacheMissed && ManimsWGPU.onCacheMiss) ManimsWGPU.onCacheMiss();
     return header;
   }
 

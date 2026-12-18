@@ -7,7 +7,7 @@ stack forced), over the renderer fixtures, the quality fixtures, scripted
 synthetic sequences and frames of the two course episodes, asserted
 against the recorded files in tests/goldens/retained_frame/. They are the
 contract every increment of the retained frame holds: with
-MANIML_RETAINED_FRAME=0 the bytes may not move, and with the retained
+MANIMS_RETAINED_FRAME=0 the bytes may not move, and with the retained
 frame on, the default since B4.5, they are the flag-off bytes. The pin
 runs with whatever the run's switch is. It pins the two forced names, not
 the default ("triangles"), so a default that flips (docs/phase_b4_plan.md,
@@ -27,7 +27,7 @@ having no points, uniforms that move with no row, and program draws.
 RetainedFrameLockstep (B4.2, B4.3, B4.5) holds the retained frame to the
 flag-off path directly, wherever the goldens cannot reach: one scripted
 history driven on two scenes built alike, one serialized with
-MANIML_RETAINED_FRAME=1 and one with it 0, equal messages, equal cache
+MANIMS_RETAINED_FRAME=1 and one with it 0, equal messages, equal cache
 contents and equal leaf rows and refresh state asserted at every frame.
 Its histories never navigate. RetainedFrameNavigation (B4.4) does,
 through a scene's checkpoints: which thaws hand back a live object
@@ -36,7 +36,7 @@ every navigation and holds it off during one, and both scenes hold the
 same objects.
 
 Record with ``python -m tests.test_retained_frame --record`` (or
-MANIML_RECORD_GOLDENS=1 under any unittest invocation); only the cases
+MANIMS_RECORD_GOLDENS=1 under any unittest invocation); only the cases
 that ran are rewritten. A golden may move only for a reason the commit
 that re-records it names. The episode cases skip when the econ0100
 checkout is absent; the TeX quality cases skip when TeX is absent or its
@@ -63,35 +63,35 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image
 
-from maniml import config
-from maniml.__main__ import load_scene_module
-from maniml.animation.animation import prepare_animation
-from maniml.animation.creation import ShowCreation
-from maniml.animation.fading import FadeIn
-from maniml.animation.rotation import Rotate
-from maniml.animation.transform import Transform
-from maniml.constants import BLUE, DEFAULT_RESOLUTION, DOWN, GREEN, LEFT, ORIGIN, RED, RIGHT, UL, UP, WHITE, YELLOW
-from maniml.mobject.geometry import Annulus, Circle, DashedLine, Line, Rectangle, Square
-from maniml.mobject.three_dimensions import Sphere
-from maniml.mobject.types.dot_cloud import DotCloud
-from maniml.mobject.types.image_mobject import ImageMobject
-from maniml.mobject.types.point_cloud_mobject import PGroup
-from maniml.mobject.types.surface import TexturedSurface
-from maniml.mobject.types.vectorized_mobject import VGroup, VMobject
-from maniml.scene.scene import Scene
-from maniml.utils import programs
-from maniml.web import generated_geometry, retained_frame, triangle_scene
-from maniml.web.border_geometry import RenderCacheStale
-from maniml.web.geometry import (
+from manims import config
+from manims.__main__ import load_scene_module
+from manims.animation.animation import prepare_animation
+from manims.animation.creation import ShowCreation
+from manims.animation.fading import FadeIn
+from manims.animation.rotation import Rotate
+from manims.animation.transform import Transform
+from manims.constants import BLUE, DEFAULT_RESOLUTION, DOWN, GREEN, LEFT, ORIGIN, RED, RIGHT, UL, UP, WHITE, YELLOW
+from manims.mobject.geometry import Annulus, Circle, DashedLine, Line, Rectangle, Square
+from manims.mobject.three_dimensions import Sphere
+from manims.mobject.types.dot_cloud import DotCloud
+from manims.mobject.types.image_mobject import ImageMobject
+from manims.mobject.types.point_cloud_mobject import PGroup
+from manims.mobject.types.surface import TexturedSurface
+from manims.mobject.types.vectorized_mobject import VGroup, VMobject
+from manims.scene.scene import Scene
+from manims.utils import programs
+from manims.web import generated_geometry, retained_frame, triangle_scene
+from manims.web.border_geometry import RenderCacheStale
+from manims.web.geometry import (
     FULL_FRAME_FORMAT_VERSION, POLYLINE_FACTOR, GeometryCache, _jsonable, _stroke_sqrt_area, _stroke_verts,
     _stroke_verts_at, expand_delta, parse_geometry_message, serialize_scene,
 )
-from maniml.web.triangle_geometry import LyonFillTessellator, _packaged_library
+from manims.web.triangle_geometry import LyonFillTessellator, _packaged_library
 from tests.renderer_fixtures import build_scene, renderer_cases
 from tests.renderer_quality_fixtures import QualityFixtureUnavailable, quality_cases
 
 GOLDEN_DIR = Path(__file__).resolve().parent / "goldens" / "retained_frame"
-RECORD_ENV = "MANIML_RECORD_GOLDENS"
+RECORD_ENV = "MANIMS_RECORD_GOLDENS"
 RENDERERS = ("phase_a", "phase_b")
 # The switches the forced renderers still read (the border generator, the
 # patch source, net runs) and the cache policy select other bytes on
@@ -99,13 +99,13 @@ RENDERERS = ("phase_a", "phase_b")
 # defaults and the patch source and net batches it was recorded under,
 # stated (GoldenCase); the stack's own (fill, surface, programs) the forced
 # names ignore, and are cleared all the same.
-# MANIML_RETAINED_FRAME and MANIML_VERIFY_LEDGER stay as the run has them:
+# MANIMS_RETAINED_FRAME and MANIMS_VERIFY_LEDGER stay as the run has them:
 # neither may change a byte.
-PINNED_ENV = ("MANIML_BORDER_GENERATOR", "MANIML_FILL", "MANIML_SURFACE", "MANIML_PROGRAMS",
-              "MANIML_PATCH_SOURCE", "MANIML_NET_RUNS", "MANIML_RENDER_CACHE", "MANIML_RENDERER")
+PINNED_ENV = ("MANIMS_BORDER_GENERATOR", "MANIMS_FILL", "MANIMS_SURFACE", "MANIMS_PROGRAMS",
+              "MANIMS_PATCH_SOURCE", "MANIMS_NET_RUNS", "MANIMS_RENDER_CACHE", "MANIMS_RENDERER")
 # The course episodes the plan's gates are measured on, with the checkpoint
 # each gate names: EpisodeB2's 8.a and PriceDiscovery's 3.a.4.
-EPISODES_ROOT = Path(os.environ.get("MANIML_EPISODES", Path.home() / "Projects" / "econ0100"))
+EPISODES_ROOT = Path(os.environ.get("MANIMS_EPISODES", Path.home() / "Projects" / "econ0100"))
 EPISODES = {
     "EpisodeB2": ("Blocks/B2_Supply/03_Code.py", 307),
     "PriceDiscovery": ("Blocks/B3_Equilibrium/Animate.py", 63),
@@ -122,7 +122,7 @@ def play_frames(count):
     the first, the landing state is the last."""
     return sorted({round(k * (count - 1) / 9) for k in range(10)})
 
-requires_lyon = unittest.skipUnless(os.environ.get("MANIML_LYON_LIBRARY") or _packaged_library(),
+requires_lyon = unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY") or _packaged_library(),
                                     "Lyon helper is neither packaged nor explicitly built")
 
 
@@ -307,13 +307,13 @@ class GoldenCase(unittest.TestCase):
         # the default then: stated, so that a default that flips
         # (programs.DEFAULT_MODE, docs/phase_b4_plan.md "The flips") moves
         # no pinned byte. The forced renderers never read it.
-        os.environ["MANIML_PROGRAMS"] = "off"
+        os.environ["MANIMS_PROGRAMS"] = "off"
         # The patch fills were recorded as their records packed, the patch
         # source's default then: stated, so that its default since B5.6
         # (geometry.DEFAULT_PATCH_SOURCE, rows) moves no pinned byte. Rows
         # draw the same pixels (PatchRowsPixels) and keep the retained
         # frame's lockstep (RowSourcesLockstep, RowSourcesNavigation).
-        os.environ["MANIML_PATCH_SOURCE"] = "records"
+        os.environ["MANIMS_PATCH_SOURCE"] = "records"
         # The nets were recorded one batch each, as B5.7's runs (consecutive
         # nets that share a draw joined in one batch, the default since)
         # did not yet join them: stated, so that the runs move no pinned
@@ -321,7 +321,7 @@ class GoldenCase(unittest.TestCase):
         # where its spheres join runs). Runs draw the same pixels
         # (test_surface_net's test_net_runs_draw_what_each_net_draws) and
         # keep the retained frame's lockstep (NetRunsLockstep).
-        os.environ["MANIML_NET_RUNS"] = "0"
+        os.environ["MANIMS_NET_RUNS"] = "0"
         # An episode sets the CE config for itself (EpisodeB2 is 2:1, both
         # are 60 fps on #212121) and the process keeps it, so every class
         # starts from the import-time default resolution the fixtures were
@@ -644,18 +644,18 @@ class PriceDiscoveryGoldens(EpisodeGoldens, GoldenCase):
 
 
 class RetainedFrameSwitch(unittest.TestCase):
-    """The retained frame is the default since B4.5: MANIML_RETAINED_FRAME=0
+    """The retained frame is the default since B4.5: MANIMS_RETAINED_FRAME=0
     turns it off, and a cache serialized without it drops it; a frame
     serialized without a cache keeps nothing."""
 
     def test_on_unless_turned_off(self):
         with patch.dict(os.environ):
-            os.environ.pop("MANIML_RETAINED_FRAME", None)
+            os.environ.pop("MANIMS_RETAINED_FRAME", None)
             self.assertTrue(retained_frame.retained_frame_enabled())
             for value, enabled in (("1", True), ("0", False)):
-                os.environ["MANIML_RETAINED_FRAME"] = value
+                os.environ["MANIMS_RETAINED_FRAME"] = value
                 self.assertIs(retained_frame.retained_frame_enabled(), enabled)
-            os.environ["MANIML_RETAINED_FRAME"] = "yes"
+            os.environ["MANIMS_RETAINED_FRAME"] = "yes"
             with self.assertRaises(ValueError):
                 retained_frame.retained_frame_enabled()
 
@@ -663,13 +663,13 @@ class RetainedFrameSwitch(unittest.TestCase):
     def test_a_cache_keeps_draws_by_default(self):
         scene, cache = build_scene(Square(fill_opacity=1)), GeometryCache()
         with patch.dict(os.environ):
-            os.environ.pop("MANIML_RETAINED_FRAME", None)
+            os.environ.pop("MANIMS_RETAINED_FRAME", None)
             serialize_scene(scene, cache)
             self.assertIsInstance(cache.retained_frame, retained_frame.RetainedFrame)
-            os.environ["MANIML_RETAINED_FRAME"] = "0"
+            os.environ["MANIMS_RETAINED_FRAME"] = "0"
             serialize_scene(scene, cache)
             self.assertIsNone(cache.retained_frame)
-            os.environ.pop("MANIML_RETAINED_FRAME")
+            os.environ.pop("MANIMS_RETAINED_FRAME")
             with patch.object(retained_frame, "RetainedFrame") as made:
                 serialize_scene(scene)
             made.assert_not_called()
@@ -737,16 +737,16 @@ class StrokeCountFromTheLargestCurve(unittest.TestCase):
 
 # The retained frame (B4.2): the flag-on serializer against the flag-off one
 # over the same history, frame by frame, wherever the episodes are absent.
-RETAINED_ENV = "MANIML_RETAINED_FRAME"
+RETAINED_ENV = "MANIMS_RETAINED_FRAME"
 MEMO_TABLES = ("generated_payloads", "generated_paints", "generated_borders", "generated_objects",
                "generated_nets", "generated_rows")
 
 
 def verifying():
-    """Whether the run verifies (MANIML_VERIFY_LEDGER=1). The retained frame
+    """Whether the run verifies (MANIMS_VERIFY_LEDGER=1). The retained frame
     then keeps what it keeps without it and reads each kept leaf again
     (B4.5), but prepares a leaf it would adopt, and counts it prepared."""
-    return os.environ.get("MANIML_VERIFY_LEDGER") == "1"
+    return os.environ.get("MANIMS_VERIFY_LEDGER") == "1"
 
 
 def adopting_under_verification(stats):
@@ -810,7 +810,7 @@ def difference(expected, actual):
 class Lockstep:
     """One scripted history driven twice: two copies of a scene, built alike
     and stepped alike, each serialized through its own GeometryCache, one
-    with MANIML_RETAINED_FRAME=0 and one with it on. Every frame's two
+    with MANIMS_RETAINED_FRAME=0 and one with it on. Every frame's two
     messages must be equal, and so must what the two caches hold after it.
 
     Two scenes rather than one serialized twice: a serializer's reads write
@@ -1772,7 +1772,7 @@ class RetainedFrameLockstep(GoldenCase):
 
         for renderer, verifying in itertools.product(RENDERERS, (False, True)):
             with self.subTest(renderer=renderer, verifying=verifying), \
-                    patch.dict(os.environ, {"MANIML_VERIFY_LEDGER": "1" if verifying else "0"}):
+                    patch.dict(os.environ, {"MANIMS_VERIFY_LEDGER": "1" if verifying else "0"}):
                 lock = Lockstep(self, build)
                 lock.frame("cold", renderer)
                 still = lock.frame("still", renderer)
@@ -1854,7 +1854,7 @@ class RetainedFrameLockstep(GoldenCase):
         # In-place writes the revision contract does not cover: the frame's
         # loop reads each of these every frame, so the flag-off path draws
         # them on its next frame, while a kept leaf keeps its draws until
-        # its revision moves. Under MANIML_VERIFY_LEDGER=1 the retained
+        # its revision moves. Under MANIMS_VERIFY_LEDGER=1 the retained
         # frame reads every leaf it keeps as well (B4.5) and refuses the
         # frame with RenderCacheStale naming the leaf, its place in the
         # draw order and what moved; where a cache's own check sees the
@@ -1885,7 +1885,7 @@ class RetainedFrameLockstep(GoldenCase):
                   (point_view, "VMobject (leaf 3 of the draw order)", "'point'"))
         for (write, leaf, moved), renderer, verifying in itertools.product(writes, RENDERERS, (False, True)):
             with self.subTest(write=write.__name__, renderer=renderer, verifying=verifying), \
-                    patch.dict(os.environ, {"MANIML_VERIFY_LEDGER": "1" if verifying else "0"}):
+                    patch.dict(os.environ, {"MANIMS_VERIFY_LEDGER": "1" if verifying else "0"}):
                 lock = Lockstep(self, build)
                 lock.frame("cold", renderer)
                 still = lock.frame("still", renderer)
@@ -1970,7 +1970,7 @@ class RetainedFrameLockstep(GoldenCase):
 
 
     def test_verification_reads_every_leaf_it_keeps(self):
-        # Under MANIML_VERIFY_LEDGER=1 (B4.5) every leaf the frame keeps is
+        # Under MANIMS_VERIFY_LEDGER=1 (B4.5) every leaf the frame keeps is
         # read as well, and the frame is still the flag-off frame of the
         # same history, and keeps exactly what it keeps without the switch:
         # a pausepoint's updaters ticking, then the camera moves (a fill's
@@ -1987,7 +1987,7 @@ class RetainedFrameLockstep(GoldenCase):
         # rule compared.
         def decisions(renderer, verify):
             counts = []
-            with patch.dict(os.environ, {"MANIML_VERIFY_LEDGER": "1" if verify else "0"}):
+            with patch.dict(os.environ, {"MANIMS_VERIFY_LEDGER": "1" if verify else "0"}):
                 lock = Lockstep(self, updater_scene)
                 lock.frame("cold", renderer)
                 steps = [(f"frame {index}", tick if index > 1 else None) for index in range(8)]
@@ -2058,7 +2058,7 @@ class RetainedFrameLockstep(GoldenCase):
         for (rule, compare, scene, step, leaf, moved), renderer, verifying in itertools.product(
                 rules, RENDERERS, (False, True)):
             with self.subTest(renderer=renderer, verifying=verifying, rule=rule), \
-                    patch.dict(os.environ, {"MANIML_VERIFY_LEDGER": "1" if verifying else "0"}):
+                    patch.dict(os.environ, {"MANIMS_VERIFY_LEDGER": "1" if verifying else "0"}):
                 lock = Lockstep(self, scene)
                 lock.frame("cold", renderer)
                 lock.frame("still", renderer)
@@ -2085,7 +2085,7 @@ class RetainedFrameLockstep(GoldenCase):
 
     def test_verification_prepares_what_it_would_adopt(self):
         # A path that would adopt a retired entry is prepared instead under
-        # MANIML_VERIFY_LEDGER=1, and counted prepared, and the entry's
+        # MANIMS_VERIFY_LEDGER=1, and counted prepared, and the entry's
         # draws and uniform set are held to that read's (B4.5): the disc
         # taken off and put back in one frame is prepared and matches; a
         # digest that ignores the rows, with compare_rows finding them
@@ -2109,7 +2109,7 @@ class RetainedFrameLockstep(GoldenCase):
                            fill_border_width=0).shift(LEFT))
             return action
 
-        with patch.dict(os.environ, {"MANIML_VERIFY_LEDGER": "1"}):
+        with patch.dict(os.environ, {"MANIMS_VERIFY_LEDGER": "1"}):
             for renderer in RENDERERS:
                 with self.subTest(renderer=renderer):
                     lock = Lockstep(self, build)
@@ -2129,7 +2129,7 @@ class RetainedFrameLockstep(GoldenCase):
                 patch.object(retained_frame, "compare_rows", lambda sm, entry: retained_frame.SAME):
             for renderer, verifying in itertools.product(RENDERERS, (False, True)):
                 with self.subTest(renderer=renderer, verifying=verifying, rule="a digest without the rows"), \
-                        patch.dict(os.environ, {"MANIML_VERIFY_LEDGER": "1" if verifying else "0"}):
+                        patch.dict(os.environ, {"MANIMS_VERIFY_LEDGER": "1" if verifying else "0"}):
                     lock = Lockstep(self, build)
                     lock.frame("cold", renderer)
                     lock.frame("still", renderer)
@@ -2169,7 +2169,7 @@ class RetainedFrameLockstep(GoldenCase):
         with patch.object(retained_frame.UniformSets, "camera_moved", forgets_one):
             for renderer, verifying in itertools.product(RENDERERS, (False, True)):
                 with self.subTest(renderer=renderer, verifying=verifying, rule="a set the camera skips"), \
-                        patch.dict(os.environ, {"MANIML_VERIFY_LEDGER": "1" if verifying else "0"}):
+                        patch.dict(os.environ, {"MANIMS_VERIFY_LEDGER": "1" if verifying else "0"}):
                     lock = Lockstep(self, build_marked)
                     lock.frame("cold", renderer)
                     lock.frame("still", renderer)
@@ -2188,7 +2188,7 @@ class RetainedFrameLockstep(GoldenCase):
                                   "content made with a uniform set other than its own", str(refused.exception))
 
     def test_the_bytes_policy_keeps_no_leaf(self):
-        # MANIML_RENDER_CACHE=bytes compares every array every frame: the
+        # MANIMS_RENDER_CACHE=bytes compares every array every frame: the
         # retained frame keeps, retires and adopts nothing (B4.5), so a
         # write that bumps no revision is drawn on the next frame, as the
         # flag-off path draws it, and a path taken off and put back is
@@ -2197,7 +2197,7 @@ class RetainedFrameLockstep(GoldenCase):
             scene, family, path, cloud, _ = synthetic_scene()
             return SimpleNamespace(scene=scene, family=family, path=path, cloud=cloud)
 
-        with patch.dict(os.environ, {"MANIML_RENDER_CACHE": "bytes"}):
+        with patch.dict(os.environ, {"MANIMS_RENDER_CACHE": "bytes"}):
             for renderer in RENDERERS:
                 with self.subTest(renderer=renderer):
                     lock = Lockstep(self, build)
@@ -2218,7 +2218,7 @@ class RetainedFrameLockstep(GoldenCase):
 
 class RowSourcesLockstep(RetainedFrameLockstep):
     """Every lockstep above with Phase B's patch fills and strokes sent as
-    rows (MANIML_PATCH_SOURCE=rows, docs/phase_b4_plan.md B5.1): the rows
+    rows (MANIMS_PATCH_SOURCE=rows, docs/phase_b4_plan.md B5.1): the rows
     entry is the border cache's, kept, compared, parked and adopted as a
     curve source is, and a stroke's rows are compared every frame as its
     shader data is read every frame, so the same writes that bump nothing
@@ -2226,7 +2226,7 @@ class RowSourcesLockstep(RetainedFrameLockstep):
 
     def setUp(self):
         super().setUp()
-        self.enterContext(patch.dict(os.environ, MANIML_PATCH_SOURCE="rows"))
+        self.enterContext(patch.dict(os.environ, MANIMS_PATCH_SOURCE="rows"))
 
 
 def orbs_scene():
@@ -2246,7 +2246,7 @@ def orbs_scene():
 @requires_lyon
 class NetRunsLockstep(GoldenCase):
     """B5.7 (docs/phase_b4_plan.md): consecutive nets that share a draw are
-    one run under Phase B (MANIML_NET_RUNS=1, the default the pin states
+    one run under Phase B (MANIMS_NET_RUNS=1, the default the pin states
     off), and the retained frame writes the whole-frame path's bytes for
     them: stills that keep the runs, a member moved (the run a new batch
     over the same spans), one added and one removed, zooms in that grow the
@@ -2255,7 +2255,7 @@ class NetRunsLockstep(GoldenCase):
     streamed as format 8."""
 
     def setUp(self):
-        self.enterContext(patch.dict(os.environ, MANIML_NET_RUNS="1"))
+        self.enterContext(patch.dict(os.environ, MANIMS_NET_RUNS="1"))
         self.enterContext(patch.object(generated_geometry, "_TEXTURE_BY_HASH", {}))
         self.addCleanup(programs.set_override, None)
 
@@ -2296,7 +2296,7 @@ class NetRunsLockstep(GoldenCase):
 
 @requires_lyon
 class StrokeProgramsLockstep(GoldenCase):
-    """B5.3 (docs/phase_b4_plan.md): Phase A under MANIML_PROGRAMS=strokes.
+    """B5.3 (docs/phase_b4_plan.md): Phase A under MANIMS_PROGRAMS=strokes.
     A play whose paths without fill are GPU programs (a creation, a
     rotation, a fade in, which is a blend) beside a filled leaf's move,
     which keeps the CPU path: the retained frame's bytes are the
@@ -2305,13 +2305,13 @@ class StrokeProgramsLockstep(GoldenCase):
     one, and the still after the landing keeps every leaf."""
 
     def setUp(self):
-        self.enterContext(patch.dict(os.environ, MANIML_PROGRAMS="strokes"))
+        self.enterContext(patch.dict(os.environ, MANIMS_PROGRAMS="strokes"))
 
     def test_a_play_of_paths_without_fill(self):
         for deltas, verify in ((False, None), (True, None), (False, "1")):
             with self.subTest(deltas=deltas, verify=verify), patch.dict(os.environ):
                 if verify is not None:
-                    os.environ["MANIML_VERIFY_LEDGER"] = verify
+                    os.environ["MANIMS_VERIFY_LEDGER"] = verify
                 self.play_of_paths_without_fill(deltas)
 
     def play_of_paths_without_fill(self, deltas):
@@ -2450,7 +2450,7 @@ class AdoptionMirrorsTheRead(unittest.TestCase):
 # of equal content; the dot follows the box through an updater, so every
 # thaw copies it.
 SEEK_SCENE = textwrap.dedent('''\
-    from maniml import *
+    from manims import *
 
     SHIFT = 0.5
 
@@ -2858,7 +2858,7 @@ class RowSourcesNavigation(RetainedFrameNavigation):
 
     def setUp(self):
         super().setUp()
-        self.enterContext(patch.dict(os.environ, MANIML_PATCH_SOURCE="rows"))
+        self.enterContext(patch.dict(os.environ, MANIMS_PATCH_SOURCE="rows"))
 
 
 if __name__ == "__main__":

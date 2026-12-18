@@ -1,6 +1,6 @@
 """Retained GPU borders against CPU borders and both historical references.
 
-python -m benchmarks.gpu_borders --output /private/tmp/maniml-gpu-borders
+python -m benchmarks.gpu_borders --output /private/tmp/manims-gpu-borders
 Use --cpu-only to validate sources, preparation and wire without a GPU.
 Optional --transport measures a real uncompressed loopback WebSocket echo.
 """
@@ -24,10 +24,10 @@ from benchmarks.generated_output import QueueObserver, StageObserver, source_con
 from benchmarks.paint_retention import difference, stats, wire_metadata
 from benchmarks.renderer_timing import completion_distribution
 from benchmarks.triangle_wordmark import build_wordmark_scene
-from maniml.constants import BLUE, RED
-from maniml.mobject.geometry import Circle
-from maniml.web import geometry, winding_geometry
-from maniml.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+from manims.constants import BLUE, RED
+from manims.mobject.geometry import Circle
+from manims.web import geometry, winding_geometry
+from manims.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
 from tests.renderer_fixtures import build_scene, concave_quad
 from tests.renderer_quality_fixtures import _configure_camera, build_quality_frame
 
@@ -50,10 +50,10 @@ VARIANTS = ("gpu_border", "cpu_border", "original_2d", "native_gl", "patch_fill"
 # the records sample pins included.
 ROUTES = {"gpu_border": "phase_a", "cpu_border": "phase_a", "original_2d": "winding", "phase_b": "phase_b",
           "phase_b_records": "phase_b"}
-SWITCHES = {"patch_fill": {"MANIML_FILL": "patches", "MANIML_SURFACE": "grids", "MANIML_PROGRAMS": "off"},
-            "nets": {"MANIML_FILL": "meshes", "MANIML_SURFACE": "nets", "MANIML_PROGRAMS": "off"}}
-UNSET = {"default": ("MANIML_FILL", "MANIML_SURFACE", "MANIML_PROGRAMS", "MANIML_PATCH_SOURCE"),
-         "phase_b": ("MANIML_PATCH_SOURCE",)}
+SWITCHES = {"patch_fill": {"MANIMS_FILL": "patches", "MANIMS_SURFACE": "grids", "MANIMS_PROGRAMS": "off"},
+            "nets": {"MANIMS_FILL": "meshes", "MANIMS_SURFACE": "nets", "MANIMS_PROGRAMS": "off"}}
+UNSET = {"default": ("MANIMS_FILL", "MANIMS_SURFACE", "MANIMS_PROGRAMS", "MANIMS_PATCH_SOURCE"),
+         "phase_b": ("MANIMS_PATCH_SOURCE",)}
 CASES = ("b0_static", "tex_static", "tex_pan", "tex_zoom5", "tex_zoom4_cycle",
          "tex_tilt", "tex_resize", "changing_paths")
 MOTIONS = {
@@ -69,7 +69,7 @@ MOTIONS = {
 # columns the same way. Numbers are from the 2026-09-26 verification on the
 # M3 with other work running; they size the effects, they are not results.
 GPU_TIMING_SCOPE = (
-    "With MANIML_GPU_TIMESTAMPS=1 (--gpu-timestamps) the generated renderers stamp every GPU pass at its "
+    "With MANIMS_GPU_TIMESTAMPS=1 (--gpu-timestamps) the generated renderers stamp every GPU pass at its "
     "boundaries, the finest grain Metal offers. Read gpu_total_ms (the frame on the GPU: first pass begin to "
     "latest pass end) and the per-label gpu_exclusive_<label>_ms sums (programs, borders, nets, out with any "
     "numbered out/N folded in, resolve), which add up to gpu_total_ms; those are the costs. gpu_pass_<label>_ms "
@@ -203,7 +203,7 @@ def resource_summary(renderer, cache, header):
         def patch_draws(batch):
             # Fan mark, patch mark and cover per instanced group, two more
             # draws when it has strips.
-            from maniml.web.gpu_border_geometry import patch_groups
+            from manims.web.gpu_border_geometry import patch_groups
             layout = batch.get("border", {}).get("layout")
             if layout is None and renderer is not None:
                 layout = renderer._generated_geometry[batch["hash"]]["run_layout"]
@@ -259,14 +259,14 @@ def sample(scene, name, cache, stages, renderer=None, queue=None, transport=None
     if queue is not None:
         queue.reset()
     route = ROUTES.get(name, "triangles")
-    # MANIML_RETAINED_FRAME as ``retained`` has it: by default the
+    # MANIMS_RETAINED_FRAME as ``retained`` has it: by default the
     # whole-frame path, the serializer the archived runs measured, whatever
     # the default is; episode_frames' variant retained passes "1".
-    with patch.dict("os.environ", MANIML_BORDER_GENERATOR="cpu" if name == "cpu_border" else "gpu",
-                    MANIML_PATCH_SOURCE="records", MANIML_RETAINED_FRAME=retained, **SWITCHES.get(name, {})):
+    with patch.dict("os.environ", MANIMS_BORDER_GENERATOR="cpu" if name == "cpu_border" else "gpu",
+                    MANIMS_PATCH_SOURCE="records", MANIMS_RETAINED_FRAME=retained, **SWITCHES.get(name, {})):
         # Nets as they ship: consecutive ones in runs (B5.7), whatever the
         # caller's environment says.
-        for key in (*UNSET.get(name, ()), "MANIML_NET_RUNS"):
+        for key in (*UNSET.get(name, ()), "MANIMS_NET_RUNS"):
             os.environ.pop(key, None)
         started = perf_counter()
         message = serialize_scene(scene, cache, renderer=route)
@@ -323,8 +323,8 @@ def run_case(name, count, warmups, stages, output, *, cpu_only=False, transport=
     """``variants`` selects which renderers alternate per frame. Rotating all
     four puts each renderer's readbacks after three others' work; two alone
     is the comparison to trust when one renderer's completion looks slow."""
-    from maniml.camera.native_gl_camera import NativeGLCamera
-    from maniml.web.wgpu_renderer import WgpuRenderer
+    from manims.camera.native_gl_camera import NativeGLCamera
+    from manims.web.wgpu_renderer import WgpuRenderer
     from tests.winding_reference_renderer import WgpuRenderer as WindingRenderer
 
     variants = tuple(variants)
@@ -472,18 +472,18 @@ def main():
     parser.add_argument("--variants", nargs="+", choices=VARIANTS, default=list(VARIANTS),
                         help="renderers to alternate per frame; two alone isolates one renderer's completion time")
     parser.add_argument("--gpu-timestamps", action="store_true",
-                        help="per-pass GPU timestamps on the generated renderers (MANIML_GPU_TIMESTAMPS=1)")
+                        help="per-pass GPU timestamps on the generated renderers (MANIMS_GPU_TIMESTAMPS=1)")
     args = parser.parse_args()
     if args.samples < 3 or args.warmups < 1:
         parser.error("samples must be >=3 and warmups >=1")
     if args.gpu_timestamps:
-        os.environ["MANIML_GPU_TIMESTAMPS"] = "1"
+        os.environ["MANIMS_GPU_TIMESTAMPS"] = "1"
     args.output.mkdir(parents=True, exist_ok=True)
-    paths = [Path(__file__), *Path("maniml/web").glob("*.py"), *Path("maniml/web/static/wgsl").glob("*.wgsl"),
-             *Path("maniml/rendering").rglob("*.py"), *Path("maniml/rendering/shaders").rglob("*.glsl"),
+    paths = [Path(__file__), *Path("manims/web").glob("*.py"), *Path("manims/web/static/wgsl").glob("*.wgsl"),
+             *Path("manims/rendering").rglob("*.py"), *Path("manims/rendering/shaders").rglob("*.glsl"),
              *Path("tests/winding_reference_wgsl").glob("*.wgsl"),
              *[Path(name) for name in (
-                 "maniml/camera/native_gl_camera.py", "tests/winding_reference_renderer.py",
+                 "manims/camera/native_gl_camera.py", "tests/winding_reference_renderer.py",
                  "tests/winding_reference_geometry.py", "tests/renderer_fixtures.py",
                  "tests/renderer_quality_fixtures.py", "tests/test_fill_bounds.py",
                  "benchmarks/generated_output.py", "benchmarks/paint_retention.py",
@@ -492,7 +492,7 @@ def main():
     hashes = {str(path): sha256(path.read_bytes()).hexdigest() for path in paths}
     report = {"recorded_utc": datetime.now(timezone.utc).isoformat(), "platform": platform.platform(),
         "python": platform.python_version(), "cpu_only": args.cpu_only, "transport": args.transport,
-        "gpu_timestamps": os.environ.get("MANIML_GPU_TIMESTAMPS") == "1",
+        "gpu_timestamps": os.environ.get("MANIMS_GPU_TIMESTAMPS") == "1",
         "source_files_sha256": hashes, "samples": args.samples, "warmups": args.warmups,
         "aa": "GPU/CPU borders share production4MSAA+2x spatial resolve. Original2D uses the shipped winding serializer plus frozen native WebGPU mirror; native GL uses the packaged NativeGLCamera. Both historical references retain samples0 plus their historical internal AA.",
         "timing_scope": "Fresh sources/devices/caches per case/variant. Cold first frame archived separately, then excluded warmups. Rotated/reversed order, full RGBA readback/PIL image construction per measured frame. Source evaluation is separately timed and excluded from rendering total. Source checks, retained memory summaries, pixel comparisons and PNG writes are outside timings. WebGPU render CPU ends at queue.submit; completion includes GPU work/host waiting/polling/mapping and resource retirement, not GPU timestamps. GL capture may block; its capture-return/readback split is not the WebGPU submission split. Native GL has no wire. Component medians must not be added.",

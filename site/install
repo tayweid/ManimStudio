@@ -1,5 +1,5 @@
 #!/bin/bash
-# Install or update ManimLive.app:
+# Install or update ManimStudio.app:
 #
 #   curl -fsSL https://maniml.tayweid.io/install | bash
 #
@@ -10,40 +10,40 @@
 # Generated from the Claerbout shell's install.template by package.mjs
 # (--install-script); edit the template, not this file. Every deploy
 # builds the app on a Mac and publishes it beside the site as
-# app/ManimLive-<arch>.zip, so this always installs the site's current
+# app/ManimStudio-<arch>.zip, so this always installs the site's current
 # version, and running it again updates. Needs nothing but macOS 13.
 #
 # The zip is the app without Electron's framework (Chromium, 286 MB). The
 # app's own complete.sh puts it in: cloned from an installed Claerbout app
-# on the same Electron version — ManimLive itself when updating, another
+# on the same Electron version — ManimStudio itself when updating, another
 # Claerbout app otherwise — which on APFS costs no disk space; with none,
 # Electron's release is downloaded from GitHub and checked against its
 # published SHA-256 sums. The same zip from a page's download button
 # completes itself on first launch.
 #
-# Overrides, for testing: MANIML_SITE (a URL or a local folder holding
-# app/ManimLive-<arch>.zip), MANIML_APP (the .app to write), MANIML_SIBLINGS
+# Overrides, for testing: MANIMS_SITE (a URL or a local folder holding
+# app/ManimStudio-<arch>.zip), MANIMS_APP (the .app to write), MANIMS_SIBLINGS
 # (folders to look in for a sibling, instead of the Applications folders;
 # empty means none), ELECTRON_MIRROR (where Electron's releases are).
 set -euo pipefail
 
-site="${MANIML_SITE:-https://maniml.tayweid.io}"
+site="${MANIMS_SITE:-https://maniml.tayweid.io}"
 
-die() { printf 'ManimLive install: %s\n' "$*" >&2; exit 1; }
-[ "$(uname -s)" = "Darwin" ] || die "ManimLive.app is for macOS. Elsewhere, see https://github.com/tayweid/ManimStudio#readme."
+die() { printf 'ManimStudio install: %s\n' "$*" >&2; exit 1; }
+[ "$(uname -s)" = "Darwin" ] || die "ManimStudio.app is for macOS. Elsewhere, see https://github.com/tayweid/ManimStudio#readme."
 case "$(uname -m)" in
     arm64) arch=arm64 ;;
     x86_64) arch=x64 ;;
-    *) die "no ManimLive.app for this processor ($(uname -m))." ;;
+    *) die "no ManimStudio.app for this processor ($(uname -m))." ;;
 esac
 
-if [ -n "${MANIML_APP:-}" ]; then
-    app="$MANIML_APP"
+if [ -n "${MANIMS_APP:-}" ]; then
+    app="$MANIMS_APP"
 elif [ -w /Applications ]; then
-    app="/Applications/ManimLive.app"
+    app="/Applications/ManimStudio.app"
 else
     mkdir -p "$HOME/Applications"
-    app="$HOME/Applications/ManimLive.app"
+    app="$HOME/Applications/ManimStudio.app"
 fi
 mkdir -p "$(dirname "$app")"
 
@@ -74,14 +74,14 @@ if [ "${1:-}" = "--check" ]; then
     [ -n "$latest" ] || die "the site's latest.json names no build."
     stamp="$app/Contents/Resources/app/package.json"
     if [ ! -f "$stamp" ]; then
-        echo "ManimLive: not installed at $app; the site has build $latest ($when). Run the install line to install it."
+        echo "ManimStudio: not installed at $app; the site has build $latest ($when). Run the install line to install it."
     elif [ "$(field "$stamp" build)" = "$latest" ]; then
-        echo "ManimLive: up to date at $app (build $latest, $when)."
+        echo "ManimStudio: up to date at $app (build $latest, $when)."
     elif [ -z "$(field "$stamp" build)" ]; then
         # Built before the shell stamped builds (0.2.0): it cannot say which.
-        echo "ManimLive: an earlier build at $app, with no build stamp; the site has build $latest ($when). Run the install line again to update."
+        echo "ManimStudio: an earlier build at $app, with no build stamp; the site has build $latest ($when). Run the install line again to update."
     else
-        echo "ManimLive: installed build $(field "$stamp" build) ($(field "$stamp" built | cut -c1-10)) at $app; the site has build $latest ($when). Run the install line again to update."
+        echo "ManimStudio: installed build $(field "$stamp" build) ($(field "$stamp" built | cut -c1-10)) at $app; the site has build $latest ($when). Run the install line again to update."
     fi
     exit 0
 fi
@@ -90,7 +90,7 @@ fi
 # it opens next. (macOS may report a path under /private without that
 # prefix.)
 if pgrep -f "^(/private)?${app#/private}/Contents/MacOS/" >/dev/null 2>&1; then
-    die "ManimLive is open. Quit it (ManimLive menu → Quit ManimLive), then run this again."
+    die "ManimStudio is open. Quit it (ManimStudio menu → Quit ManimStudio), then run this again."
 fi
 
 # An app built for one processor only (ManimLive, Apple silicon): the
@@ -100,15 +100,15 @@ fi
 if fetch "$site/app/latest.json" "$work/latest.json" 2>/dev/null \
     && ! grep -q "\"$arch\":" "$work/latest.json"; then
     have="$(grep -oE '"(arm64|x64)":' "$work/latest.json" | tr -d '":' | sort -u | sed 's/arm64/Apple silicon/; s/x64/Intel/' | paste -sd, - | sed 's/,/, /g')"
-    die "no ManimLive.app for this processor ($(uname -m)); the site builds it for ${have:-another one}."
+    die "no ManimStudio.app for this processor ($(uname -m)); the site builds it for ${have:-another one}."
 fi
 
-echo "ManimLive: downloading…"
-fetch "$site/app/ManimLive-$arch.zip" "$work/ManimLive.zip" \
-    || die "could not download ManimLive — check the connection and run this again."
-ditto -x -k "$work/ManimLive.zip" "$work"
+echo "ManimStudio: downloading…"
+fetch "$site/app/ManimStudio-$arch.zip" "$work/ManimStudio.zip" \
+    || die "could not download ManimStudio — check the connection and run this again."
+ditto -x -k "$work/ManimStudio.zip" "$work"
 rm -rf "$incoming"
-mv "$work/ManimLive.app" "$incoming"
+mv "$work/ManimStudio.app" "$incoming"
 new="$incoming"
 [ -x "$new/Contents/Resources/complete.sh" ] || die "the download was incomplete — run this again."
 # Apple silicon runs only signed code; Electron's x64 release, and so this
@@ -119,11 +119,11 @@ fi
 
 # The app completes itself with the script it carries: Electron cloned from
 # the app this replaces or another Claerbout app, else downloaded once.
-if [ -n "${MANIML_SIBLINGS+set}" ]; then export CLAERBOUT_SIBLINGS="$MANIML_SIBLINGS"; fi
-echo "ManimLive: getting Electron (shared with another Claerbout app if one has it, else about 130 MB, once)…"
+if [ -n "${MANIMS_SIBLINGS+set}" ]; then export CLAERBOUT_SIBLINGS="$MANIMS_SIBLINGS"; fi
+echo "ManimStudio: getting Electron (shared with another Claerbout app if one has it, else about 130 MB, once)…"
 "$new/Contents/Resources/complete.sh" "$new" /dev/null "$app" \
     || die "could not get Electron — check the connection and run this again."
 
 rm -rf "$app"
-mv "$new" "$app" || die "could not move ManimLive into place — run this again."
-echo "ManimLive: installed $app — open it from $(dirname "$app")."
+mv "$new" "$app" || die "could not move ManimStudio into place — run this again."
+echo "ManimStudio: installed $app — open it from $(dirname "$app")."

@@ -14,7 +14,7 @@ this rule).
 ## Shared triangle renderer: A0 experiments
 
 These opt-in programs do not select a production renderer. Build the isolated
-[Lyon helper](../tools/lyon_fill/README.md), set `MANIML_LYON_LIBRARY` to its
+[Lyon helper](../tools/lyon_fill/README.md), set `MANIMS_LYON_LIBRARY` to its
 library, and use the repository's locked Python dependencies. Native image
 comparisons require local GL/WebGPU access; real TeX fixtures require the
 production TeX compiler and `dvisvgm`.
@@ -53,7 +53,7 @@ measured improvements, candidate limitations, and unfinished acceptance gates.
 To run the explicit real-GPU harness checks:
 
 ```bash
-MANIML_TEST_GPU=1 python -m unittest tests.test_triangle_renderer
+MANIMS_TEST_GPU=1 python -m unittest tests.test_triangle_renderer
 ```
 
 ## Vector fill regions
@@ -72,7 +72,7 @@ pixels. A large single batch remained about 1.4–1.5 ms. Per-batch command
 encoding remains a separate cost; these changes preserve the batch count.
 
 `live_profile.py` drives the same `--web` process and WebSocket route as the
-viewer. It records bounded engine-stage timings through `MANIML_PERF_PATH` and
+viewer. It records bounded engine-stage timings through `MANIMS_PERF_PATH` and
 a companion summary of socket arrival cadence and bytes.
 
 Example:
@@ -84,7 +84,7 @@ python benchmarks/live_profile.py \
   --output /tmp/animation-0-gpu.json
 ```
 
-The engine profile is opt-in. Ordinary ManimLive runs retain no samples and
+The engine profile is opt-in. Ordinary ManimStudio runs retain no samples and
 write no profile. Socket arrival is not browser presentation: browser adapter,
 GPU submission, and paint measurements must be reported separately rather than
 mixing clocks.
@@ -95,10 +95,10 @@ so the harness samples a bounded active window instead of waiting for idle.
 ## GPU pass timestamps
 
 `python -m benchmarks.gpu_borders --gpu-timestamps ...` (or
-`MANIML_GPU_TIMESTAMPS=1` for any `WgpuRenderer`) stamps every GPU pass of a
+`MANIMS_GPU_TIMESTAMPS=1` for any `WgpuRenderer`) stamps every GPU pass of a
 generated frame at its boundaries, the finest grain Metal offers, and puts the
 result beside the wall-clock columns. The labels are `rows` (row sources
-finalized, under `MANIML_PATCH_SOURCE=rows`), `programs`, `borders`, `nets`,
+finalized, under `MANIMS_PATCH_SOURCE=rows`), `programs`, `borders`, `nets`,
 `out` and `resolve`. Read two things as costs: `gpu_total_ms`, the
 frame on the GPU (first pass begin to latest pass end), and the per-label
 `gpu_exclusive_<label>_ms` sums, which add up to it. The other columns are
@@ -200,7 +200,7 @@ and `patch_fill` the default renderer with the fills as patches alone
 A with the surfaces as nets, B5.4's other flip, compared by
 `nets_vs_gpu_border` (`docs/phase_b4_plan.md`, "The flips").
 The variant `retained` is `gpu_border` (Phase A) with the retained frame
-(`MANIML_RETAINED_FRAME=1`, `docs/phase_b4_plan.md`); every other variant
+(`MANIMS_RETAINED_FRAME=1`, `docs/phase_b4_plan.md`); every other variant
 runs with the switch at 0, the serializer as it stood before Phase B4, so
 `--variants gpu_border retained` measures what the retained frame changes.
 The retained frame is the serializer's default, but every harness here
@@ -231,7 +231,7 @@ fails on a frame (an unsupported prototype, a singular camera) is recorded
 under that frame's `errors` and the frame keeps the rest. Pass the episode by
 absolute path (its own `../_Assets` imports resolve from it); TeX is needed;
 nothing is written beside the episode. Every variant draws programs off, so
-the harness sets `MANIML_PROGRAMS=off` for the run: a play's animations
+the harness sets `MANIMS_PROGRAMS=off` for the run: a play's animations
 decide at their begin whether they write programs, and a default that flips
 must not change what a play here records.
 
@@ -252,13 +252,13 @@ the first message after a restore re-sends what the cache no longer holds,
 as a seek does, and the rest are cached batches with the camera. Two
 streams of the same frames are the variants: `phase_a` from Phase A forced
 (the renderer `phase_a`, whatever the defaults are) and `phase_b` from the
-whole Phase B stack (`MANIML_FILL=patches MANIML_SURFACE=nets
-MANIML_PROGRAMS=gpu`, its records packed: `MANIML_PATCH_SOURCE=records`)
+whole Phase B stack (`MANIMS_FILL=patches MANIMS_SURFACE=nets
+MANIMS_PROGRAMS=gpu`, its records packed: `MANIMS_PATCH_SOURCE=records`)
 through the same driver; `--variants` may also name `phase_b_rows`, the
-same stack with its paths sent as rows (`MANIML_PATCH_SOURCE=rows`,
+same stack with its paths sent as rows (`MANIMS_PATCH_SOURCE=rows`,
 `docs/phase_b4_plan.md` B5.1; the default wherever patches are drawn
 since B5.6), `phase_a_strokes`, Phase A with its paths without fill
-animated as GPU programs (`MANIML_PROGRAMS=strokes`, B5.3),
+animated as GPU programs (`MANIMS_PROGRAMS=strokes`, B5.3),
 and `phase_a_nets` and `phase_a_patches`, Phase A with one of B5.4's flips
 (the surfaces as nets, or the fills as patches with their records packed;
 the plan's "The flips"). Every variant but `phase_a` and the test point's
@@ -271,7 +271,7 @@ it, `scene.json`'s frame entries also say what each frame is, and its
 `lines` name each recorded group's line, the checkpoint's or the play's, so
 the player's chips name the frames), then played in order through the
 viewer's renderer selection (`renderer_selection.js`) into the real
-`maniml/web/static/webgpu.js` in Node (`benchmarks/browser_frames.cjs`) on
+`manims/web/static/webgpu.js` in Node (`benchmarks/browser_frames.cjs`) on
 the counting fake device the command tests use
 (`tests/webgpu_fake_device.cjs`, with its validation off so the timed frame
 pays for nothing but the page's JavaScript).
@@ -344,7 +344,7 @@ main realm's `page_ms` for what a browser pays; gates are set there.
 
 What it is not: Dawn's validation and command encoding behind each call, the
 GPU, the canvas present, texture decoding (a stub), the socket or the
-viewer's queue. The live viewer marks each drawn frame as a `maniml:render`
+viewer's queue. The live viewer marks each drawn frame as a `manims:render`
 span (`performance.measure`) that DevTools' Performance panel shows; that
 span is `page_ms` plus any wait behind an earlier frame. Node's garbage collector lands where it lands and
 V8 warms over the first frames, so read medians with minima. A repeated
@@ -358,7 +358,7 @@ path; TeX is needed; nothing is written beside the episode.
 
 `python -m benchmarks.play_frames --scene <file.py> <Scene> --plays <checkpoint>...
 --modes off strokes --replays 6 --format 8 --output <dir>` measures chosen
-plays of an episode under `MANIML_PROGRAMS` modes (`docs/phase_b4_plan.md`,
+plays of an episode under `MANIMS_PROGRAMS` modes (`docs/phase_b4_plan.md`,
 B5.3). The two harnesses above rotate their variants frame by frame over a
 play's middle; a program mode cannot rotate that way, because an animation
 decides at its begin whether it records programs, so a play is drawn under
@@ -384,7 +384,7 @@ negotiated page is sent, `--format 7` full frames.
 mode through its readback (`render_ms`, `complete_ms`: what a program's
 compute passes cost), and compares each mode's first replay with the
 first mode's frame by frame (`pixels`: the largest channel difference and
-the largest fraction of pixels over 24). Run it once without `MANIML_GPU_TIMESTAMPS`
+the largest fraction of pixels over 24). Run it once without `MANIMS_GPU_TIMESTAMPS`
 for the totals and once with it for attribution (`gpu_total_ms`,
 `gpu_exclusive_<label>_ms`, `gpu_passes_<label>`), as above. `--browser`
 records each mode's play once more in both formats (the checkpoint before
@@ -514,7 +514,7 @@ play's window reaches its landing, which is the pausepoint's own picture),
 each frame counted once. `fixtures` draws every Surface fixture
 (`tests/surface_fixtures.py`) natively from Phase A's grids and from nets
 and writes the pairs, the nets flip's other pixel gate (held in
-`tests/test_surface_net.py` under `MANIML_TEST_GPU=1`).
+`tests/test_surface_net.py` under `MANIMS_TEST_GPU=1`).
 
 **The gate's GPU part and the measuring contract disagree where a flip
 changes the pass count.** Taylor's gate takes the GPU from the attribution
@@ -561,7 +561,7 @@ gates.
 `python -m benchmarks.test_point` is B6 of `docs/phase_b4_plan.md`: the
 browser-side complete frame of the flip gates, read for five stacks at once,
 as a lecture meets them. `today` is Phase A without the retained frame
-(`MANIML_RETAINED_FRAME=0`) in format 7 full frames, drawn by the page of
+(`MANIMS_RETAINED_FRAME=0`) in format 7 full frames, drawn by the page of
 the revision Taylor teaches from (`--revision main`: its `webgpu.js` and
 `renderer_selection.js`, played by this tree's replay harness and fake
 device); `phase_a` is Phase A forced with the retained frame; `default` the
@@ -569,7 +569,7 @@ default stack as the generators' defaults leave it (its switches taken out
 of the environment); `phase_b` the forced Phase B, its plays recording GPU
 programs as the viewer's selection has them and its patch source taken out
 of the environment as the selection's is (rows since B5.6); `phase_b_records`
-the same with its records packed (`MANIML_PATCH_SOURCE=records`), the Phase
+the same with its records packed (`MANIMS_PATCH_SOURCE=records`), the Phase
 B that B6 measured. The last four are read in format 7 and in the format 8
 stream the shipped page negotiates. Per episode, one run at a time on a
 quiet GPU:
@@ -596,7 +596,7 @@ python -m benchmarks.test_point table --serialize <d>/serialize --browser <d>/br
 `serialize` times the nine serializers (each stack in each of its formats,
 through a cache of its own) taking turns as `flip_gates serialize` has two
 stacks take them, the forced Phase B's plays in replays under
-`MANIML_PROGRAMS=gpu`. `page` plays the `phase_a` format 7 stream through
+`MANIMS_PROGRAMS=gpu`. `page` plays the `phase_a` format 7 stream through
 the revision's page and this tree's, the two taking turns round by round.
 `episode_frames`' `default`, `phase_b_retained` and
 `phase_b_retained_records` are the same stacks with the retained frame,
@@ -643,7 +643,7 @@ PriceDiscovery's messages reads 2.6 ms that way and 1.0 without
 
 **The patch source in the harnesses.** Since B5.6 (`docs/phase_b4_plan.md`)
 a patch is sent as its path's rows wherever patches are drawn unless
-`MANIML_PATCH_SOURCE=records` says otherwise, pixel for pixel the same. The
+`MANIMS_PATCH_SOURCE=records` says otherwise, pixel for pixel the same. The
 variants named for the viewer's selections follow it: every harness's
 `default` and forced Phase B take the switch out of the environment
 (`browser_frames`' `phase_b_forced`, `episode_frames`' `phase_b_retained`
@@ -659,10 +659,10 @@ is taken again, would ship rows and wants a rows variant beside
 `patch_fill`.
 
 **Net runs in the harnesses.** Since B5.7 consecutive nets that can share
-a draw are one batch unless `MANIML_NET_RUNS=0` sends each net alone,
+a draw are one batch unless `MANIMS_NET_RUNS=0` sends each net alone,
 pixel for pixel the same. Every harness measures nets as they ship: each
 variant of `browser_frames`, `gpu_borders.sample` (so `episode_frames`),
-`flip_gates` and `test_point` takes `MANIML_NET_RUNS` out of the
+`flip_gates` and `test_point` takes `MANIMS_NET_RUNS` out of the
 environment. The golden pin states `0`, as its nets were recorded.
 
 ## Phase B as the default: the device
@@ -810,13 +810,13 @@ in every message).
 
 The instruction-stream plan's prerequisite: which Python reads of source
 points would need synchronization if the points lived on the GPU. Any run
-with `MANIML_PERF_PATH` set counts every read as `raw` (`get_points`, the
+with `MANIMS_PERF_PATH` set counts every read as `raw` (`get_points`, the
 interpolation of two endpoints) or `reduce` (bounding box, centre, endpoint,
 tracker value), tagged by phase (`play`, `updater`, `idle`) and calling site.
 `read_report.py` tabulates one or more profiles as markdown:
 
 ```bash
-MANIML_PERF_PATH=/tmp/reads_B0.json python -m maniml 03_Code.py EpisodeB0 --render
+MANIMS_PERF_PATH=/tmp/reads_B0.json python -m manims 03_Code.py EpisodeB0 --render
 python -m benchmarks.read_report /tmp/reads_B0.json
 ```
 

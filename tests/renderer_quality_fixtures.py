@@ -16,12 +16,12 @@ from typing import Callable, Iterator
 
 import numpy as np
 
-from maniml.constants import BLUE, FRAME_HEIGHT, FRAME_WIDTH, RED, WHITE, YELLOW
-from maniml.mobject.geometry import Annulus, Circle, Line, Rectangle
-from maniml.mobject.mobject import Group
-from maniml.mobject.svg.tex_mobject import MathTex, Tex
-from maniml.mobject.types.vectorized_mobject import VMobject
-from maniml.utils.tex_file_writing import get_tex_config
+from manims.constants import BLUE, FRAME_HEIGHT, FRAME_WIDTH, RED, WHITE, YELLOW
+from manims.mobject.geometry import Annulus, Circle, Line, Rectangle
+from manims.mobject.mobject import Group
+from manims.mobject.svg.tex_mobject import MathTex, Tex
+from manims.mobject.types.vectorized_mobject import VMobject
+from manims.utils.tex_file_writing import get_tex_config
 from tests.renderer_fixtures import FixtureScene, build_scene
 
 

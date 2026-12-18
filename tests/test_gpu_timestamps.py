@@ -1,6 +1,6 @@
-"""GPU pass timestamps (MANIML_GPU_TIMESTAMPS=1, wgpu_renderer._PassTimestamps):
+"""GPU pass timestamps (MANIMS_GPU_TIMESTAMPS=1, wgpu_renderer._PassTimestamps):
 the device request, the query slots and resolve on the fake device, and,
-with MANIML_TEST_GPU=1, real frames' timings."""
+with MANIMS_TEST_GPU=1, real frames' timings."""
 
 import importlib.util
 import os
@@ -11,15 +11,15 @@ from unittest.mock import Mock, PropertyMock, patch
 
 import numpy as np
 
-from maniml.constants import BLUE, RED
-from maniml.mobject.geometry import Square
-from maniml.web.generated_geometry import serialize_generated_frame
-from maniml.web.geometry import GeometryCache, parse_geometry_message
+from manims.constants import BLUE, RED
+from manims.mobject.geometry import Square
+from manims.web.generated_geometry import serialize_generated_frame
+from manims.web.geometry import GeometryCache, parse_geometry_message
 from tests.renderer_fixtures import build_scene
 
-HAVE_LYON = bool(os.environ.get("MANIML_LYON_LIBRARY")) or importlib.util.find_spec("maniml.web.maniml_lyon_fill")
+HAVE_LYON = bool(os.environ.get("MANIMS_LYON_LIBRARY")) or importlib.util.find_spec("manims.web.manims_lyon_fill")
 HAVE_WGPU = importlib.util.find_spec("wgpu") is not None
-timestamps_on = patch.dict(os.environ, MANIML_GPU_TIMESTAMPS="1")
+timestamps_on = patch.dict(os.environ, MANIMS_GPU_TIMESTAMPS="1")
 
 
 def _squares(border=4):
@@ -30,7 +30,7 @@ def _squares(border=4):
 
 
 def _frame(scene, cache, tessellator, *, samples=4, supersample=2, **kwargs):
-    from maniml.web.triangle_scene import prepare_triangle_frame
+    from manims.web.triangle_scene import prepare_triangle_frame
     frame = prepare_triangle_frame(scene, tessellator, mesh_cache=cache,
                                    fill_borders=True, gpu_borders=True, **kwargs)
     frame.samples, frame.supersample = samples, supersample
@@ -82,7 +82,7 @@ class DeviceRequest(unittest.TestCase):
 
     def construct(self, features):
         import wgpu
-        from maniml.web import wgpu_renderer
+        from manims.web import wgpu_renderer
         device = SimpleNamespace(create_shader_module=Mock(), create_sampler=Mock(), queue=object())
         adapter = SimpleNamespace(features=set(features), request_device_sync=Mock(return_value=device))
         with patch.object(wgpu.gpu, "request_adapter_sync", return_value=adapter), \
@@ -92,7 +92,7 @@ class DeviceRequest(unittest.TestCase):
 
     def test_off_asks_for_no_feature_and_keeps_no_timings(self):
         with patch.dict(os.environ):
-            os.environ.pop("MANIML_GPU_TIMESTAMPS", None)
+            os.environ.pop("MANIMS_GPU_TIMESTAMPS", None)
             renderer, features = self.construct(["timestamp-query"])
         self.assertEqual(list(features), [])
         self.assertIsNone(renderer._timestamps)
@@ -123,7 +123,7 @@ class TimestampCommands(unittest.TestCase):
     PERIOD_NS = 2.5
 
     def setUp(self):
-        from maniml.web.triangle_geometry import LyonFillTessellator
+        from manims.web.triangle_geometry import LyonFillTessellator
         from tests.test_generated_wgpu import _Buffer, _Device, _Encoder, _Pass
         self.tessellator = LyonFillTessellator()
         sets = []
@@ -188,7 +188,7 @@ class TimestampCommands(unittest.TestCase):
         self.Device = Device
 
     def renderer(self, timestamps, capacity=64):
-        from maniml.web.wgpu_renderer import WgpuRenderer, _PassTimestamps
+        from manims.web.wgpu_renderer import WgpuRenderer, _PassTimestamps
         renderer = WgpuRenderer.__new__(WgpuRenderer)
         renderer.device = self.Device()
         for name in ("_generated_geometry", "_generated_uniforms", "_generated_textures",
@@ -221,7 +221,7 @@ class TimestampCommands(unittest.TestCase):
 
     def test_off_stamps_nothing_and_makes_no_query_set(self):
         renderer = self.renderer(timestamps=False)
-        from maniml.web.triangle_scene import TriangleMeshCache
+        from manims.web.triangle_scene import TriangleMeshCache
         header, raw = _frame(_squares(), TriangleMeshCache(), self.tessellator, patch_fills=True)
         renderer.render(header, raw)
         events = renderer.device.events
@@ -232,7 +232,7 @@ class TimestampCommands(unittest.TestCase):
         self.assertFalse(hasattr(renderer, "gpu_timings"))
 
     def test_each_pass_gets_two_slots_resolved_on_the_first_read(self):
-        from maniml.web.triangle_scene import TriangleMeshCache
+        from manims.web.triangle_scene import TriangleMeshCache
         renderer, cache = self.renderer(timestamps=True), TriangleMeshCache()
         scene = _squares()
         header, raw = _frame(scene, cache, self.tessellator, patch_fills=True)
@@ -283,7 +283,7 @@ class TimestampCommands(unittest.TestCase):
     def test_a_pass_that_ended_inside_earlier_work_is_attributed_nothing(self):
         """Metal finishes independent compute passes out of order; the
         attribution stays non-negative and adds up to the frame."""
-        from maniml.web.wgpu_renderer import _PassTimestamps
+        from manims.web.wgpu_renderer import _PassTimestamps
         timestamps = _PassTimestamps(self.Device(), self.PERIOD_NS)
         timestamps.begin_frame()
         for label in ("borders", "borders", "borders", "out", "resolve"):
@@ -334,20 +334,20 @@ class TimestampCommands(unittest.TestCase):
         self.assertEqual([p["query_set"] for p in self.passes(renderer.device.events)], [self.sets[0]] * 2)
 
 
-@unittest.skipUnless(os.environ.get("MANIML_TEST_GPU") == "1", "real GPU timestamps not requested")
+@unittest.skipUnless(os.environ.get("MANIMS_TEST_GPU") == "1", "real GPU timestamps not requested")
 class TimestampFrames(unittest.TestCase):
     """Real frames on the real device: labels in submission order, the
     invariants above, and the GPU's clock against the wall clock."""
 
     @classmethod
     def setUpClass(cls):
-        from maniml.web.triangle_geometry import LyonFillTessellator
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.web.triangle_geometry import LyonFillTessellator
+        from manims.web.wgpu_renderer import WgpuRenderer
         cls.tessellator = LyonFillTessellator()
         with timestamps_on:
             cls.timed = WgpuRenderer()
         with patch.dict(os.environ):
-            os.environ.pop("MANIML_GPU_TIMESTAMPS", None)
+            os.environ.pop("MANIMS_GPU_TIMESTAMPS", None)
             cls.plain = WgpuRenderer()
 
     @classmethod
@@ -361,7 +361,7 @@ class TimestampFrames(unittest.TestCase):
         return image, 1000 * (perf_counter() - start)
 
     def test_patch_frame_passes_in_order_and_below_the_wall_clock(self):
-        from maniml.web.triangle_scene import TriangleMeshCache
+        from manims.web.triangle_scene import TriangleMeshCache
         if self.timed._timestamps is None:
             self.skipTest("the adapter offers no timestamp queries")
         scene, cache = _squares(), TriangleMeshCache()
@@ -391,7 +391,7 @@ class TimestampFrames(unittest.TestCase):
         instrumented renderer takes what the plain one's does."""
         from statistics import median
         from benchmarks.generated_output import QueueObserver
-        from maniml.web.triangle_scene import TriangleMeshCache
+        from manims.web.triangle_scene import TriangleMeshCache
         if self.timed._timestamps is None:
             self.skipTest("the adapter offers no timestamp queries")
         renderers = {"timed": self.timed, "plain": self.plain}
@@ -425,7 +425,7 @@ class TimestampFrames(unittest.TestCase):
         and finishes them out of order (a few dozen of these 256 end before
         an earlier one on the M3), which once read as negative exclusive
         time. The frame's attribution must still be non-negative and add up."""
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.web.wgpu_renderer import WgpuRenderer
         from tests.test_generated_wgpu import _border_wire
         if self.timed._timestamps is None:
             self.skipTest("the adapter offers no timestamp queries")
@@ -447,7 +447,7 @@ class TimestampFrames(unittest.TestCase):
         self.assertLessEqual(borders, timings["total_ms"])
 
     def test_mesh_frame_and_no_resolve_pass(self):
-        from maniml.web.triangle_scene import TriangleMeshCache
+        from manims.web.triangle_scene import TriangleMeshCache
         if self.timed._timestamps is None:
             self.skipTest("the adapter offers no timestamp queries")
         header, raw = _frame(_squares(), TriangleMeshCache(), self.tessellator)
@@ -460,7 +460,7 @@ class TimestampFrames(unittest.TestCase):
         _invariants(self, self.timed.gpu_timings)
 
     def test_off_asks_nothing_of_the_device(self):
-        from maniml.web.triangle_scene import TriangleMeshCache
+        from manims.web.triangle_scene import TriangleMeshCache
         self.assertNotIn("timestamp-query", self.plain.device.features)
         self.assertIsNone(self.plain._timestamps)
         self.assertFalse(hasattr(self.plain, "gpu_timings"))
@@ -470,8 +470,8 @@ class TimestampFrames(unittest.TestCase):
         self.assertFalse(hasattr(self.plain, "gpu_timings"))
 
     def test_without_the_feature_the_renderer_draws_without_timings(self):
-        from maniml.web.triangle_scene import TriangleMeshCache
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.web.triangle_scene import TriangleMeshCache
+        from manims.web.wgpu_renderer import WgpuRenderer
         from wgpu.backends.wgpu_native._api import GPUAdapter
         with timestamps_on, patch.object(GPUAdapter, "features", new_callable=PropertyMock, return_value=frozenset()):
             renderer = WgpuRenderer()

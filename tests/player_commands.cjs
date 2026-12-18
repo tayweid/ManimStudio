@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), vm = require('node:vm'), path = require('node:path');
 const base = Buffer.from(fs.readFileSync(0,'utf8'),'base64');
-const staticDir = path.join(__dirname,'../maniml/web/static');
+const staticDir = path.join(__dirname,'../manims/web/static');
 const player = fs.readFileSync(path.join(staticDir,'player.js'),'utf8');
 const indexer = fs.readFileSync(path.join(staticDir,'geometry_recording.js'),'utf8');
 function message(mode, frameId) {
@@ -245,7 +245,7 @@ async function run(format, messages, transformMeta=x=>x) {
     fetch:async url=>url==='scene.json'?{json:async()=>meta}:{body:{pipeThrough:value=>value}},
     DecompressionStream:class{}, Response:class{async arrayBuffer(){return data.buffer.slice(data.byteOffset,data.byteOffset+data.length);}},
     setInterval(handler){interval=handler; return 1;},clearInterval(){},
-    ManimlWGPU:driver('triangles'),ManimlWindingWGPU:driver('winding'),
+    ManimsWGPU:driver('triangles'),ManimsWindingWGPU:driver('winding'),
   };
   vm.createContext(context);
   vm.runInContext(indexer,context);

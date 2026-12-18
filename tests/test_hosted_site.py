@@ -21,8 +21,8 @@ class HostedSiteTests(unittest.TestCase):
         self.assertIn("preview", page.lower())
         # The install line and the download are the whole point of the page.
         self.assertIn("curl -fsSL https://maniml.tayweid.io/install | bash", page)
-        self.assertIn("app/ManimLive.app.zip", page)
-        self.assertIn("ManimLive.app", page)
+        self.assertIn("app/ManimStudio.app.zip", page)
+        self.assertIn("ManimStudio.app", page)
 
     def test_a_long_command_scrolls_inside_its_box(self):
         """The install command is long enough to break a naive flex row: a flex

@@ -15,7 +15,7 @@ import unittest
 
 import numpy as np
 
-from maniml.constants import (
+from manims.constants import (
     BLUE,
     DOWN,
     GREEN,
@@ -26,9 +26,9 @@ from maniml.constants import (
     WHITE,
     YELLOW,
 )
-from maniml.mobject.geometry import Circle, Dot, Line, Polygon, Square
-from maniml.mobject.svg.text_mobject import Text
-from maniml.scene.scene import Scene, ThreeDScene
+from manims.mobject.geometry import Circle, Dot, Line, Polygon, Square
+from manims.mobject.svg.text_mobject import Text
+from manims.scene.scene import Scene, ThreeDScene
 from tests.winding_reference_geometry import parse_geometry_message, serialize_scene as _serialize_scene
 from tests.gl_reference_camera import Camera as GLReferenceCamera
 
@@ -73,7 +73,7 @@ def _test_image_path():
     import tempfile
     from PIL import Image as PILImage
 
-    path = os.path.join(tempfile.gettempdir(), "maniml_wgpu_port_tex.png")
+    path = os.path.join(tempfile.gettempdir(), "manims_wgpu_port_tex.png")
     if not os.path.exists(path):
         image = PILImage.new("RGB", (64, 64))
         for x in range(64):
@@ -96,7 +96,7 @@ def build_3d_scene():
 
 
 def build_dot_scene():
-    from maniml.mobject.types.dot_cloud import DotCloud
+    from manims.mobject.types.dot_cloud import DotCloud
 
     scene = PortScene(window=None)
     xs, ys = np.meshgrid(np.linspace(-4, 4, 9), np.linspace(-2, 2, 5))
@@ -111,7 +111,7 @@ def build_dot_scene():
 
 
 def build_image_scene():
-    from maniml.mobject.types.image_mobject import ImageMobject
+    from manims.mobject.types.image_mobject import ImageMobject
 
     scene = PortScene(window=None)
     image = ImageMobject(_test_image_path(), height=3.0)
@@ -122,8 +122,8 @@ def build_image_scene():
 
 
 def build_surfaces_scene():
-    from maniml.mobject.three_dimensions import Sphere
-    from maniml.mobject.types.surface import TexturedSurface
+    from manims.mobject.three_dimensions import Sphere
+    from manims.mobject.types.surface import TexturedSurface
 
     scene = Port3DScene(window=None)
     scene.set_camera_orientation(phi=60 * np.pi / 180, theta=20 * np.pi / 180)
@@ -199,10 +199,10 @@ class GeometryPayloadTests(unittest.TestCase):
 
 
 def _dump_fidelity_failure(name, native, ported):
-    """With MANIML_FIDELITY_DUMP=<dir>, write the native/ported/diff images
+    """With MANIMS_FIDELITY_DUMP=<dir>, write the native/ported/diff images
     of a failing comparison so a flaky full-suite failure can be looked at
     instead of re-run."""
-    directory = os.environ.get("MANIML_FIDELITY_DUMP")
+    directory = os.environ.get("MANIMS_FIDELITY_DUMP")
     if not directory:
         return
     from PIL import Image
@@ -334,8 +334,8 @@ class FamilyDrawOrder(unittest.TestCase):
         # fills all composite before any stroke — the dashes landed on
         # top of a Dot placed LAST (the econ-course workaround culture:
         # "bring_to_front the dots").
-        from maniml.mobject.geometry import DashedLine
-        from maniml.mobject.types.vectorized_mobject import VGroup
+        from manims.mobject.geometry import DashedLine
+        from manims.mobject.types.vectorized_mobject import VGroup
         scene = PortScene(window=None)
         dash = DashedLine(LEFT * 3, RIGHT * 3, stroke_width=12).set_color(BLUE)
         dot = Dot(np.array([0.0, 0.0, 0.0]), radius=0.3, color=YELLOW)
@@ -346,7 +346,7 @@ class FamilyDrawOrder(unittest.TestCase):
     def test_family_z_index_matches_ce(self):
         # CE stably sorts family members by z_index; a first-child Dot
         # with a higher z_index draws over its later siblings.
-        from maniml.mobject.types.vectorized_mobject import VGroup
+        from manims.mobject.types.vectorized_mobject import VGroup
         scene = PortScene(window=None)
         dot = Dot(np.array([0.0, 0.0, 0.0]), radius=0.3, color=YELLOW,
                   z_index=10)
@@ -357,7 +357,7 @@ class FamilyDrawOrder(unittest.TestCase):
     def test_z_index_change_rerenders(self):
         # Changing a child's z_index after a frame has rendered must
         # dirty the render caches so the next frame reorders.
-        from maniml.mobject.types.vectorized_mobject import VGroup
+        from manims.mobject.types.vectorized_mobject import VGroup
         scene = PortScene(window=None)
         dot = Dot(np.array([0.0, 0.0, 0.0]), radius=0.3, color=YELLOW)
         line = Line(LEFT * 3, RIGHT * 3, color=BLUE, stroke_width=12)
@@ -381,9 +381,9 @@ class FamilyDrawOrder(unittest.TestCase):
         # zeros, so a FadeIn left live members with a poisoned
         # origin-box cache and the split stopped firing: the dashes
         # painted over the marker dot again, but only after a play.
-        from maniml.mobject.geometry import DashedLine
-        from maniml.mobject.types.vectorized_mobject import VGroup
-        from maniml.animation.fading import FadeIn
+        from manims.mobject.geometry import DashedLine
+        from manims.mobject.types.vectorized_mobject import VGroup
+        from manims.animation.fading import FadeIn
         scene = PortScene(window=None)
         dash = DashedLine(LEFT * 3, RIGHT * 3, stroke_width=12).set_color(BLUE)
         dot = Dot(np.array([0.0, 0.0, 0.0]), radius=0.3, color=YELLOW,
@@ -405,7 +405,7 @@ class FamilyDrawOrder(unittest.TestCase):
         # The hazard split is bbox-gated: same-state filled+stroked
         # shapes that do not overlap (bars of a chart, outlined text)
         # must still merge into one batch, not one composite each.
-        from maniml.mobject.types.vectorized_mobject import VGroup
+        from manims.mobject.types.vectorized_mobject import VGroup
         scene = PortScene(window=None)
         squares = VGroup(*(
             Square(side_length=0.8, color=BLUE, fill_opacity=1.0,

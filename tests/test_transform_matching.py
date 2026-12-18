@@ -20,11 +20,11 @@ import unittest
 
 import numpy as np
 
-from maniml import (
+from manims import (
     LEFT, UP, FadeIn, FadeOut, FadeTransformPieces, Scene, Tex, Transform,
     TransformMatchingShapes, TransformMatchingTex,
 )
-from maniml.utils.tex_file_writing import get_tex_config
+from manims.utils.tex_file_writing import get_tex_config
 
 MISSING_TEX_TOOLS = [tool for tool in (get_tex_config()[0], "dvisvgm")
                      if shutil.which(tool) is None]

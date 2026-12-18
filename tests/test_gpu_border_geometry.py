@@ -8,28 +8,28 @@ from unittest.mock import patch
 
 import numpy as np
 
-from maniml.mobject.geometry import Circle, Square
-from maniml.web.border_geometry import BorderSource
-from maniml.constants import BLUE, RED
-from maniml.web.generated_geometry import serialize_generated_frame
-from maniml.web.geometry import (
+from manims.mobject.geometry import Circle, Square
+from manims.web.border_geometry import BorderSource
+from manims.constants import BLUE, RED
+from manims.web.generated_geometry import serialize_generated_frame
+from manims.web.geometry import (
     GeometryCache, SURFACE_DTYPE, parse_geometry_message, serialize_scene,
 )
-from maniml.web.gpu_border_geometry import (
+from manims.web.gpu_border_geometry import (
     BorderRecipeCache, CURVE_BYTES, CURVE_WORDS, INDICES_PER_CURVE, MAX_VERTICES_PER_CURVE,
     MIN_VERTICES_PER_CURVE, VERTICES_PER_CURVE, border_indices, indices_per_curve,
     pack_source, readonly, required_capacity, reserve_capacity, validate_capacity,
 )
 from tests.test_border_geometry import UNIFORMS
-from maniml.web.triangle_geometry import LyonFillTessellator
-from maniml.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
+from manims.web.triangle_geometry import LyonFillTessellator
+from manims.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
 from tests.renderer_fixtures import build_scene
 
 # These tests write into public arrays directly, on purpose, to prove the
-# byte comparison sees the edit. That comparison is the MANIML_RENDER_CACHE=bytes
+# byte comparison sees the edit. That comparison is the MANIMS_RENDER_CACHE=bytes
 # policy, and the verify mode of the default revision policy; the revision
 # contract itself is covered by tests/test_render_cache_revision.py.
-bytes_policy = patch.dict(os.environ, {"MANIML_RENDER_CACHE": "bytes"})
+bytes_policy = patch.dict(os.environ, {"MANIMS_RENDER_CACHE": "bytes"})
 
 
 def fill_part(color=(1, 0, 0, 1), x=0):
@@ -78,9 +78,9 @@ class GpuBorderRecipe(unittest.TestCase):
         # The CPU emitter's triangle budget bounds its own output arrays. GPU
         # output is fixed capacity and checked against device limits by the
         # drivers, so the budget only turned a deep zoom into a render error.
-        from maniml.constants import TAU
-        from maniml.mobject.geometry import Arc
-        from maniml.web.triangle_geometry import TessellationLimitError
+        from manims.constants import TAU
+        from manims.mobject.geometry import Arc
+        from manims.web.triangle_geometry import TessellationLimitError
         shape = Arc(angle=TAU, n_components=1500, fill_opacity=.5, stroke_width=0, fill_border_width=4)
         deep = dict(UNIFORMS, frame_scale=UNIFORMS["frame_scale"] / 1e4)
         with self.assertRaises(TessellationLimitError):
@@ -307,9 +307,9 @@ class GpuBorderPreparation(unittest.TestCase):
     def test_opaque_coalescing_keeps_fill_border_order_and_object_colors_without_cpu_emission(self):
         scene, cache = self.scene(), TriangleMeshCache()
         before = self.authored_bytes(scene)
-        with patch("maniml.web.triangle_scene._prepare_border_geometry",
+        with patch("manims.web.triangle_scene._prepare_border_geometry",
                    side_effect=AssertionError("expanded borders on CPU")), \
-             patch("maniml.web.border_geometry.emit_border_triangles",
+             patch("manims.web.border_geometry.emit_border_triangles",
                    side_effect=AssertionError("expanded borders on CPU")):
             separate = self.prepare(scene, cache, coalesce=False)
             together = self.prepare(scene, cache)
@@ -352,7 +352,7 @@ class GpuBorderPreparation(unittest.TestCase):
             changed, = current.draws
             for field in ("vertices", "indices", "border_sources"):
                 self.assertIs(getattr(draw, field), getattr(changed, field))
-            with patch("maniml.web.generated_geometry.hashlib.blake2b",
+            with patch("manims.web.generated_geometry.hashlib.blake2b",
                        side_effect=AssertionError("rehashed immutable camera-only recipe")):
                 updated, payload = self.encode(current, scene, wire)
             self.assertEqual(payload, b"")
@@ -416,7 +416,7 @@ class GpuBorderPreparation(unittest.TestCase):
         scene, wire = self.scene(), GeometryCache()
         # The mesh path's recipes: Phase A's fill, named since the default's
         # is patches (2026-10-07).
-        with patch.dict(os.environ, MANIML_BORDER_GENERATOR="gpu", MANIML_FILL="meshes"):
+        with patch.dict(os.environ, MANIMS_BORDER_GENERATOR="gpu", MANIMS_FILL="meshes"):
             initial, raw = parse_geometry_message(serialize_scene(scene, wire, renderer="triangles"))
             self.assertTrue(initial["border_data"])
             self.assertTrue(raw)
@@ -431,12 +431,12 @@ class GpuBorderPreparation(unittest.TestCase):
             returned, raw = parse_geometry_message(serialize_scene(scene, wire, renderer="triangles"))
             self.assertTrue(returned["border_data"])
             self.assertTrue(raw)
-        with patch.dict(os.environ, MANIML_BORDER_GENERATOR="cpu", MANIML_FILL="meshes"):
+        with patch.dict(os.environ, MANIMS_BORDER_GENERATOR="cpu", MANIMS_FILL="meshes"):
             cpu, raw = parse_geometry_message(serialize_scene(scene, wire, renderer="triangles"))
             self.assertTrue(raw)
             self.assertFalse(any("border" in batch for batch in cpu["batches"]))
             self.assertFalse(wire.triangle_meshes.gpu_border_cache.nbytes)
-        with patch.dict(os.environ, MANIML_BORDER_GENERATOR="gpu", MANIML_FILL="meshes"):
+        with patch.dict(os.environ, MANIMS_BORDER_GENERATOR="gpu", MANIMS_FILL="meshes"):
             returned, raw = parse_geometry_message(serialize_scene(scene, wire, renderer="triangles"))
             self.assertTrue(returned["border_data"])
             self.assertTrue(raw)
@@ -446,7 +446,7 @@ class GpuBorderPreparation(unittest.TestCase):
         separate = self.prepare(scene, cache, coalesce=False)
         one_object_bytes = max((len(draw.vertices) + draw.border_capacity * len(draw.border_sources)) * 40
                                for draw in separate.draws)
-        with patch("maniml.web.triangle_scene.MAX_RUN_OUTPUT_BYTES", one_object_bytes):
+        with patch("manims.web.triangle_scene.MAX_RUN_OUTPUT_BYTES", one_object_bytes):
             split = self.prepare(scene, cache)
         self.assertEqual(len(split.draws), 2)
         for before, after in zip(separate.draws, split.draws):

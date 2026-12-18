@@ -18,7 +18,7 @@ after, on the frames of a course episode (docs/phase_b4_plan.md, B6).
         --gpu <d>/gpu1 <d>/gpu2 --pixels <d>/frames_b <d>/frames_a --python <d>/python --output <d>/table
 
 Five stacks (STACKS), as a lecture meets them: ``today``, Phase A without
-the retained frame (MANIML_RETAINED_FRAME=0) in format 7 full frames, drawn
+the retained frame (MANIMS_RETAINED_FRAME=0) in format 7 full frames, drawn
 by the page of the revision Taylor teaches from (``page``: its webgpu.js
 and renderer_selection.js, which predate the retained slot list), the
 state of the main checkout; ``phase_a``, Phase A forced with the retained
@@ -28,7 +28,7 @@ same two ways; and ``phase_b``, the forced Phase B (patches, nets, GPU
 programs, its plays recording programs as the viewer's selection has them
 record, its patch source the default's as the selection's is: rows since
 B5.6), the same two ways; and ``phase_b_records``, the same with its records
-packed (MANIML_PATCH_SOURCE=records), the Phase B that B6 measured, the
+packed (MANIMS_PATCH_SOURCE=records), the Phase B that B6 measured, the
 same two ways.
 
 Per class (a still pausepoint, a pausepoint whose updaters tick, a frame of
@@ -109,30 +109,30 @@ class Stack:
 # environment says. The forced Phase B takes the patch source out too, as
 # the viewer's selection sends it (rows since B5.6); phase_b_records states
 # the records packed, the Phase B B6 measured.
-DEFAULTS = {"MANIML_FILL": None, "MANIML_SURFACE": None, "MANIML_PROGRAMS": None, "MANIML_PATCH_SOURCE": None}
-# How nets are batched (MANIML_NET_RUNS, B5.7) is the default's in every
+DEFAULTS = {"MANIMS_FILL": None, "MANIMS_SURFACE": None, "MANIMS_PROGRAMS": None, "MANIMS_PATCH_SOURCE": None}
+# How nets are batched (MANIMS_NET_RUNS, B5.7) is the default's in every
 # stack: runs, as they ship.
 STACKS = {
-    "today": Stack("phase_a", {"MANIML_RETAINED_FRAME": "0"}, {}, (7,), "phase_a", "gpu_border", None,
+    "today": Stack("phase_a", {"MANIMS_RETAINED_FRAME": "0"}, {}, (7,), "phase_a", "gpu_border", None,
                    revision_page=True),
-    "phase_a": Stack("phase_a", {"MANIML_RETAINED_FRAME": "1"}, {}, (7, 8), "phase_a", "retained",
+    "phase_a": Stack("phase_a", {"MANIMS_RETAINED_FRAME": "1"}, {}, (7, 8), "phase_a", "retained",
                      "retained_vs_gpu_border"),
-    "default": Stack("triangles", {"MANIML_RETAINED_FRAME": "1", **DEFAULTS}, {"MANIML_PROGRAMS": None}, (7, 8),
+    "default": Stack("triangles", {"MANIMS_RETAINED_FRAME": "1", **DEFAULTS}, {"MANIMS_PROGRAMS": None}, (7, 8),
                      "default", "default", "default_vs_gpu_border"),
-    "phase_b": Stack("phase_b", {"MANIML_RETAINED_FRAME": "1", "MANIML_PATCH_SOURCE": None},
-                     {"MANIML_PROGRAMS": "gpu"}, (7, 8), "phase_b_forced", "phase_b_retained",
+    "phase_b": Stack("phase_b", {"MANIMS_RETAINED_FRAME": "1", "MANIMS_PATCH_SOURCE": None},
+                     {"MANIMS_PROGRAMS": "gpu"}, (7, 8), "phase_b_forced", "phase_b_retained",
                      "phase_b_vs_gpu_border"),
-    "phase_b_records": Stack("phase_b", {"MANIML_RETAINED_FRAME": "1", "MANIML_PATCH_SOURCE": "records"},
-                             {"MANIML_PROGRAMS": "gpu"}, (7, 8), "phase_b_forced_records",
+    "phase_b_records": Stack("phase_b", {"MANIMS_RETAINED_FRAME": "1", "MANIMS_PATCH_SOURCE": "records"},
+                             {"MANIMS_PROGRAMS": "gpu"}, (7, 8), "phase_b_forced_records",
                              "phase_b_retained_records", "phase_b_records_vs_gpu_border"),
 }
 CLASSES = ("pausepoint", "ticked", "play")
 # What every serializer runs under, its stack aside: animations that write
 # no program unless a stack's plays say otherwise, and none of the switches
 # that change what a frame costs and are not the run's to set.
-ENVIRONMENT = {"MANIML_PROGRAMS": "off"}
-CLEARED = ("MANIML_VERIFY_LEDGER", "MANIML_RENDER_CACHE", "MANIML_GPU_TIMESTAMPS", "MANIML_RETAINED_FRAME",
-           "MANIML_FILL", "MANIML_SURFACE", "MANIML_PATCH_SOURCE", "MANIML_BORDER_GENERATOR", "MANIML_NET_RUNS")
+ENVIRONMENT = {"MANIMS_PROGRAMS": "off"}
+CLEARED = ("MANIMS_VERIFY_LEDGER", "MANIMS_RENDER_CACHE", "MANIMS_GPU_TIMESTAMPS", "MANIMS_RETAINED_FRAME",
+           "MANIMS_FILL", "MANIMS_SURFACE", "MANIMS_PATCH_SOURCE", "MANIMS_BORDER_GENERATOR", "MANIMS_NET_RUNS")
 # The instrumented run's serializers: the stacks whose costs differ (the
 # default is the forced Phase B's stack since 2026-10-07, its draws the
 # same, and phase_a today's bytes), each in the format its page is sent.
@@ -143,7 +143,7 @@ PYTHON_COLUMNS = ("scene_ms", "serialize_ms", "prepare_ms", "encode_ms", "lyon_m
                   "leaves_adopted", "batches_encoded", "batches_reused", "programs", "wire_bytes", "sent")
 # The page's files a revision's page is made of, and this tree's replay
 # harness and fake device beside them.
-PAGE = "maniml/web/static"
+PAGE = "manims/web/static"
 
 
 def serializers():
@@ -167,7 +167,7 @@ def about(scene_path, scene_name, checkpoints, indices, error, paths):
         "git": git_state(ROOT),
         "machine": {"platform": platform.platform(), "machine": platform.machine(), "node": platform.node()},
         "python": platform.python_version(), "numpy": np.__version__,
-        "environment": {key: value for key, value in os.environ.items() if key.startswith("MANIML_")},
+        "environment": {key: value for key, value in os.environ.items() if key.startswith("MANIMS_")},
         "stacks": {name: {"renderer": stack.renderer, "environment": stack.environment, "play": stack.play,
                           "formats": list(stack.formats)} for name, stack in STACKS.items()},
         "source_files_sha256": source_hashes(paths),
@@ -184,12 +184,12 @@ def load(args):
         scene, error = load_episode(scene_path, args.scene[1])
     indices = select_frames(scene.animation_checkpoints, args.every, args.max_frames)
     paths = [Path(__file__), ROOT / "benchmarks/flip_gates.py", ROOT / "benchmarks/episode_frames.py",
-             *(ROOT / "maniml/web").glob("*.py"), ROOT / "maniml/utils/programs.py", scene_path]
+             *(ROOT / "manims/web").glob("*.py"), ROOT / "manims/utils/programs.py", scene_path]
     return scene, indices, about(scene_path, args.scene[1], scene.animation_checkpoints, indices, error, paths), paths
 
 
 def run_serialize(args):
-    from maniml.web.geometry import _jsonable
+    from manims.web.geometry import _jsonable
 
     scene, indices, report, paths = load(args)
 
@@ -235,9 +235,9 @@ class Instrument:
         return timed
 
     def patches(self):
-        from maniml.web import generated_geometry, geometry
-        from maniml.web.retained_frame import RetainedFrame
-        from maniml.web.triangle_geometry import LyonFillTessellator
+        from manims.web import generated_geometry, geometry
+        from manims.web.retained_frame import RetainedFrame
+        from manims.web.triangle_geometry import LyonFillTessellator
 
         return (patch.object(geometry, "performance", self.stages),
                 patch.object(LyonFillTessellator, "tessellate", self.timed("lyon", LyonFillTessellator.tessellate)),
@@ -267,7 +267,7 @@ def measure_python(scene, indices, instrument, *, samples=12, warmups=3, replays
     the frame before, as play_frames measures it). The serializers take
     turns as measure_serializers has them, so each is the first reader of
     what moved. Returns one block per frame."""
-    from maniml.web.geometry import GeometryCache, serialize_scene
+    from manims.web.geometry import GeometryCache, serialize_scene
 
     keys = list(INSTRUMENTED)
     caches = {key: GeometryCache() for key in keys}
@@ -320,7 +320,7 @@ def python_play(scene, target, keys, serialize, samples, warmups, replays):
     """The play into ``target``, episode_frames' window, one serializer per
     replay under its stack's play environment, the serializers taking turns
     replay by replay: each serializer's rows, the warmups left out."""
-    from maniml.web.triangle_scene import draw_order
+    from manims.web.triangle_scene import draw_order
 
     count = play_frame_count(scene.camera.fps, scene.animation_checkpoints[target]["run_time"])
     window = min(count, warmups + samples)
@@ -376,7 +376,7 @@ def reduce_python_by_checkpoint(frames):
 
 
 def run_python(args):
-    from maniml.web.geometry import _jsonable
+    from manims.web.geometry import _jsonable
 
     instrument = Instrument()
     with ExitStack() as stack:
@@ -403,13 +403,19 @@ def run_python(args):
 
 
 def page_tree(revision, into):
-    """The page of ``revision`` (its maniml/web/static: webgpu.js, the WGSL
+    """The page of ``revision`` (its manims/web/static: webgpu.js, the WGSL
     and renderer_selection.js) with this tree's replay harness and fake
     device beside it, laid out as the harness expects, under ``into``.
     Returns the harness to run and the revision's commit."""
     commit = subprocess.run(["git", "rev-parse", revision], cwd=ROOT, capture_output=True, text=True,
                             check=True).stdout.strip()
-    archive = subprocess.run(["git", "archive", commit, PAGE], cwd=ROOT, capture_output=True, check=True).stdout
+    # Pre-rename revisions have the same assets under the old package.
+    # Extract either tree where the current replay harness expects it.
+    exists = subprocess.run(["git", "cat-file", "-e", f"{commit}:{PAGE}"], cwd=ROOT,
+                            stderr=subprocess.DEVNULL).returncode == 0
+    source = PAGE if exists else "maniml/web/static"
+    archive = subprocess.run(["git", "archive", f"--prefix={PAGE}/", f"{commit}:{source}"],
+                             cwd=ROOT, capture_output=True, check=True).stdout
     subprocess.run(["tar", "-x", "-C", str(into)], input=archive, check=True)
     for source in (HARNESS, FAKE_DEVICE):
         target = into / source.relative_to(ROOT)

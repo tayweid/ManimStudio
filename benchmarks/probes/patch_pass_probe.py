@@ -9,7 +9,7 @@ load alone is not faster on the M3, whose GPU clock follows the load).
 path and the patch path without its draws.
 
 Beside the wall clock, each variant reports the GPU's own time for the frame
-and for its output pass (MANIML_GPU_TIMESTAMPS=1, wgpu_renderer._PassTimestamps):
+and for its output pass (MANIMS_GPU_TIMESTAMPS=1, wgpu_renderer._PassTimestamps):
 pass boundaries on Metal, so a skipped draw shows in the out pass rather than
 in completion latency. The out pass is given as its exclusive time (its end
 past the latest end before it), since its begin, the vertex stage, precedes
@@ -21,14 +21,14 @@ from copy import deepcopy
 from unittest.mock import patch as mock_patch
 import numpy as np
 import wgpu
-os.environ["MANIML_GPU_TIMESTAMPS"] = "1"
-from maniml.web import wgpu_renderer
-from maniml.web.border_geometry import _density_counts
-from maniml.web.generated_geometry import serialize_generated_frame
-from maniml.web.geometry import GeometryCache, parse_geometry_message
-from maniml.web.gpu_border_geometry import OBJECT_WORDS, indices_per_curve, validate_capacity
-from maniml.web.triangle_geometry import LyonFillTessellator
-from maniml.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
+os.environ["MANIMS_GPU_TIMESTAMPS"] = "1"
+from manims.web import wgpu_renderer
+from manims.web.border_geometry import _density_counts
+from manims.web.generated_geometry import serialize_generated_frame
+from manims.web.geometry import GeometryCache, parse_geometry_message
+from manims.web.gpu_border_geometry import OBJECT_WORDS, indices_per_curve, validate_capacity
+from manims.web.triangle_geometry import LyonFillTessellator
+from manims.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
 from tests.renderer_quality_fixtures import build_quality_frame
 
 SAMPLES, WARMUPS = 40, 5

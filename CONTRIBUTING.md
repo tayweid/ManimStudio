@@ -1,6 +1,6 @@
-# Working on ManimLive
+# Working on ManimStudio
 
-ManimLive is alpha software with a single maintainer, developed in the
+ManimStudio is alpha software with a single maintainer, developed in the
 open. Issues and small fixes are welcome; large changes are worth an
 issue first, because the architecture is opinionated and in motion
 (`DECISIONS.md` records why it is the way it is, and `TODO.md` says where
@@ -22,7 +22,7 @@ Install editable so the `manims` command runs your working tree
 (`pip install -e . --no-deps`). Before debugging anything user-visible,
 check that it still does: a `--force-reinstall` from git replaces the
 editable link with a copy. From outside the repository,
-`python -c "import maniml; print(maniml.__file__)"` must name this
+`python -c "import manims; print(manims.__file__)"` must name this
 checkout.
 
 ## Tests
@@ -36,13 +36,13 @@ python -m unittest discover -s tests -t .
 CI's job definitions in `.github/workflows/ci.yml` are the canonical
 list of what runs where — when adding a test module, add it there. The
 current developer preview targets macOS; CI runs on macOS 15, and the
-windowed interactive suite (`MANIML_WINDOW_TESTS=1`) is run manually
+windowed interactive suite (`MANIMS_WINDOW_TESTS=1`) is run manually
 before a release. Windows and Linux testing returns after the WebGPU
 renderer transition and cross-platform packaging work.
 
 ## ManimCE compatibility
 
-ManimLive targets current ManimCE behavior. The checked-in public API
+ManimStudio targets current ManimCE behavior. The checked-in public API
 reference is harvested from ManimCE source with Python's AST; upstream
 code is not imported or executed. The example assumes a local reference
 clone in `../ManimLab/manimce`. You can also pass a different checkout path.
@@ -53,7 +53,7 @@ python -m tests.ce_conformance.extract_ce_names ../ManimLab/manimce --check
 
 When upstream API drift is reviewed deliberately, regenerate
 `tests/ce_conformance/ce_api_names.txt`. Update
-`tests/ce_conformance/supported_names.txt` only when ManimLive's
+`tests/ce_conformance/supported_names.txt` only when ManimStudio's
 supported surface intentionally changes. Compatibility fixes should
 include a minimal scene or regression test.
 

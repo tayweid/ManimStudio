@@ -16,7 +16,7 @@ it, with one GeometryCache per variant so cached batches and retained
 sources carry between messages as they do on a socket. The stream is
 written in the export recorder's format (scene.json + scene.bin.gz, which
 geometry_recording.js and the player read) and then played in order through
-the real maniml/web/static/webgpu.js in Node on the counting fake device
+the real manims/web/static/webgpu.js in Node on the counting fake device
 (benchmarks/browser_frames.cjs on tests/webgpu_fake_device.cjs), through the
 viewer's renderer selection as a page draws it: per frame, the JavaScript
 milliseconds around the driver's render and around the page's (the
@@ -53,27 +53,27 @@ VARIANTS = ("phase_a", "phase_b")
 # What the recording process sets for each stream; the serializer and the
 # animations read these, so a stream is self-consistent whatever the
 # caller's environment says. phase_b_rows is phase_b with the patch fill's
-# records sent as rows (MANIML_PATCH_SOURCE=rows, docs/phase_b4_plan.md
+# records sent as rows (MANIMS_PATCH_SOURCE=rows, docs/phase_b4_plan.md
 # B5.1), and phase_a_strokes phase_a with its paths without fill animated
-# as GPU programs (MANIML_PROGRAMS=strokes, B5.3); phase_a_nets and
+# as GPU programs (MANIMS_PROGRAMS=strokes, B5.3); phase_a_nets and
 # phase_a_patches are phase_a with one of B5.4's flips, the surfaces as
 # nets (B2) or the fills as patches (B1, records packed). Each is recorded
 # when --variants names it. phase_b, phase_b_rows and phase_a_patches state
 # their patch source, as their archived runs measured it (B5.6 made rows
 # the default wherever patches are drawn, docs/phase_b4_plan.md).
 ENVIRONMENTS = {
-    "phase_a": {"MANIML_FILL": "meshes", "MANIML_SURFACE": "grids", "MANIML_PROGRAMS": "off",
-                "MANIML_BORDER_GENERATOR": "gpu"},
-    "phase_b": {"MANIML_FILL": "patches", "MANIML_SURFACE": "nets", "MANIML_PROGRAMS": "gpu",
-                "MANIML_BORDER_GENERATOR": "gpu", "MANIML_PATCH_SOURCE": "records"},
-    "phase_b_rows": {"MANIML_FILL": "patches", "MANIML_SURFACE": "nets", "MANIML_PROGRAMS": "gpu",
-                     "MANIML_BORDER_GENERATOR": "gpu", "MANIML_PATCH_SOURCE": "rows"},
-    "phase_a_strokes": {"MANIML_FILL": "meshes", "MANIML_SURFACE": "grids", "MANIML_PROGRAMS": "strokes",
-                        "MANIML_BORDER_GENERATOR": "gpu"},
-    "phase_a_nets": {"MANIML_FILL": "meshes", "MANIML_SURFACE": "nets", "MANIML_PROGRAMS": "off",
-                     "MANIML_BORDER_GENERATOR": "gpu"},
-    "phase_a_patches": {"MANIML_FILL": "patches", "MANIML_SURFACE": "grids", "MANIML_PROGRAMS": "off",
-                        "MANIML_BORDER_GENERATOR": "gpu", "MANIML_PATCH_SOURCE": "records"},
+    "phase_a": {"MANIMS_FILL": "meshes", "MANIMS_SURFACE": "grids", "MANIMS_PROGRAMS": "off",
+                "MANIMS_BORDER_GENERATOR": "gpu"},
+    "phase_b": {"MANIMS_FILL": "patches", "MANIMS_SURFACE": "nets", "MANIMS_PROGRAMS": "gpu",
+                "MANIMS_BORDER_GENERATOR": "gpu", "MANIMS_PATCH_SOURCE": "records"},
+    "phase_b_rows": {"MANIMS_FILL": "patches", "MANIMS_SURFACE": "nets", "MANIMS_PROGRAMS": "gpu",
+                     "MANIMS_BORDER_GENERATOR": "gpu", "MANIMS_PATCH_SOURCE": "rows"},
+    "phase_a_strokes": {"MANIMS_FILL": "meshes", "MANIMS_SURFACE": "grids", "MANIMS_PROGRAMS": "strokes",
+                        "MANIMS_BORDER_GENERATOR": "gpu"},
+    "phase_a_nets": {"MANIMS_FILL": "meshes", "MANIMS_SURFACE": "nets", "MANIMS_PROGRAMS": "off",
+                     "MANIMS_BORDER_GENERATOR": "gpu"},
+    "phase_a_patches": {"MANIMS_FILL": "patches", "MANIMS_SURFACE": "grids", "MANIMS_PROGRAMS": "off",
+                        "MANIMS_BORDER_GENERATOR": "gpu", "MANIMS_PATCH_SOURCE": "records"},
     # The final test point's stacks (docs/phase_b4_plan.md, B6), as the
     # viewer's selector draws them: the default stack as the generators'
     # defaults leave it (its switches unset, UNSET), and the forced Phase B
@@ -81,19 +81,19 @@ ENVIRONMENTS = {
     # selection's override has them, its patch source taken out as the
     # selection's is (rows since B5.6). phase_b_forced_records is the forced
     # Phase B with its records packed, the stack B6 measured.
-    "default": {"MANIML_BORDER_GENERATOR": "gpu"},
-    "phase_b_forced": {"MANIML_PROGRAMS": "gpu", "MANIML_BORDER_GENERATOR": "gpu"},
-    "phase_b_forced_records": {"MANIML_PROGRAMS": "gpu", "MANIML_BORDER_GENERATOR": "gpu",
-                               "MANIML_PATCH_SOURCE": "records"},
+    "default": {"MANIMS_BORDER_GENERATOR": "gpu"},
+    "phase_b_forced": {"MANIMS_PROGRAMS": "gpu", "MANIMS_BORDER_GENERATOR": "gpu"},
+    "phase_b_forced_records": {"MANIMS_PROGRAMS": "gpu", "MANIMS_BORDER_GENERATOR": "gpu",
+                               "MANIMS_PATCH_SOURCE": "records"},
 }
 # The switches a variant's recording takes out of the environment, so its
 # stack is what the defaults select whatever the caller's environment says.
-UNSET = {"default": ("MANIML_FILL", "MANIML_SURFACE", "MANIML_PROGRAMS", "MANIML_PATCH_SOURCE"),
-         "phase_b_forced": ("MANIML_PATCH_SOURCE",)}
+UNSET = {"default": ("MANIMS_FILL", "MANIMS_SURFACE", "MANIMS_PROGRAMS", "MANIMS_PATCH_SOURCE"),
+         "phase_b_forced": ("MANIMS_PATCH_SOURCE",)}
 # Taken out for every variant: whether consecutive nets join a run
-# (MANIML_NET_RUNS, docs/phase_b4_plan.md B5.7) is the default's, runs, so
+# (MANIMS_NET_RUNS, docs/phase_b4_plan.md B5.7) is the default's, runs, so
 # every variant that draws nets sends them as they ship.
-UNSET_ALWAYS = ("MANIML_NET_RUNS",)
+UNSET_ALWAYS = ("MANIMS_NET_RUNS",)
 # The renderer a variant's stream is serialized as: Phase A forced for
 # phase_a and Phase B forced for phase_b_forced and phase_b_forced_records,
 # else the default stack under the variant's switches. The other Phase B
@@ -177,7 +177,7 @@ def record_stream(scene, indices, samples, warmups, *, tick_updaters=False, play
     stream's message (None where it sends nothing) and its serialize time,
     each serialized right after the format 7 one from the scene as that
     left it (delta_entries makes its stream entries)."""
-    from maniml.web.geometry import GeometryCache, serialize_scene
+    from manims.web.geometry import GeometryCache, serialize_scene
 
     cache = GeometryCache()
     stream = GeometryCache()
@@ -326,7 +326,7 @@ def write_stream(directory, scene, messages, entries, **about):
     holding None where it sent nothing, a length-0 entry) is format 8's
     folder, which browser_frames.cjs plays in order and the player does not
     read: a delta is no frame to seek to."""
-    from maniml.web.geometry import FULL_FRAME_FORMAT_VERSION, GEOMETRY_FORMAT_VERSION
+    from manims.web.geometry import FULL_FRAME_FORMAT_VERSION, GEOMETRY_FORMAT_VERSION
 
     delta = any(entry.get("delta") for entry in entries)
     directory.mkdir(parents=True, exist_ok=True)
@@ -523,7 +523,7 @@ def scope(tick_updaters, play_frames, realm="sandbox", play_edges=False, camera_
                "class.")),
         "stream_scope": (
             "Every round is one geometry message serialized as the viewer sends it (serialize_scene, renderer "
-            "phase_a for phase_a and triangles for the others, the variant's MANIML_* switches in the "
+            "phase_a for phase_a and triangles for the others, the variant's MANIMS_* switches in the "
             "environment), one GeometryCache per stream and never "
             "reset, so every message is a delta against the one before it: the first message after a restore "
             "re-sends what the cache no longer holds (cached_batches says how much it still held) and the rest carry "
@@ -540,11 +540,11 @@ def scope(tick_updaters, play_frames, realm="sandbox", play_edges=False, camera_
                "Sources are static between rounds (--tick-updaters off): the pausepoint rows are the still redraw, "
                "not the live per-frame cost at a pausepoint whose mobjects have updaters.")),
         "timing_scope": (
-            "js_ms is performance.now around ManimlWGPU.render in Node on the counting fake device "
+            "js_ms is performance.now around ManimsWGPU.render in Node on the counting fake device "
             "(tests/webgpu_fake_device.cjs, validate: false): the header parse, the match against the retained "
             "slots (or, before B4.7, preparePaints/Programs/Borders/Nets), the compute stages, the encode loop, the "
             "fake queue.submit and the release of what the frame no longer holds. page_ms is performance.now "
-            "around the viewer's entry point, ManimlRendererSelection.render (renderer_selection.js) over the "
+            "around the viewer's entry point, ManimsRendererSelection.render (renderer_selection.js) over the "
             "same driver: js_ms plus the selection's routing, a parse of the whole header (or, for a message the "
             "same as the one before, a comparison) and a promise hop; it is what a page pays per message. "
             + ("The driver and the selection ran in Node's own realm (--realm main), where a global lookup costs "
@@ -556,7 +556,7 @@ def scope(tick_updaters, play_frames, realm="sandbox", play_edges=False, camera_
             + "Not in either: Dawn's validation and "
             "command encoding behind each call, the GPU, the canvas present, texture decoding (createImageBitmap "
             "is a stub), the socket and the viewer's queue; the live viewer's "
-            "performance.measure('maniml:render') spans the queue wait as well. Node's garbage "
+            "performance.measure('manims:render') spans the queue wait as well. Node's garbage "
             "collector runs where it runs and V8 warms over the first frames of the stream: read medians with "
             "minima, and the warmup rounds are excluded. serialize_ms is Python's serialize_scene for the same "
             "message in the recording process, unpaced, cache warm after the first round; episode_frames.py owns "
@@ -628,14 +628,14 @@ def main(argv=None):
         parser.error(f"no scene file at {scene_path}")
     args.output.mkdir(parents=True, exist_ok=True)
 
-    from maniml.web.geometry import _jsonable, parse_geometry_message
+    from manims.web.geometry import _jsonable, parse_geometry_message
 
     scene, error = load_episode(scene_path, args.scene[1])
     checkpoints = scene.animation_checkpoints
     indices = select_frames(checkpoints, args.every, args.max_frames)
     paths = [Path(__file__), HARNESS, FAKE_DEVICE, ROOT / "benchmarks/episode_frames.py",
-             ROOT / "maniml/web/static/webgpu.js", ROOT / "maniml/web/static/renderer_selection.js",
-             *(ROOT / "maniml/web").glob("*.py"), *(ROOT / "maniml/web/static/wgsl").glob("*.wgsl"), scene_path]
+             ROOT / "manims/web/static/webgpu.js", ROOT / "manims/web/static/renderer_selection.js",
+             *(ROOT / "manims/web").glob("*.py"), *(ROOT / "manims/web/static/wgsl").glob("*.wgsl"), scene_path]
     hashes = {str(path.relative_to(ROOT) if path.is_relative_to(ROOT) else path): sha256(path.read_bytes()).hexdigest()
               for path in paths}
     selection = {"samples": args.samples, "warmups": args.warmups, "every": args.every, "max_frames": args.max_frames,

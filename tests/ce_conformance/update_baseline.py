@@ -1,4 +1,4 @@
-"""Regenerate supported_names.txt: the subset of the CE API that maniml
+"""Regenerate supported_names.txt: the subset of the CE API that manims
 currently provides. Run after deliberately adding or removing CE compat:
 
     python -m tests.ce_conformance.update_baseline
@@ -17,8 +17,8 @@ def load_ce_names() -> list[str]:
 
 
 def compute_supported() -> list[str]:
-    import maniml
-    return [name for name in load_ce_names() if hasattr(maniml, name)]
+    import manims
+    return [name for name in load_ce_names() if hasattr(manims, name)]
 
 
 def main() -> int:
@@ -26,7 +26,7 @@ def main() -> int:
     total = len(load_ce_names())
     path = os.path.join(HERE, "supported_names.txt")
     with open(path, "w") as f:
-        f.write("# CE API names maniml currently provides — the\n")
+        f.write("# CE API names manims currently provides — the\n")
         f.write("# conformance test guards this set against regression.\n")
         f.write("# Regenerate with: python -m tests.ce_conformance.update_baseline\n")
         for name in supported:

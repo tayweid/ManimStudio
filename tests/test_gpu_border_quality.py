@@ -5,17 +5,17 @@ import unittest
 
 import numpy as np
 
-from maniml.web.generated_geometry import serialize_generated_frame
-from maniml.web.geometry import GeometryCache, parse_geometry_message
-from maniml.web.triangle_geometry import LyonFillTessellator
-from maniml.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
+from manims.web.generated_geometry import serialize_generated_frame
+from manims.web.geometry import GeometryCache, parse_geometry_message
+from manims.web.triangle_geometry import LyonFillTessellator
+from manims.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
 from tests.renderer_quality_fixtures import build_quality_frame, _source_digest
 
 
-@unittest.skipUnless(os.environ.get("MANIML_TEST_GPU") == "1", "GPU image comparison not requested")
+@unittest.skipUnless(os.environ.get("MANIMS_TEST_GPU") == "1", "GPU image comparison not requested")
 class GpuBorderQuality(unittest.TestCase):
     def test_real_text_perspective_hairlines_and_translucent_borders(self):
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.web.wgpu_renderer import WgpuRenderer
         drivers = (WgpuRenderer(), WgpuRenderer())
         tessellator = LyonFillTessellator()
         try:

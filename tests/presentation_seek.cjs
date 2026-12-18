@@ -9,7 +9,7 @@
 "use strict";
 const path = require("path");
 const assert = require("assert");
-const ManimlPresentation = require(path.join(__dirname, "..", "maniml", "web", "static", "presentation.js"));
+const ManimsPresentation = require(path.join(__dirname, "..", "manims", "web", "static", "presentation.js"));
 
 const video = { currentTime: 0 };
 const meta = { fps: 24, checkpoints: [
@@ -18,11 +18,11 @@ const meta = { fps: 24, checkpoints: [
   { index: 2, time: 2, stop: true },
   { index: 3, time: 3, stop: true, loop: true },
 ] };
-ManimlPresentation.load(video, meta, {});
+ManimsPresentation.load(video, meta, {});
 const frame = () => Math.floor(video.currentTime * meta.fps + 1e-9);
 const landed = [];
-for (const i of [0, 1, 2, 3]) { ManimlPresentation.seekCheckpoint(i); landed.push(frame()); }
+for (const i of [0, 1, 2, 3]) { ManimsPresentation.seekCheckpoint(i); landed.push(frame()); }
 assert.deepStrictEqual(landed, [0, 23, 47, 71], "each seek lands on the last frame of its play: " + landed);
 assert.ok(video.currentTime < 3 && video.currentTime > 2.95, "half a frame before the clock, not a whole one");
-ManimlPresentation.unload();
+ManimsPresentation.unload();
 console.log("presentation seeks: ok " + JSON.stringify(landed));

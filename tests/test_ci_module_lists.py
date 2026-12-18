@@ -11,7 +11,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 
 # Modules CI cannot run, each with why. Remove an entry when the reason goes.
 NOT_IN_CI = {
-    "test_triangle_renderer": "real-GPU A0 harness, gated on MANIML_TEST_GPU=1",
+    "test_triangle_renderer": "real-GPU A0 harness, gated on MANIMS_TEST_GPU=1",
     "test_renderer_quality": "real wgpu device pixel comparisons against native references",
     "test_wgpu_port": "real wgpu device pixel diff of the browser port",
     "test_ci_module_lists": "this guard runs under discovery, and lists itself here",

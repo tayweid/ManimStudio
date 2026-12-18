@@ -5,11 +5,11 @@ import unittest
 
 import numpy as np
 
-from maniml import Scene, Square, VGroup
-from maniml.web.geometry import GeometryCache, parse_geometry_message
-from maniml.web.triangle_geometry import LyonFillTessellator
-from maniml.web.triangle_scene import prepare_triangle_frame
-from maniml.web.winding_geometry import serialize_scene as serialize_original
+from manims import Scene, Square, VGroup
+from manims.web.geometry import GeometryCache, parse_geometry_message
+from manims.web.triangle_geometry import LyonFillTessellator
+from manims.web.triangle_scene import prepare_triangle_frame
+from manims.web.winding_geometry import serialize_scene as serialize_original
 
 
 def authored_bytes(objects):
@@ -84,10 +84,10 @@ class RendererOrdering(unittest.TestCase):
                          [1, 3, 2])
 
 
-@unittest.skipUnless(os.environ.get("MANIML_TEST_GPU") == "1", "real GPU check not requested")
+@unittest.skipUnless(os.environ.get("MANIMS_TEST_GPU") == "1", "real GPU check not requested")
 class RendererOrderingPixels(unittest.TestCase):
     def test_fixed_overlay_policy_matches_native_gl_and_preserves_original_browser(self):
-        from maniml import NativeGLCamera
+        from manims import NativeGLCamera
         from tests.winding_reference_renderer import WgpuRenderer as OriginalRenderer
 
         scene = Scene(window=None, camera_config={"resolution": (96, 54)})

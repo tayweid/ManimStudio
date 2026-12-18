@@ -1,8 +1,8 @@
 """plot(): statistical pictures as mobjects, after flexplot
-(maniml/plotting/, docs/plot_package_plan.md).
+(manims/plotting/, docs/plot_package_plan.md).
 
 The statistics are numpy's alone and held to scipy's numbers here, as
-tests/test_trimmed_dependencies.py holds maniml's other replacements;
+tests/test_trimmed_dependencies.py holds manims's other replacements;
 scipy is a development dependency and never the package's.
 """
 
@@ -10,15 +10,15 @@ import unittest
 
 import numpy as np
 
-import maniml
-from maniml import RED, RIGHT, Scene, VGroup, VMobject
-from maniml.plotting import lm, plot
-from maniml.plotting.data import binned, variable
-from maniml.plotting.formula import FormulaError, parse
-from maniml.plotting.labels import number
-from maniml.plotting.model import ModelError, model_terms
-from maniml.plotting.plot import column
-from maniml.plotting.stats import (
+import manims
+from manims import RED, RIGHT, Scene, VGroup, VMobject
+from manims.plotting import lm, plot
+from manims.plotting.data import binned, variable
+from manims.plotting.formula import FormulaError, parse
+from manims.plotting.labels import number
+from manims.plotting.model import ModelError, model_terms
+from manims.plotting.plot import column
+from manims.plotting.stats import (
     LinearFit, LoessFit, PolynomialFit, fit_curve, fit_line, fit_loess,
     fit_polynomial, least_squares, nice_ticks, spread_of, t_cdf, t_quantile)
 
@@ -212,10 +212,10 @@ class TestScatter(unittest.TestCase):
     def test_it_is_a_group_of_ordinary_mobjects(self):
         p = self.plot
         self.assertIsInstance(p, VGroup)
-        self.assertIsInstance(p.axes, maniml.Axes)
-        self.assertIsInstance(p.line, maniml.Line)
+        self.assertIsInstance(p.axes, manims.Axes)
+        self.assertIsInstance(p.line, manims.Line)
         self.assertEqual(len(p.points), 60)
-        self.assertTrue(all(isinstance(dot, maniml.Dot) for dot in p.points))
+        self.assertTrue(all(isinstance(dot, manims.Dot) for dot in p.points))
         self.assertIsInstance(p.band, VMobject)
         self.assertEqual(len(p.panels), 1)
         self.assertIs(p.panels[0].line, p.line)
@@ -234,7 +234,7 @@ class TestScatter(unittest.TestCase):
     def test_the_default_curve_is_loess_with_its_band(self):
         p = plot("wage ~ educ", self.data)
         self.assertIsInstance(p.fit, LoessFit)
-        self.assertNotIsInstance(p.line, maniml.Line)
+        self.assertNotIsInstance(p.line, manims.Line)
         self.assertIsNotNone(p.band)
         middle = 14.0
         on_curve = p.axes.c2p(middle, p.fit.predict([middle])[0])
@@ -288,9 +288,9 @@ class TestScatter(unittest.TestCase):
         with self.assertRaisesRegex(KeyError, "no column 'tenure'.*educ, wage"):
             column(self.data, "tenure")
 
-    def test_it_is_maniml_plot(self):
-        self.assertIs(maniml.plot, plot)
-        self.assertIs(maniml.lm, lm)
+    def test_it_is_manims_plot(self):
+        self.assertIs(manims.plot, plot)
+        self.assertIs(manims.lm, lm)
 
 
 class TestTheOtherCases(unittest.TestCase):

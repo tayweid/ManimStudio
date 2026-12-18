@@ -1,11 +1,11 @@
-"""The print stills' colours (``--print``, maniml/utils/print_colors.py):
+"""The print stills' colours (``--print``, manims/utils/print_colors.py):
 what was light on the dark background reads dark on a white page."""
 
 import unittest
 
 import numpy as np
 
-from maniml.utils.print_colors import (
+from manims.utils.print_colors import (
     MIN_CONTRAST,
     PRINT_LIGHTNESS,
     SEEN_LIGHTNESS,

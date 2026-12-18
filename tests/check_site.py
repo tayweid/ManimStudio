@@ -1,6 +1,6 @@
 """Guard the published preview against becoming the application again.
 
-`site/` goes to a public origin. The application does not: it is ManimLive.app,
+`site/` goes to a public origin. The application does not: it is ManimStudio.app,
 whose page is served by the engine that runs your scenes. Two rules follow,
 and this script enforces both so that a future edit cannot quietly undo them.
 
@@ -10,7 +10,7 @@ was deleted deliberately (see CLAUDE.md, "Delivery: one artifact, local only").
 
 **Nothing here may be installable.** Only one installed app can own the `.py`
 double-click. If the hosted build were installable it would compete with
-ManimLive.app for every file the user opens. (Since 2026-10-01 the engine's own
+ManimStudio.app for every file the user opens. (Since 2026-10-01 the engine's own
 page is not installable either: the shell's app replaced the PWA.)
 
 Run standalone (this is what CI does), or via tests/test_hosted_site.py:
@@ -37,7 +37,7 @@ FORBIDDEN = {
     "fetch(": "a request to a local engine",
     'rel="manifest"': "a web app manifest, which would make it installable",
     "file_handlers": "a file-type registration competing with the local app",
-    "beforeinstallprompt": "an install prompt; the installed app is ManimLive.app",
+    "beforeinstallprompt": "an install prompt; the installed app is ManimStudio.app",
     "launchQueue": "OS file delivery, which only the local app should receive",
 }
 

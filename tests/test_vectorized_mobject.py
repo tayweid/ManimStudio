@@ -9,11 +9,11 @@ import unittest
 
 import numpy as np
 
-from maniml.mobject.functions import ParametricCurve
-from maniml.mobject.mobject import Mobject
-from maniml.mobject.types.dot_cloud import DotCloud
-from maniml.mobject.types.vectorized_mobject import VGroup, VMobject
-from maniml.utils.iterables import resize_array
+from manims.mobject.functions import ParametricCurve
+from manims.mobject.mobject import Mobject
+from manims.mobject.types.dot_cloud import DotCloud
+from manims.mobject.types.vectorized_mobject import VGroup, VMobject
+from manims.utils.iterables import resize_array
 
 
 def add_corners_scalar(mobject, points):

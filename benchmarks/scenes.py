@@ -7,7 +7,7 @@ class LargeStatic(Scene):
     """Many mergeable siblings, followed by a one-object change."""
 
     def construct(self):
-        count = int(os.environ.get("MANIML_BENCH_OBJECTS", "500"))
+        count = int(os.environ.get("MANIMS_BENCH_OBJECTS", "500"))
         columns = 50
         squares = VGroup(*[
             Square(side_length=0.08, stroke_width=1)

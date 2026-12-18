@@ -170,8 +170,8 @@ PHASE_A = ("phase_a", "gpu_border")
 # selection's, rows since B5.6), and the program mode its plays record
 # under where it is not ENVIRONMENT's "off" (an animation decides at its
 # begin; the viewer's Phase B selection sets "gpu").
-TAKEN_OUT = {"phase_b_forced": ("MANIML_PATCH_SOURCE",)}
-PLAY_ENVIRONMENTS = {"phase_b_forced": {"MANIML_PROGRAMS": "gpu"}}
+TAKEN_OUT = {"phase_b_forced": ("MANIMS_PATCH_SOURCE",)}
+PLAY_ENVIRONMENTS = {"phase_b_forced": {"MANIMS_PROGRAMS": "gpu"}}
 # Stacks a flip's runs also measure, not judged: Phase B as the default is
 # judged against Phase A, and the Default it replaces (Phase A with nets,
 # the surfaces' flip B5.9 made) says which of its cost is the nets', a
@@ -192,12 +192,12 @@ FORMATS = (7, 8)
 # (the serializer's default), and animations that write no program (both
 # stacks draw programs off, and an animation decides at its begin), stated
 # so that neither a caller's environment nor a default can move them.
-ENVIRONMENT = {"MANIML_RETAINED_FRAME": "1", "MANIML_PROGRAMS": "off"}
-CLEARED = ("MANIML_VERIFY_LEDGER", "MANIML_RENDER_CACHE", "MANIML_GPU_TIMESTAMPS", "MANIML_NET_RUNS")
+ENVIRONMENT = {"MANIMS_RETAINED_FRAME": "1", "MANIMS_PROGRAMS": "off"}
+CLEARED = ("MANIMS_VERIFY_LEDGER", "MANIMS_RENDER_CACHE", "MANIMS_GPU_TIMESTAMPS", "MANIMS_NET_RUNS")
 PIXEL_LIMIT = .005
 # The flag-off check's GPU part (complete --pixels): episode_frames' wall
 # clock from the submit through the full readback, in the runs without
-# MANIML_GPU_TIMESTAMPS.
+# MANIMS_GPU_TIMESTAMPS.
 FLAG_OFF_GPU = "submit_through_full_readback_ms"
 # The programs gate's interval: resamples of the plays of each opener, and
 # the seed.
@@ -341,7 +341,7 @@ def measure_serializers(scene, indices, serializers, *, samples=12, warmups=3, r
     every message each serializer made, in order (None where a format 8
     stream sent nothing), with what it was: its stream, as a page is sent
     it (write_streams). Returns one block per frame."""
-    from maniml.web.geometry import GeometryCache, serialize_scene
+    from manims.web.geometry import GeometryCache, serialize_scene
 
     keys = list(serializers)
     caches = {key: GeometryCache() for key in keys}
@@ -464,7 +464,7 @@ def measure_first_visits(scene, indices, serializer, record=None, log=None):
     each message as measure_serializers records it. Returns one block per
     frame after the first: its first visit's serialize_ms and whether it
     sent a message."""
-    from maniml.web.geometry import GeometryCache, serialize_scene
+    from manims.web.geometry import GeometryCache, serialize_scene
 
     ((key, (renderer, environment, _)),) = serializer.items()
     cache = GeometryCache()
@@ -1119,7 +1119,7 @@ def run_fixtures(args):
     """tests.surface_fixtures' accuracy on every fixture (against_reference:
     grids, nets and the true surface, one native driver each for the whole
     run)."""
-    from maniml.web.wgpu_renderer import WgpuRenderer
+    from manims.web.wgpu_renderer import WgpuRenderer
     from tests.surface_fixtures import REFERENCE_SUPERSAMPLE, REFERENCE_TOLERANCE, SURFACE_FIXTURES, against_reference
 
     for key in CLEARED:
@@ -1145,13 +1145,13 @@ def run_fixtures(args):
 def accuracy_sources():
     """The files that make the pixels the accuracy and fixtures commands
     judge, which each hashes: the reference's code, the serializer and the
-    native driver (maniml/web), the net's evaluation (bezier_net, which the
+    native driver (manims/web), the net's evaluation (bezier_net, which the
     reference evaluates directly, and the Surface that samples it) and the
     WGSL the native driver compiles (net_compute, surface and texsurface
     draw the nets and the reference)."""
-    return sorted([ROOT / "tests/surface_fixtures.py", ROOT / "maniml/utils/bezier_net.py",
-                   ROOT / "maniml/mobject/types/surface.py", *(ROOT / "maniml/web").glob("*.py"),
-                   *(ROOT / "maniml/web/static/wgsl").glob("*.wgsl")])
+    return sorted([ROOT / "tests/surface_fixtures.py", ROOT / "manims/utils/bezier_net.py",
+                   ROOT / "manims/mobject/types/surface.py", *(ROOT / "manims/web").glob("*.py"),
+                   *(ROOT / "manims/web/static/wgsl").glob("*.wgsl")])
 
 
 def play_picks(count, fps, run_time, per_play):
@@ -1262,7 +1262,7 @@ def run_accuracy(args):
     serialize command and episode_frames choose them) and, with
     --play-frames N, N frames inside each play into them, each drawn by
     grids, nets and the true surface (measure_accuracy)."""
-    from maniml.web.wgpu_renderer import WgpuRenderer
+    from manims.web.wgpu_renderer import WgpuRenderer
     from tests.surface_fixtures import REFERENCE_SUPERSAMPLE, REFERENCE_TOLERANCE
 
     scene_path = Path(os.path.abspath(args.scene[0]))
@@ -1295,7 +1295,7 @@ def run_accuracy(args):
                          "construct_error": error},
                "git": git_state(ROOT),
                "machine": {"platform": platform.platform(), "machine": platform.machine(), "node": platform.node()},
-               "environment": {key: value for key, value in os.environ.items() if key.startswith("MANIML_")},
+               "environment": {key: value for key, value in os.environ.items() if key.startswith("MANIMS_")},
                "every": args.every, "max_frames": args.max_frames, "play_frames": args.play_frames,
                "reference": {"supersample": REFERENCE_SUPERSAMPLE, "tolerance_px": REFERENCE_TOLERANCE},
                "source_files_sha256": hashes,
@@ -1498,7 +1498,7 @@ def run_programs(args):
     renders = [json.loads((Path(directory) / "report.json").read_text()) for directory in args.render]
     for directory, report in zip(args.render, renders):
         if not report.get("render") or report.get("gpu_timestamps"):
-            raise SystemExit(f"{directory} is not a --render run without MANIML_GPU_TIMESTAMPS")
+            raise SystemExit(f"{directory} is not a --render run without MANIMS_GPU_TIMESTAMPS")
     for directory, report in zip([*args.plays, *args.render], [*reports, *renders]):
         if any("opened_by" not in play for play in report["plays"]):
             raise SystemExit(f"{directory} opened every play with its first mode: re-run play_frames")
@@ -1588,15 +1588,15 @@ def run_serialize(args):
     for key in CLEARED:
         os.environ.pop(key, None)
     args.output.mkdir(parents=True, exist_ok=True)
-    from maniml.web.geometry import _jsonable
+    from manims.web.geometry import _jsonable
 
     with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
         scene, error = load_episode(scene_path, args.scene[1])
     checkpoints = scene.animation_checkpoints
     indices = select_frames(checkpoints, args.every, args.max_frames)
     hashes = source_hashes([Path(__file__), ROOT / "benchmarks/episode_frames.py",
-                            ROOT / "benchmarks/browser_frames.py", *(ROOT / "maniml/web").glob("*.py"),
-                            ROOT / "maniml/utils/programs.py", scene_path])
+                            ROOT / "benchmarks/browser_frames.py", *(ROOT / "manims/web").glob("*.py"),
+                            ROOT / "manims/utils/programs.py", scene_path])
     report = {
         "recorded_utc": datetime.now(timezone.utc).isoformat(), "command": sys.argv, "flip": args.flip,
         "stacks": {name: {"renderer": renderer, "environment": environment}
@@ -1606,7 +1606,7 @@ def run_serialize(args):
         "git": git_state(ROOT),
         "machine": {"platform": platform.platform(), "machine": platform.machine(), "node": platform.node()},
         "python": platform.python_version(), "numpy": np.__version__,
-        "environment": {key: value for key, value in os.environ.items() if key.startswith("MANIML_")},
+        "environment": {key: value for key, value in os.environ.items() if key.startswith("MANIMS_")},
         "samples": args.samples, "warmups": args.warmups, "replays": args.replays, "every": args.every,
         "max_frames": args.max_frames, "tick_updaters": args.tick_updaters, "play_frames": args.play_frames,
         "camera_moves": args.camera_moves, "navigations": args.navigations, "recorded": args.record,

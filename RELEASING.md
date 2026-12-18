@@ -1,6 +1,6 @@
 # Release process
 
-ManimLive doesn't publish automatically. The current release workflow builds a
+ManimStudio doesn't publish automatically. The current release workflow builds a
 candidate artifact for manual inspection only. Add a PyPI publishing job after
 the package name, protected GitHub environment, and PyPI Trusted Publisher are
 configured and the initial release gate below is satisfied.

@@ -1,7 +1,7 @@
 """Regenerate ce_api_names.txt from a ManimCE checkout.
 
 Harvests every module-level `__all__` in CE's manim/ package via AST
-(CE cannot be imported alongside maniml — both are named `manim`), and
+(CE cannot be imported alongside manims — both are named `manim`), and
 writes the union as the reference API surface.
 
 Usage:

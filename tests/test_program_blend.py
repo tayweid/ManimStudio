@@ -1,8 +1,8 @@
 """The blend program (docs/phase_b3_plan.md): the row summary, the
 mobject's pending program and its materialize-on-read guarantee, the
-Transform integration under MANIML_PROGRAMS, the wire, and, with
-MANIML_TEST_GPU=1, pixels against the CPU path at several alphas; under
-MANIML_PROGRAMS=strokes (docs/phase_b4_plan.md, B5.3) on Phase A too."""
+Transform integration under MANIMS_PROGRAMS, the wire, and, with
+MANIMS_TEST_GPU=1, pixels against the CPU path at several alphas; under
+MANIMS_PROGRAMS=strokes (docs/phase_b4_plan.md, B5.3) on Phase A too."""
 
 import copy
 import importlib.util
@@ -12,31 +12,31 @@ from unittest.mock import patch
 
 import numpy as np
 
-from maniml.animation.transform import Transform
-from maniml.constants import BLUE, GREEN, RED, YELLOW
-from maniml.mobject.functions import FunctionGraph
-from maniml.mobject.geometry import Circle, DashedLine, Square
-from maniml.mobject.mobject import Mobject, copy_mode
-from maniml.mobject.svg.text_mobject import Text
-from maniml.mobject.three_dimensions import Sphere, Torus
-from maniml.scene.checkpoints import DERIVED_DATA_KEYS, ledger_stale_attribute
-from maniml.utils import programs
-from maniml.web import gpu_program_geometry as programs_geometry
-from maniml.web.generated_geometry import serialize_generated_frame
-from maniml.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
-from maniml.web.triangle_geometry import LyonFillTessellator
-from maniml.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
+from manims.animation.transform import Transform
+from manims.constants import BLUE, GREEN, RED, YELLOW
+from manims.mobject.functions import FunctionGraph
+from manims.mobject.geometry import Circle, DashedLine, Square
+from manims.mobject.mobject import Mobject, copy_mode
+from manims.mobject.svg.text_mobject import Text
+from manims.mobject.three_dimensions import Sphere, Torus
+from manims.scene.checkpoints import DERIVED_DATA_KEYS, ledger_stale_attribute
+from manims.utils import programs
+from manims.web import gpu_program_geometry as programs_geometry
+from manims.web.generated_geometry import serialize_generated_frame
+from manims.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+from manims.web.triangle_geometry import LyonFillTessellator
+from manims.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
 from tests.renderer_fixtures import build_scene
 
-HAVE_LYON = bool(os.environ.get("MANIML_LYON_LIBRARY")) or importlib.util.find_spec("maniml.web.maniml_lyon_fill")
+HAVE_LYON = bool(os.environ.get("MANIMS_LYON_LIBRARY")) or importlib.util.find_spec("manims.web.manims_lyon_fill")
 # The CPU path the blends are held to packs its curve records on the CPU
-# (MANIML_PATCH_SOURCE=records, stated since B5.6 made rows the default
+# (MANIMS_PATCH_SOURCE=records, stated since B5.6 made rows the default
 # wherever patches are drawn), so a fault in row_finalize.wgsl, which
 # finalizes both a program's output and a rows-sourced path, cannot cancel
 # on both sides.
-PHASE_B = dict(MANIML_FILL="patches", MANIML_BORDER_GENERATOR="gpu", MANIML_SURFACE="nets",
-               MANIML_PATCH_SOURCE="records")
-PHASE_A = dict(MANIML_FILL="meshes", MANIML_BORDER_GENERATOR="gpu", MANIML_SURFACE="grids")
+PHASE_B = dict(MANIMS_FILL="patches", MANIMS_BORDER_GENERATOR="gpu", MANIMS_SURFACE="nets",
+               MANIMS_PATCH_SOURCE="records")
+PHASE_A = dict(MANIMS_FILL="meshes", MANIMS_BORDER_GENERATOR="gpu", MANIMS_SURFACE="grids")
 
 
 def _endpoints():
@@ -213,7 +213,7 @@ class ProgramMobject(unittest.TestCase):
 
 class ProgramTransform(unittest.TestCase):
     def play(self, mode, arc=0.0):
-        with patch.dict(os.environ, MANIML_PROGRAMS=mode):
+        with patch.dict(os.environ, MANIMS_PROGRAMS=mode):
             mob, target = _endpoints()
             text, text_target = Text("ab", font_size=48), Text("ab", font_size=72, color=GREEN).shift([0, 2, 0])
             anims = [Transform(mob, target, path_arc=arc), Transform(text, text_target)]
@@ -235,16 +235,16 @@ class ProgramTransform(unittest.TestCase):
         # GPU programs by default (2026-10-07), with the default's patch
         # fill; a stack whose fill is meshes takes them off with it.
         with patch.dict(os.environ):
-            for name in ("MANIML_PROGRAMS", "MANIML_FILL", "MANIML_BORDER_GENERATOR"):
+            for name in ("MANIMS_PROGRAMS", "MANIMS_FILL", "MANIMS_BORDER_GENERATOR"):
                 os.environ.pop(name, None)
             self.assertEqual(programs.mode(), "gpu")
-            with patch.dict(os.environ, MANIML_FILL="meshes"):
+            with patch.dict(os.environ, MANIMS_FILL="meshes"):
                 self.assertEqual(programs.mode(), "off")
-            with patch.dict(os.environ, MANIML_BORDER_GENERATOR="cpu"):
+            with patch.dict(os.environ, MANIMS_BORDER_GENERATOR="cpu"):
                 self.assertEqual(programs.mode(), "off")
-        with patch.dict(os.environ, MANIML_PROGRAMS="gpu"):
+        with patch.dict(os.environ, MANIMS_PROGRAMS="gpu"):
             self.assertEqual(programs.mode(), "gpu")
-        with patch.dict(os.environ, MANIML_PROGRAMS="fast"):
+        with patch.dict(os.environ, MANIMS_PROGRAMS="fast"):
             with self.assertRaises(ValueError):
                 programs.mode()
 
@@ -268,7 +268,7 @@ class ProgramTransform(unittest.TestCase):
         # B5.3: the filled circle and the text keep the CPU path; the
         # curve's blend is deferred to the GPU, as under gpu.
         def play(mode):
-            with patch.dict(os.environ, **PHASE_A, MANIML_PROGRAMS=mode):
+            with patch.dict(os.environ, **PHASE_A, MANIMS_PROGRAMS=mode):
                 (curve, *_), (curve_target, *_) = _stroke_endpoints()
                 mob, target = _endpoints()
                 text, text_target = Text("ab", font_size=48), Text("ab", font_size=72, color=GREEN).shift([0, 2, 0])
@@ -336,10 +336,10 @@ class ProgramWire(unittest.TestCase):
         self.assertEqual(first[0]["batches"][0]["border"]["layout"], [[len(start.get_points()) // 2, 1, 0]])
 
     def test_switch_requires_the_patch_fill_and_never_materializes_a_drawn_program(self):
-        with patch.dict(os.environ, MANIML_PROGRAMS="gpu", MANIML_FILL="meshes"):
+        with patch.dict(os.environ, MANIMS_PROGRAMS="gpu", MANIMS_FILL="meshes"):
             with self.assertRaises(ValueError):
                 serialize_scene(build_scene(Square()), GeometryCache(), renderer="triangles")
-        with patch.dict(os.environ, **PHASE_B, MANIML_PROGRAMS="gpu"):
+        with patch.dict(os.environ, **PHASE_B, MANIMS_PROGRAMS="gpu"):
             mob, target = _endpoints()
             scene, wire = build_scene(mob), GeometryCache()
             anim = Transform(mob, target)
@@ -353,7 +353,7 @@ class ProgramWire(unittest.TestCase):
             anim.finish()
 
     def test_unsupported_programs_fall_back_to_the_rows(self):
-        with patch.dict(os.environ, **PHASE_B, MANIML_PROGRAMS="gpu"):
+        with patch.dict(os.environ, **PHASE_B, MANIMS_PROGRAMS="gpu"):
             mob, target = _endpoints()
             mob.set_fill([RED, BLUE])   # a paint field: B3b's work
             scene, wire = build_scene(mob), GeometryCache()
@@ -366,7 +366,7 @@ class ProgramWire(unittest.TestCase):
             anim.finish()
 
 
-@unittest.skipUnless(os.environ.get("MANIML_TEST_GPU") == "1", "GPU image comparison not requested")
+@unittest.skipUnless(os.environ.get("MANIMS_TEST_GPU") == "1", "GPU image comparison not requested")
 class ProgramPixels(unittest.TestCase):
     """Every mode draws the same frame, at every alpha, for paths (fill,
     border, stroke) and for nets; the CPU rows after the play are the same."""
@@ -375,7 +375,7 @@ class ProgramPixels(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.web.wgpu_renderer import WgpuRenderer
         cls.drivers = {mode: WgpuRenderer() for mode in programs.MODES}
 
     @classmethod
@@ -384,7 +384,7 @@ class ProgramPixels(unittest.TestCase):
             driver.close()
 
     def frames(self, mode, build, env=PHASE_B, alphas=ALPHAS):
-        with patch.dict(os.environ, **env, MANIML_PROGRAMS=mode):
+        with patch.dict(os.environ, **env, MANIMS_PROGRAMS=mode):
             mobjects, targets = build()
             scene, wire = build_scene(*mobjects, resolution=(480, 270), samples=4), GeometryCache()
             anims = [Transform(a, b) for a, b in zip(mobjects, targets)]

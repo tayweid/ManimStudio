@@ -14,15 +14,15 @@ from unittest.mock import patch
 
 from benchmarks import episode_frames, play_frames
 from benchmarks.browser_frames import replay_rounds
-from maniml.web.triangle_geometry import _packaged_library
+from manims.web.triangle_geometry import _packaged_library
 
-requires_lyon = unittest.skipUnless(os.environ.get("MANIML_LYON_LIBRARY") or _packaged_library(),
+requires_lyon = unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY") or _packaged_library(),
                                     "Lyon helper is neither packaged nor explicitly built")
 
 # A path without fill created while a filled square moves: under strokes
 # the ring is a program (docs/phase_b4_plan.md, B5.3), the square the CPU's.
 PLAY_SCENE = textwrap.dedent('''\
-    from maniml import *
+    from manims import *
 
     class PlayScene(Scene):
         def construct(self):
@@ -80,7 +80,7 @@ class PlayFrames(unittest.TestCase):
         turns, replay = [], play_frames.replay
 
         def noted(*args, **kwargs):
-            turns.append(os.environ["MANIML_PROGRAMS"])
+            turns.append(os.environ["MANIMS_PROGRAMS"])
             return replay(*args, **kwargs)
 
         with patch.object(play_frames, "replay", noted):

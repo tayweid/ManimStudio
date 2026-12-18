@@ -10,7 +10,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const STATIC = path.join(__dirname, "..", "maniml", "web", "static");
+const STATIC = path.join(__dirname, "..", "manims", "web", "static");
 const CAMERA = {
   view: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
   frame_rescale_factors: [1, 1, 1], camera_position: [0, 0, 10],
@@ -429,7 +429,9 @@ async function driver(options = {}) {
     Blob, TextDecoder, ArrayBuffer, Uint8Array, Uint32Array, Float32Array, DataView,
   };
   const source = fs.readFileSync(path.join(STATIC, options.legacy ? "winding_webgpu.js" : "webgpu.js"), "utf8");
-  const name = options.legacy ? "ManimlWindingWGPU" : "ManimlWGPU";
+  // Older revisions loaded by benchmarks.test_point use the original globals.
+  const current = options.legacy ? "ManimsWindingWGPU" : "ManimsWGPU";
+  const name = `(typeof ${current} !== "undefined" ? ${current} : ${current.replace("Manims", "Maniml")})`;
   if (options.realm === "main") {
     const names = Object.keys(context);
     context.renderer = new Function(...names, source + "\nreturn " + name + ";")(...names.map(key => context[key]));

@@ -37,10 +37,10 @@ class WebExportE2E(unittest.TestCase):
             with open(scene_path, "w") as f:
                 f.write(SCENE_SOURCE)
             result = subprocess.run(
-                [sys.executable, "-m", "maniml", scene_path, "ExportDemo",
+                [sys.executable, "-m", "manims", scene_path, "ExportDemo",
                  "--export"],
                 cwd=tmp, env={**os.environ, "PYTHONPATH": REPO_ROOT,
-                              "MANIML_RENDERER": self.renderer},
+                              "MANIMS_RENDERER": self.renderer},
                 capture_output=True, text=True, timeout=120)
             self.assertEqual(result.returncode, 0,
                              result.stdout + result.stderr)
@@ -60,7 +60,7 @@ class WebExportE2E(unittest.TestCase):
             with open(os.path.join(out, "scene.json")) as f:
                 meta = json.load(f)
             # The recorder never negotiates format 8: full frames, format 7.
-            from maniml.web.geometry import FULL_FRAME_FORMAT_VERSION
+            from manims.web.geometry import FULL_FRAME_FORMAT_VERSION
 
             self.assertEqual(meta["format_version"], FULL_FRAME_FORMAT_VERSION)
             self.assertEqual(meta["scene"], "ExportDemo")
@@ -76,7 +76,7 @@ class WebExportE2E(unittest.TestCase):
             # Replay the delta ledger in order. A cached batch is valid only
             # if an earlier frame supplied its bytes; this is the invariant
             # the player relies on before it can seek directly.
-            from maniml.web.geometry import parse_geometry_message
+            from manims.web.geometry import parse_geometry_message
 
             available_batches = set()
             offset = 0
@@ -104,8 +104,8 @@ class WebExportE2E(unittest.TestCase):
 
 
 def _require_lyon():
-    from maniml.web.triangle_geometry import _packaged_library
-    if not os.environ.get("MANIML_LYON_LIBRARY") and _packaged_library() is None:
+    from manims.web.triangle_geometry import _packaged_library
+    if not os.environ.get("MANIMS_LYON_LIBRARY") and _packaged_library() is None:
         raise unittest.SkipTest("build or install the Lyon helper for triangle export")
 
 
@@ -155,20 +155,20 @@ class PhaseBWebExportE2E(unittest.TestCase):
         import gzip
         import tempfile
         from unittest.mock import patch
-        from maniml.web.geometry import FULL_FRAME_FORMAT_VERSION, parse_geometry_message
+        from manims.web.geometry import FULL_FRAME_FORMAT_VERSION, parse_geometry_message
 
-        # The records packed (MANIML_PATCH_SOURCE=records, the override
+        # The records packed (MANIMS_PATCH_SOURCE=records, the override
         # since B5.6 made rows the source wherever patches are drawn): the
         # curve records' tables a seek must fill back in. The rows' export
         # is the next test.
         with tempfile.TemporaryDirectory() as tmp, patch.dict(
-                os.environ, MANIML_FILL="patches", MANIML_SURFACE="nets",
-                MANIML_PROGRAMS="gpu", MANIML_BORDER_GENERATOR="gpu", MANIML_PATCH_SOURCE="records"):
+                os.environ, MANIMS_FILL="patches", MANIMS_SURFACE="nets",
+                MANIMS_PROGRAMS="gpu", MANIMS_BORDER_GENERATOR="gpu", MANIMS_PATCH_SOURCE="records"):
             scene_path = os.path.join(tmp, "phase_b_scene.py")
             with open(scene_path, "w") as f:
                 f.write(PHASE_B_SCENE_SOURCE)
             result = subprocess.run(
-                [sys.executable, "-m", "maniml", scene_path, "PhaseBDemo", "--export"],
+                [sys.executable, "-m", "manims", scene_path, "PhaseBDemo", "--export"],
                 cwd=tmp, env={**os.environ, "PYTHONPATH": REPO_ROOT},
                 capture_output=True, text=True, timeout=120)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -251,16 +251,16 @@ class PhaseBWebExportE2E(unittest.TestCase):
         import gzip
         import tempfile
         from unittest.mock import patch
-        from maniml.web.geometry import parse_geometry_message
+        from manims.web.geometry import parse_geometry_message
 
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ):
-            for name in [name for name in os.environ if name.startswith("MANIML_") and name != "MANIML_LYON_LIBRARY"]:
+            for name in [name for name in os.environ if name.startswith("MANIMS_") and name != "MANIMS_LYON_LIBRARY"]:
                 os.environ.pop(name)
             scene_path = os.path.join(tmp, "phase_b_scene.py")
             with open(scene_path, "w") as f:
                 f.write(PHASE_B_SCENE_SOURCE)
             result = subprocess.run(
-                [sys.executable, "-m", "maniml", scene_path, "PhaseBDemo", "--export"],
+                [sys.executable, "-m", "manims", scene_path, "PhaseBDemo", "--export"],
                 cwd=tmp, env={**os.environ, "PYTHONPATH": REPO_ROOT},
                 capture_output=True, text=True, timeout=120)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -299,7 +299,7 @@ class PhaseBWebExportE2E(unittest.TestCase):
                     self.assertEqual(set(report["tags"]), {"objects", "net", "rows", "paint"})
 
     def test_a_row_sourced_export_records_rows_and_replays_through_the_indexer(self):
-        """B5.1 (docs/phase_b4_plan.md): with MANIML_PATCH_SOURCE=rows (the
+        """B5.1 (docs/phase_b4_plan.md): with MANIMS_PATCH_SOURCE=rows (the
         default wherever patches are drawn since B5.6) the patch fills and
         strokes name their objects' rows in the program sources' table,
         and a seek must carry them into its frame. The switch is stated,
@@ -307,16 +307,16 @@ class PhaseBWebExportE2E(unittest.TestCase):
         import gzip
         import tempfile
         from unittest.mock import patch
-        from maniml.web.geometry import parse_geometry_message
+        from manims.web.geometry import parse_geometry_message
 
         with tempfile.TemporaryDirectory() as tmp, patch.dict(
-                os.environ, MANIML_FILL="patches", MANIML_SURFACE="nets", MANIML_PROGRAMS="gpu",
-                MANIML_BORDER_GENERATOR="gpu", MANIML_PATCH_SOURCE="rows"):
+                os.environ, MANIMS_FILL="patches", MANIMS_SURFACE="nets", MANIMS_PROGRAMS="gpu",
+                MANIMS_BORDER_GENERATOR="gpu", MANIMS_PATCH_SOURCE="rows"):
             scene_path = os.path.join(tmp, "phase_b_scene.py")
             with open(scene_path, "w") as f:
                 f.write(PHASE_B_SCENE_SOURCE)
             result = subprocess.run(
-                [sys.executable, "-m", "maniml", scene_path, "PhaseBDemo", "--export"],
+                [sys.executable, "-m", "manims", scene_path, "PhaseBDemo", "--export"],
                 cwd=tmp, env={**os.environ, "PYTHONPATH": REPO_ROOT},
                 capture_output=True, text=True, timeout=120)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

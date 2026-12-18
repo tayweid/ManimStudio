@@ -12,19 +12,19 @@ from unittest.mock import patch
 
 import numpy as np
 
-from maniml.constants import RED
-from maniml.mobject.geometry import Circle
-from maniml.mobject.mobject import Mobject
-from maniml.mobject.geometry import Square
-from maniml.mobject.three_dimensions import Sphere
-from maniml.mobject.types.dot_cloud import DotCloud
-from maniml.mobject.types.point_cloud_mobject import PGroup
-from maniml.mobject.types.vectorized_mobject import VGroup
-from maniml.mobject.types.vectorized_mobject import VMobject
-from maniml.mobject.value_tracker import ValueTracker
-from maniml.scene.checkpoints import DERIVED_DATA_KEYS
-from maniml.scene.checkpoints import ledger_stale_attribute
-from maniml.scene.checkpoints import verify_ledger_enabled
+from manims.constants import RED
+from manims.mobject.geometry import Circle
+from manims.mobject.mobject import Mobject
+from manims.mobject.geometry import Square
+from manims.mobject.three_dimensions import Sphere
+from manims.mobject.types.dot_cloud import DotCloud
+from manims.mobject.types.point_cloud_mobject import PGroup
+from manims.mobject.types.vectorized_mobject import VGroup
+from manims.mobject.types.vectorized_mobject import VMobject
+from manims.mobject.value_tracker import ValueTracker
+from manims.scene.checkpoints import DERIVED_DATA_KEYS
+from manims.scene.checkpoints import ledger_stale_attribute
+from manims.scene.checkpoints import verify_ledger_enabled
 
 
 class RevisionBumps(unittest.TestCase):
@@ -194,7 +194,7 @@ class CopyLess(unittest.TestCase):
     def test_a_glyph_copy_shares_its_svg_path_and_owns_its_points(self):
         import copy
         import svgelements as se
-        from maniml.mobject.svg.svg_mobject import VMobjectFromSVGPath
+        from manims.mobject.svg.svg_mobject import VMobjectFromSVGPath
         glyph = VMobjectFromSVGPath(se.Path("M 0 0 L 1 0 L 1 1 Z"))
         twin = copy.deepcopy(glyph)
         self.assertIs(twin.path_obj, glyph.path_obj)
@@ -285,15 +285,15 @@ class VerifyComparison(unittest.TestCase):
         self.assertEqual(ledger_stale_attribute(live, frozen, memo), "submobjects")
 
     def test_verify_mode_reads_the_environment(self):
-        old = os.environ.pop("MANIML_VERIFY_LEDGER", None)
+        old = os.environ.pop("MANIMS_VERIFY_LEDGER", None)
         try:
             self.assertFalse(verify_ledger_enabled())
-            os.environ["MANIML_VERIFY_LEDGER"] = "1"
+            os.environ["MANIMS_VERIFY_LEDGER"] = "1"
             self.assertTrue(verify_ledger_enabled())
         finally:
-            os.environ.pop("MANIML_VERIFY_LEDGER", None)
+            os.environ.pop("MANIMS_VERIFY_LEDGER", None)
             if old is not None:
-                os.environ["MANIML_VERIFY_LEDGER"] = old
+                os.environ["MANIMS_VERIFY_LEDGER"] = old
 
 
 if __name__ == "__main__":
@@ -306,13 +306,13 @@ if __name__ == "__main__":
 import tempfile
 import textwrap
 
-from maniml.__main__ import load_scene_module
-from maniml.scene.checkpoints import CheckpointLedger
-from maniml.scene.checkpoints import LedgerStale
-from maniml.scene.checkpoints import deepcopy_namespace
+from manims.__main__ import load_scene_module
+from manims.scene.checkpoints import CheckpointLedger
+from manims.scene.checkpoints import LedgerStale
+from manims.scene.checkpoints import deepcopy_namespace
 
 LEDGER_SCENE = textwrap.dedent('''\
-    from maniml import *
+    from manims import *
 
     class LedgerScene(Scene):
         def construct(self):
@@ -463,7 +463,7 @@ class LedgerReuse(LedgerSceneTest):
         self.assertLess(len(distinct), sum(per_checkpoint) * 0.6,
                         f"frozen mobjects per checkpoint {per_checkpoint}, distinct {len(distinct)}")
         gc.collect()   # mobject graphs are cyclic; entries die with their live object
-        from maniml.scene.checkpoints import _closure
+        from manims.scene.checkpoints import _closure
         live_mobjects = set()
         tops = [v for v in self.scene._live_namespace.values() if isinstance(v, Mobject)]
         for top in (*tops, *self.scene.mobjects):
@@ -477,7 +477,7 @@ class LedgerReuse(LedgerSceneTest):
 
 
 EMPTY_PATH_STYLE_SCENE = textwrap.dedent('''\
-    from maniml import *
+    from manims import *
 
     class EmptyPathStyleScene(Scene):
         def construct(self):
@@ -509,7 +509,7 @@ class EmptyPathStyleIsCheckpointState(LedgerSceneTest):
         self.assertAlmostEqual(outline.get_fill_opacity(), 0.7, places=6)
 
     def test_the_checkpoints_saved_after_the_writes_hold_them(self):
-        with patch.dict(os.environ, {"MANIML_VERIFY_LEDGER": "1"}):
+        with patch.dict(os.environ, {"MANIMS_VERIFY_LEDGER": "1"}):
             self.run_to(3)
         self.assertEqual(self.scene.current_animation_index, 3)
         first, styled, behind = (self.cp(index, 'outline') for index in (1, 2, 3))
@@ -521,7 +521,7 @@ class EmptyPathStyleIsCheckpointState(LedgerSceneTest):
         self.assertTrue(behind.stroke_behind)
 
     def test_a_seek_back_and_replay_draws_the_style(self):
-        with patch.dict(os.environ, {"MANIML_VERIFY_LEDGER": "1"}):
+        with patch.dict(os.environ, {"MANIMS_VERIFY_LEDGER": "1"}):
             self.run_to(4)
             self.scene._restore_checkpoint_for_display(2)
             self.scene.run_next_animation()
@@ -534,7 +534,7 @@ class EmptyPathStyleIsCheckpointState(LedgerSceneTest):
 
 
 FOLLOW_SCENE = textwrap.dedent('''\
-    from maniml import *
+    from manims import *
 
     class FollowScene(Scene):
         def construct(self):
@@ -563,7 +563,7 @@ class AHandedBackObjectPointsIntoTheThawedGraph(LedgerSceneTest):
         # 'follow': a live object is handed back only when its submobjects
         # and references are the very objects standing in for its frozen
         # copy's.
-        with patch.dict(os.environ, {"MANIML_VERIFY_LEDGER": "1"}):
+        with patch.dict(os.environ, {"MANIMS_VERIFY_LEDGER": "1"}):
             self.run_to(3)
             self.scene._restore_checkpoint_for_display(1)
             self.scene._restore_checkpoint_for_display(2)
@@ -576,23 +576,23 @@ class AHandedBackObjectPointsIntoTheThawedGraph(LedgerSceneTest):
 class VerifyModeCatchesABypass(unittest.TestCase):
     def test_a_clean_reuse_is_silent_under_verify(self):
         import svgelements as se
-        from maniml.mobject.svg.svg_mobject import VMobjectFromSVGPath
-        from maniml.mobject.geometry import Arrow
+        from manims.mobject.svg.svg_mobject import VMobjectFromSVGPath
+        from manims.mobject.geometry import Arrow
         ledger = CheckpointLedger()
         group = VGroup(Square().set_color("#ff0000"), Circle(), Arrow())
         group.generate_target()
         glyph = VMobjectFromSVGPath(se.Path("M 0 0 L 1 0 L 1 1 Z"))
         ns = {'group': group, 'glyph': glyph, 'tracker': ValueTracker(2.0), 'dots': [DotCloud(), Square()]}
         first = deepcopy_namespace(ns, ledger=ledger, mode="freeze")
-        old = os.environ.get("MANIML_VERIFY_LEDGER")
-        os.environ["MANIML_VERIFY_LEDGER"] = "1"
+        old = os.environ.get("MANIMS_VERIFY_LEDGER")
+        os.environ["MANIMS_VERIFY_LEDGER"] = "1"
         try:
             second = deepcopy_namespace(ns, ledger=ledger, mode="freeze")
         finally:
             if old is None:
-                os.environ.pop("MANIML_VERIFY_LEDGER", None)
+                os.environ.pop("MANIMS_VERIFY_LEDGER", None)
             else:
-                os.environ["MANIML_VERIFY_LEDGER"] = old
+                os.environ["MANIMS_VERIFY_LEDGER"] = old
         for name in ('group', 'glyph', 'tracker'):
             self.assertIs(first[name], second[name], name)
         self.assertIs(first['dots'][0], second['dots'][0])
@@ -631,17 +631,17 @@ class VerifyModeCatchesABypass(unittest.TestCase):
         ns = {'anchor': anchor}
         deepcopy_namespace(ns, ledger=ledger, mode="freeze")
         anchor.data["point"][0] += 1        # bypasses every mutator: no bump
-        old = os.environ.get("MANIML_VERIFY_LEDGER")
-        os.environ["MANIML_VERIFY_LEDGER"] = "1"
+        old = os.environ.get("MANIMS_VERIFY_LEDGER")
+        os.environ["MANIMS_VERIFY_LEDGER"] = "1"
         try:
             with self.assertRaises(LedgerStale) as caught:
                 deepcopy_namespace(ns, ledger=ledger, mode="freeze")
             self.assertIn("data.point", str(caught.exception))
         finally:
             if old is None:
-                os.environ.pop("MANIML_VERIFY_LEDGER", None)
+                os.environ.pop("MANIMS_VERIFY_LEDGER", None)
             else:
-                os.environ["MANIML_VERIFY_LEDGER"] = old
+                os.environ["MANIMS_VERIFY_LEDGER"] = old
         # Without verify mode the stale copy would have been reused silently;
         # with the bump it is copied afresh either way.
         anchor.note_changed_data()
@@ -691,7 +691,7 @@ class FrontierSkipsTheThaw(LedgerSceneTest):
 # Reuse on thaw (2026-09-11): a step back copies what changed, not the scene.
 
 PARTIAL_SCENE = textwrap.dedent('''\
-    from maniml import *
+    from manims import *
 
     class PartialScene(Scene):
         def construct(self):
@@ -733,7 +733,7 @@ class ThawReuse(LedgerSceneTest):
         self.assertIs(self.scene._live_namespace['group'], first)
 
     def test_a_reuse_is_counted_and_a_static_step_back_copies_almost_nothing(self):
-        from maniml.performance import performance
+        from manims.performance import performance
         self.run_to(4)
         performance.enabled = True
         performance._counters.clear()
@@ -793,14 +793,14 @@ class ThawReusePartial(unittest.TestCase):
     def test_a_raw_write_without_a_bump_is_named_on_thaw_under_verify(self):
         b = self.scene._live_namespace['b']
         b.get_points()[0] += np.array([0.5, 0, 0])   # bypasses the revision counter
-        old = os.environ.get("MANIML_VERIFY_LEDGER")
-        os.environ["MANIML_VERIFY_LEDGER"] = "1"
+        old = os.environ.get("MANIMS_VERIFY_LEDGER")
+        os.environ["MANIMS_VERIFY_LEDGER"] = "1"
         try:
             with self.assertRaises(LedgerStale) as raised:
                 self.scene._restore_checkpoint_for_display(1)
         finally:
             if old is None:
-                os.environ.pop("MANIML_VERIFY_LEDGER", None)
+                os.environ.pop("MANIMS_VERIFY_LEDGER", None)
             else:
-                os.environ["MANIML_VERIFY_LEDGER"] = old
+                os.environ["MANIMS_VERIFY_LEDGER"] = old
         self.assertIn("'data.point'", str(raised.exception))

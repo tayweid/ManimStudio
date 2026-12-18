@@ -3,12 +3,12 @@ requires = ["setuptools>=77.0", "wheel", "setuptools-rust==1.13.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "maniml"
+name = "manims"
 version = "0.0.1"
 description = "Animation engine for explanatory math videos with a shared WebGPU renderer"
 readme = "README.md"
 authors = [
-    {name = "maniml Contributors"},
+    {name = "manims Contributors"},
 ]
 license = "MIT"
 license-files = ["LICENSE", "LICENSE.community", "tools/lyon_fill/THIRD_PARTY_LICENSES.txt",
@@ -45,7 +45,7 @@ dependencies = [
     "svgelements>=1.0.0",
     "isosurfaces>=0.1.0",
     "manimpango>=0.4.0",
-    # maniml uses the new websockets.asyncio implementation added in 13.0.
+    # manims uses the new websockets.asyncio implementation added in 13.0.
     "websockets>=13.0",
     "fonttools>=4.0.0",
     "wgpu>=0.32",
@@ -64,7 +64,7 @@ gl = [
 [dependency-groups]
 dev = [
     # scipy and matplotlib left the dependencies on 2026-09-30 (the trim);
-    # the tests still hold maniml's replacements to scipy's numbers, and
+    # the tests still hold manims's replacements to scipy's numbers, and
     # test_fill_paint's reference interpolates with it.
     "scipy>=1.5.0",
     "matplotlib>=3.0.0",
@@ -91,22 +91,22 @@ Repository = "https://github.com/tayweid/ManimStudio.git"
 Changelog = "https://github.com/tayweid/ManimStudio/blob/main/CHANGELOG.md"
 
 [project.scripts]
-manims = "maniml.__main__:main"
-maniml = "maniml.__main__:main"
+manims = "manims.__main__:main"
+maniml = "manims.__main__:main"
 
 [tool.setuptools.packages.find]
-include = ["maniml*"]  # never ship tests/ or example_scenes/
+include = ["manims*", "maniml"]  # never ship tests/ or example_scenes/
 
 [[tool.setuptools-rust.ext-modules]]
 # A C ABI loaded through ctypes; no Python API or Python binding crate.
-target = "maniml.web.maniml_lyon_fill"
+target = "manims.web.manims_lyon_fill"
 path = "tools/lyon_fill/Cargo.toml"
 binding = "NoBinding"
 cargo-manifest-args = ["--locked"]
 debug = false
 
 [tool.setuptools.package-data]
-maniml = [
+manims = [
     "*.yml",
     "rendering/shaders/**/*.glsl",
     "rendering/shaders/*.glsl",

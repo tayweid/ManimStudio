@@ -20,10 +20,10 @@ import numpy as np
 
 from benchmarks.generated_output import QueueObserver, StageObserver
 from benchmarks.renderer_timing import completion_distribution
-from maniml.constants import BLUE, GREEN, RED
-from maniml.mobject.geometry import RegularPolygon
-from maniml.web import geometry, triangle_scene, winding_geometry
-from maniml.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+from manims.constants import BLUE, GREEN, RED
+from manims.mobject.geometry import RegularPolygon
+from manims.web import geometry, triangle_scene, winding_geometry
+from manims.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
 from tests.renderer_fixtures import build_scene
 
 
@@ -79,7 +79,7 @@ def wire_metadata(message, header, payload):
 def wire_sample(scene, variant, cache, stages, *, retained="0"):
     stages.reset()
     # The whole-frame path unless ``retained`` is "1" (gpu_borders.sample).
-    with patch.dict("os.environ", MANIML_RETAINED_FRAME=retained):
+    with patch.dict("os.environ", MANIMS_RETAINED_FRAME=retained):
         started = perf_counter()
         message = serialize_scene(scene, cache, renderer=variant)
         serialized = perf_counter()
@@ -144,8 +144,8 @@ def affine_interior_probe(pictures, scene):
 
 
 def gpu_control(kind, count, warmups, stages, output):
-    from maniml.camera.native_gl_camera import NativeGLCamera
-    from maniml.web.wgpu_renderer import WgpuRenderer
+    from manims.camera.native_gl_camera import NativeGLCamera
+    from manims.web.wgpu_renderer import WgpuRenderer
     from tests.winding_reference_renderer import WgpuRenderer as WindingRenderer
 
     scenes = {name: source_scene(kind) for name in VARIANTS}
@@ -235,11 +235,11 @@ def main():
         parser.error("samples must be positive and warmups nonnegative")
     args.output.mkdir(parents=True, exist_ok=True)
     stages = StageObserver()
-    paths = ["benchmarks/paint_retention.py", "maniml/web/generated_geometry.py",
-             "maniml/web/triangle_scene.py", "maniml/web/fill_paint.py", "maniml/web/wgpu_renderer.py",
-             "maniml/web/winding_geometry.py", "maniml/camera/native_gl_camera.py",
-             "maniml/rendering/shader_wrapper.py", "tests/winding_reference_renderer.py",
-             "maniml/web/static/wgsl/paint.wgsl"]
+    paths = ["benchmarks/paint_retention.py", "manims/web/generated_geometry.py",
+             "manims/web/triangle_scene.py", "manims/web/fill_paint.py", "manims/web/wgpu_renderer.py",
+             "manims/web/winding_geometry.py", "manims/camera/native_gl_camera.py",
+             "manims/rendering/shader_wrapper.py", "tests/winding_reference_renderer.py",
+             "manims/web/static/wgsl/paint.wgsl"]
     hashes = {name: sha256(Path(name).read_bytes()).hexdigest() for name in paths}
     report = {"recorded_utc": datetime.now(timezone.utc).isoformat(), "platform": platform.platform(),
         "python": platform.python_version(), "numpy": np.__version__, "source_files_sha256": hashes,

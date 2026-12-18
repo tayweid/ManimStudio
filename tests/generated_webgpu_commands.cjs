@@ -964,7 +964,7 @@ const cases = {
     await d.destroy();
     assert.ok(d.buffers.every(buffer => buffer.destroyed));
   },
-  // Real row-sourced frames (MANIML_PATCH_SOURCE=rows, docs/phase_b4_plan.md
+  // Real row-sourced frames (MANIMS_PATCH_SOURCE=rows, docs/phase_b4_plan.md
   // B5.1) beside the records' frame of the same scene: every row-sourced
   // batch's members finalized in one dispatch (B5.8) from the geometry and
   // paint the message carries, each batch's records or instances copied
@@ -1114,7 +1114,7 @@ const cases = {
     await d.destroy();
     assert.ok(d.buffers.every(buffer => buffer.destroyed));
   },
-  // Real Phase A frames under MANIML_PROGRAMS=strokes (docs/phase_b4_plan.md,
+  // Real Phase A frames under MANIMS_PROGRAMS=strokes (docs/phase_b4_plan.md,
   // B5.3): paths without fill as programs of every kind, each evaluated,
   // finalized and drawn as a stroke from its finalized instances, beside a
   // filled square's move, which is Phase A's own mesh and stroke; nothing is
@@ -1182,7 +1182,7 @@ const cases = {
       frames.push(new Uint8Array(data.buffer, data.byteOffset + offset, frame.len));
       offset += frame.len;
     }
-    const recording = globalThis.ManimlRecording.index(frames);
+    const recording = globalThis.ManimsRecording.index(frames);
     const d = await driver();
     const indices = [...frames.keys()];
     const order = [...indices, ...indices.slice().reverse(), ...indices.filter(i => i % 3 === 1), 0, indices.at(-1)];
@@ -1764,7 +1764,7 @@ const cases = {
       frames.push(new Uint8Array(data.buffer, data.byteOffset + offset, frame.len));
       offset += frame.len;
     }
-    const recording = globalThis.ManimlRecording.index(frames);
+    const recording = globalThis.ManimsRecording.index(frames);
     const d = await tracedDriver();
     for (const [index, bytes] of frames.entries()) {
       await d.renderer.render(bytes.slice().buffer);

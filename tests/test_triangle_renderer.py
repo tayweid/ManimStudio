@@ -1,6 +1,6 @@
 """Opt-in real-device checks for the A0 comparison harness, not production CI.
 
-Set MANIML_TEST_GPU=1 on a machine with the optional locked WebGPU dependencies.
+Set MANIMS_TEST_GPU=1 on a machine with the optional locked WebGPU dependencies.
 """
 
 import os
@@ -9,14 +9,14 @@ import unittest
 import numpy as np
 
 
-@unittest.skipUnless(os.environ.get("MANIML_TEST_GPU") == "1", "A0 real GPU check not requested")
+@unittest.skipUnless(os.environ.get("MANIMS_TEST_GPU") == "1", "A0 real GPU check not requested")
 class TriangleRendererGPU(unittest.TestCase):
-    @unittest.skipUnless(os.environ.get("MANIML_LYON_LIBRARY"), "optional Lyon helper not built")
+    @unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY"), "optional Lyon helper not built")
     def test_uniform_opacity_refresh_reaches_gpu_without_retessellation(self):
         from benchmarks.triangle_renderer import TrianglePrototype
         from benchmarks.triangle_scene import TriangleMeshCache, prepare_triangle_frame
-        from maniml.mobject.geometry import Square
-        from maniml.web.triangle_geometry import LyonFillTessellator
+        from manims.mobject.geometry import Square
+        from manims.web.triangle_geometry import LyonFillTessellator
         from tests.renderer_fixtures import build_scene
 
         square = Square(fill_opacity=.25, stroke_width=0)

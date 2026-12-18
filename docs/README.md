@@ -7,6 +7,10 @@ a review record, a measurement record or a field report, and each one has a
 status. When a document is superseded it stays for its evidence; it is not a
 source of current numbers or current direction.
 
+Older records use ManimLive for ManimStudio, `maniml` for `manims`,
+and `MANIML_*` for `MANIMS_*`. The shell config is now `app/manims.json`.
+The download site remains `maniml.tayweid.io`.
+
 ## Current
 
 | Document | What it is |

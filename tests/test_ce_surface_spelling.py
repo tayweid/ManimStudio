@@ -1,13 +1,13 @@
 """CE spells a parametric surface Surface(func, u_range, v_range, ...);
-maniml's Surface is GL's (colour first, uv_func a method). Both must build."""
+manims's Surface is GL's (colour first, uv_func a method). Both must build."""
 
 import unittest
 
 import numpy as np
 
-from maniml import BLUE_D, GREY, RED, Surface, Torus
-from maniml.mobject.types.surface import ParametricSurface
-from maniml.utils.color import color_to_rgb
+from manims import BLUE_D, GREY, RED, Surface, Torus
+from manims.mobject.types.surface import ParametricSurface
+from manims.utils.color import color_to_rgb
 
 
 def saddle(u, v):

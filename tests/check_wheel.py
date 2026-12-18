@@ -1,4 +1,4 @@
-"""Validate the contents and core metadata of a built maniml wheel."""
+"""Validate the contents and core metadata of a built manims wheel."""
 
 from __future__ import annotations
 
@@ -14,47 +14,49 @@ from zipfile import ZipFile
 # The frontend ships inside the wheel: that is what makes engine/UI skew
 # impossible, so a wheel missing any of it is broken rather than merely thin.
 REQUIRED_ASSETS = {
-    "maniml/web/static/app.html",
-    "maniml/web/static/shell.css",
-    "maniml/web/static/viewer.html",
+    "maniml/__init__.py",
+    "manims/_compat.py",
+    "manims/web/static/app.html",
+    "manims/web/static/shell.css",
+    "manims/web/static/viewer.html",
     # The bar both pages share: its menus, the folder, the update tile.
-    "maniml/web/static/bar.js",
-    "maniml/web/static/player.html",
-    "maniml/web/static/player.js",
-    "maniml/web/static/geometry_recording.js",
-    "maniml/web/static/webgpu.js",
-    "maniml/web/static/winding_webgpu.js",
-    "maniml/web/static/renderer_selection.js",
-    "maniml/web/winding_geometry.py",
-    "maniml/web/border_geometry.py",
-    "maniml/web/fill_paint.py",
-    "maniml/web/static/wgsl/paint.wgsl",
-    "maniml/web/static/wgsl/border_compute.wgsl",
-    "maniml/web/gpu_border_geometry.py",
-    "maniml/web/static/wgsl/resolve2.wgsl",
-    "maniml/web/generated_geometry.py",
-    "maniml/web/triangle_scene.py",
-    "maniml/web/triangle_geometry.py",
-    "maniml/web/wgpu_renderer.py",
-    "maniml/camera/native_gl_camera.py",
-    "maniml/rendering/shader_wrapper.py",
-    "maniml/rendering/gl_shaders.py",
+    "manims/web/static/bar.js",
+    "manims/web/static/player.html",
+    "manims/web/static/player.js",
+    "manims/web/static/geometry_recording.js",
+    "manims/web/static/webgpu.js",
+    "manims/web/static/winding_webgpu.js",
+    "manims/web/static/renderer_selection.js",
+    "manims/web/winding_geometry.py",
+    "manims/web/border_geometry.py",
+    "manims/web/fill_paint.py",
+    "manims/web/static/wgsl/paint.wgsl",
+    "manims/web/static/wgsl/border_compute.wgsl",
+    "manims/web/gpu_border_geometry.py",
+    "manims/web/static/wgsl/resolve2.wgsl",
+    "manims/web/generated_geometry.py",
+    "manims/web/triangle_scene.py",
+    "manims/web/triangle_geometry.py",
+    "manims/web/wgpu_renderer.py",
+    "manims/camera/native_gl_camera.py",
+    "manims/rendering/shader_wrapper.py",
+    "manims/rendering/gl_shaders.py",
     # sw.js is the kill switch for the worker the engine served until
     # 2026-10-01: a browser that installed it keeps running it until a
     # worker at the same URL retires it, so the file must ship. The icons
     # are the page's favicon and the shell's app icon.
-    "maniml/web/static/sw.js",
-    "maniml/web/static/icons/maniml-192.png",
-    "maniml/web/static/icons/maniml-512.png",
-    "maniml/utils/safe_text_cache.py",
+    "manims/web/static/sw.js",
+    "manims/web/static/icons/manims-192.png",
+    "manims/web/static/icons/manims-512.png",
+    "manims/utils/safe_text_cache.py",
 }
 REQUIRED_ASSETS.update(
-    f"maniml/web/static/winding_wgsl/{name}.wgsl"
+    f"manims/web/static/winding_wgsl/{name}.wgsl"
     for name in ("common", "fill", "blit", "composite", "stroke",
                  "surface", "image", "texsurface", "dot")
 )
 REQUIRED_ASSETS.update(
-    f"maniml/rendering/shaders/{folder}/{stage}.glsl"
+    f"manims/rendering/shaders/{folder}/{stage}.glsl"
     for folder, stages in (
         ("image", ("vert", "frag")),
         ("surface", ("vert", "frag")),
@@ -69,7 +71,7 @@ REQUIRED_ASSETS.update(
     for stage in stages
 )
 REQUIRED_ASSETS.update(
-    f"maniml/rendering/shaders/{name}.glsl"
+    f"manims/rendering/shaders/{name}.glsl"
     for name in ("simple_vert", "inserts/get_xyz_to_uv", "inserts/get_unit_normal",
                  "inserts/finalize_color", "inserts/complex_functions",
                  "inserts/emit_gl_Position")
@@ -77,13 +79,13 @@ REQUIRED_ASSETS.update(
 REQUIRED_LICENSES = {"LICENSE", "LICENSE.community", "THIRD_PARTY_LICENSES.txt",
                      "RUST_STANDARD_LIBRARY_LICENSES.html"}
 RETIRED_ASSETS = {
-    "maniml/web/static/gl.js",
+    "manims/web/static/gl.js",
     # The login agent and the installable page, retired 2026-10-01: a build/
     # tree setuptools reuses could ship them again.
-    "maniml/agent.py",
-    "maniml/web/static/manifest.webmanifest",
+    "manims/agent.py",
+    "manims/web/static/manifest.webmanifest",
 }
-RETIRED_PREFIXES = ("maniml/web/static/glsl/",)
+RETIRED_PREFIXES = ("manims/web/static/glsl/",)
 
 
 def check_wheel(path: Path) -> None:
@@ -96,7 +98,7 @@ def check_wheel(path: Path) -> None:
         if missing:
             raise SystemExit(f"wheel is missing packaged assets: {missing}")
         native_helpers = [name for name in names
-                          if name.startswith("maniml/web/maniml_lyon_fill")
+                          if name.startswith("manims/web/manims_lyon_fill")
                           and name.endswith((".so", ".pyd", ".dylib"))]
         if len(native_helpers) != 1:
             raise SystemExit("wheel must contain exactly one packaged Lyon helper")
@@ -122,7 +124,7 @@ def check_wheel(path: Path) -> None:
             raise SystemExit("wheel must contain exactly one METADATA file")
         metadata = Parser().parsestr(wheel.read(metadata_names[0]).decode("utf-8"))
 
-    if metadata["Name"] != "maniml":
+    if metadata["Name"] != "manims":
         raise SystemExit(f"unexpected package name: {metadata['Name']}")
     if metadata["Requires-Python"] != ">=3.11":
         raise SystemExit(
@@ -155,17 +157,17 @@ def check_native_loader(path: Path) -> None:
     This optional smoke test requires a wheel built for the executing host and
     NumPy in the interpreter's environment. It performs no install or rebuild.
     """
-    with TemporaryDirectory(prefix="maniml-wheel-native-") as directory:
+    with TemporaryDirectory(prefix="manims-wheel-native-") as directory:
         with ZipFile(path) as wheel:
             for name in wheel.namelist():
-                if name == "maniml/web/triangle_geometry.py" or (
-                    name.startswith("maniml/web/maniml_lyon_fill")
+                if name == "manims/web/triangle_geometry.py" or (
+                    name.startswith("manims/web/manims_lyon_fill")
                     and name.endswith((".so", ".pyd", ".dylib"))
                 ):
                     wheel.extract(name, directory)
-        module = Path(directory) / "maniml/web/triangle_geometry.py"
+        module = Path(directory) / "manims/web/triangle_geometry.py"
         # -I removes cwd/PYTHONPATH imports. Loading this single module by its
-        # extracted filename also avoids the installed maniml package entirely.
+        # extracted filename also avoids the installed manims package entirely.
         program = r'''
 import importlib.util
 import pathlib
@@ -189,14 +191,14 @@ for width, expected in ((0,16), (1,24.5)):
 print("extracted packaged Lyon loader: fill and border OK")
 '''
         environment = os.environ.copy()
-        environment.pop("MANIML_LYON_LIBRARY", None)
+        environment.pop("MANIMS_LYON_LIBRARY", None)
         subprocess.run([sys.executable, "-I", "-c", program, str(module)],
                        cwd=directory, env=environment, check=True)
 
 
 def check_native_gl(path: Path) -> None:
     """Capture with packaged GL from an extracted wheel, with tests unavailable."""
-    with TemporaryDirectory(prefix="maniml-wheel-gl-") as directory:
+    with TemporaryDirectory(prefix="manims-wheel-gl-") as directory:
         with ZipFile(path) as wheel:
             wheel.extractall(directory)
         program = r'''
@@ -212,9 +214,11 @@ class RejectTests(importlib.abc.MetaPathFinder):
 sys.meta_path.insert(0, RejectTests())
 sys.path.insert(0, str(root))
 import maniml
-from maniml import Camera, NativeGLCamera, Scene, ShaderWrapper, Square
-from maniml.rendering.shader_wrapper import ShaderWrapper as RealShaderWrapper
-assert pathlib.Path(maniml.__file__).resolve().is_relative_to(root)
+import manims
+assert maniml is manims
+from manims import Camera, NativeGLCamera, Scene, ShaderWrapper, Square
+from manims.rendering.shader_wrapper import ShaderWrapper as RealShaderWrapper
+assert pathlib.Path(manims.__file__).resolve().is_relative_to(root)
 assert ShaderWrapper is RealShaderWrapper
 assert Scene.camera_class is Camera
 camera = NativeGLCamera(resolution=(96, 64))
@@ -230,7 +234,7 @@ assert not any(name == "tests" or name.startswith("tests.") for name in sys.modu
 print("extracted packaged native GL: capture OK; Phase A remains default")
 '''
         environment = os.environ.copy()
-        environment.pop("MANIML_LYON_LIBRARY", None)
+        environment.pop("MANIMS_LYON_LIBRARY", None)
         subprocess.run([sys.executable, "-I", "-c", program, directory],
                        cwd=directory, env=environment, check=True)
 
@@ -240,9 +244,9 @@ def check_native_wgpu(path: Path) -> None:
 
     The CPU-border comparison uses the same installed public capture API with
     its explicit diagnostic selector. Neither path can import checkout tests,
-    benchmark helpers, an editable maniml, or an external Lyon override.
+    benchmark helpers, an editable manims, or an external Lyon override.
     """
-    with TemporaryDirectory(prefix="maniml-wheel-wgpu-") as directory:
+    with TemporaryDirectory(prefix="manims-wheel-wgpu-") as directory:
         with ZipFile(path) as wheel:
             wheel.extractall(directory)
         program = r'''
@@ -258,15 +262,15 @@ class RejectDevelopmentImports(importlib.abc.MetaPathFinder):
             raise AssertionError("wheel capture imported development code: " + fullname)
 sys.meta_path.insert(0, RejectDevelopmentImports())
 sys.path.insert(0, str(root))
-import maniml
-from maniml import Camera, Circle, Scene
-from maniml.web import gpu_border_geometry, wgpu_renderer
-assert pathlib.Path(maniml.__file__).resolve().is_relative_to(root)
+import manims
+from manims import Camera, Circle, Scene
+from manims.web import gpu_border_geometry, wgpu_renderer
+assert pathlib.Path(manims.__file__).resolve().is_relative_to(root)
 assert pathlib.Path(gpu_border_geometry.__file__).resolve().is_relative_to(root)
 assert pathlib.Path(wgpu_renderer.__file__).resolve().is_relative_to(root)
 assert Scene.camera_class is Camera
-assert "MANIML_BORDER_GENERATOR" not in os.environ
-assert "MANIML_LYON_LIBRARY" not in os.environ
+assert "MANIMS_BORDER_GENERATOR" not in os.environ
+assert "MANIMS_LYON_LIBRARY" not in os.environ
 shape = Circle(radius=.9, fill_color="#FF0000", fill_opacity=.5,
                fill_border_width=48, stroke_width=0)
 fields = ("point", "fill_rgba", "fill_border_width", "stroke_rgba", "stroke_width")
@@ -281,10 +285,10 @@ try:
     assert gpu._renderer._border_sources and gpu._renderer._border_outputs
     assert "border_compute" in gpu._renderer._modules
     helper = pathlib.Path(gpu._geometry_cache.triangle_tessellator.library_path).resolve()
-    assert helper.parent == root / "maniml/web", helper
+    assert helper.parent == root / "manims/web", helper
     np.testing.assert_allclose(pixels[72, 128], [255, 0, 0, 128], rtol=0, atol=1)
     np.testing.assert_array_equal(pixels[0, 0], [0, 0, 0, 0])
-    os.environ["MANIML_BORDER_GENERATOR"] = "cpu"
+    os.environ["MANIMS_BORDER_GENERATOR"] = "cpu"
     cpu.capture(shape)
     reference = np.asarray(cpu.get_image())
     assert cpu._geometry_cache.border_generator == "cpu"
@@ -293,7 +297,7 @@ try:
     assert [shape.data[name].tobytes() for name in fields] == source
     # Prove the default route emitted visible border coverage, rather than
     # merely uploading/dispatching an unused source buffer.
-    os.environ.pop("MANIML_BORDER_GENERATOR")
+    os.environ.pop("MANIMS_BORDER_GENERATOR")
     no_border = shape.copy().set_fill(border_width=0)
     gpu.capture(no_border)
     interior = np.asarray(gpu.get_image())
@@ -309,7 +313,7 @@ maximum = np.abs(pixels.astype(int) - reference.astype(int)).max()
 print(f"extracted packaged default WebGPU: GPU borders/straight alpha/source retention OK; CPU reference max RGBA difference {maximum}")
 '''
         environment = os.environ.copy()
-        for name in ("MANIML_LYON_LIBRARY", "MANIML_BORDER_GENERATOR", "MANIML_RENDERER"):
+        for name in ("MANIMS_LYON_LIBRARY", "MANIMS_BORDER_GENERATOR", "MANIMS_RENDERER"):
             environment.pop(name, None)
         subprocess.run([sys.executable, "-I", "-c", program, directory],
                        cwd=directory, env=environment, check=True)

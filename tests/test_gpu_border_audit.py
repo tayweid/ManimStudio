@@ -5,12 +5,12 @@ import os
 import unittest
 from unittest.mock import patch
 
-from maniml.mobject.geometry import Square
-from maniml.web.generated_geometry import serialize_generated_frame
-from maniml.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
-from maniml.web.gpu_border_geometry import BorderRecipeCache, indices_per_curve, readonly
-from maniml.web.triangle_geometry import LyonFillTessellator
-from maniml.web.triangle_scene import TriangleDraw, TriangleFrame, TriangleMeshCache, prepare_triangle_frame
+from manims.mobject.geometry import Square
+from manims.web.generated_geometry import serialize_generated_frame
+from manims.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+from manims.web.gpu_border_geometry import BorderRecipeCache, indices_per_curve, readonly
+from manims.web.triangle_geometry import LyonFillTessellator
+from manims.web.triangle_scene import TriangleDraw, TriangleFrame, TriangleMeshCache, prepare_triangle_frame
 from tests.renderer_fixtures import build_scene
 from tests.test_gpu_border_geometry import fill_part
 
@@ -159,7 +159,7 @@ class GpuBorderCacheAudit(unittest.TestCase):
         scene, cache = self.scene(gradient=True), GeometryCache()
         # The mesh path's recipes: Phase A's fill, named since the default's
         # is patches (2026-10-07).
-        with patch.dict(os.environ, MANIML_BORDER_GENERATOR="gpu", MANIML_FILL="meshes"):
+        with patch.dict(os.environ, MANIMS_BORDER_GENERATOR="gpu", MANIMS_FILL="meshes"):
             initial, _ = parse_geometry_message(serialize_scene(scene, cache, renderer="triangles"))
             self.assertTrue(initial["paint_data"])
             self.assertTrue(initial["border_data"])

@@ -223,11 +223,11 @@ async function loadStream(scene, name) {
   return { meta, spans, message };
 }
 
-// The driver as the viewer's selection holds it; ManimlWGPU is made and
+// The driver as the viewer's selection holds it; ManimsWGPU is made and
 // destroyed around each play, as a page load makes it.
 function page() {
-  const driver = { init: async () => {}, destroy: async () => {}, render: bytes => ManimlWGPU.render(bytes) };
-  return new window.ManimlRendererSelection(document.getElementById("stage"),
+  const driver = { init: async () => {}, destroy: async () => {}, render: bytes => ManimsWGPU.render(bytes) };
+  return new window.ManimsRendererSelection(document.getElementById("stage"),
     { triangles: driver, phase_a: driver, phase_b: driver });
 }
 
@@ -240,8 +240,8 @@ async function play(scene, name, mode, into) {
   const { spans, message } = await loadStream(scene, name);
   const errorsBefore = device.errors.length;
   let misses = 0;
-  ManimlWGPU.onCacheMiss = () => { misses += 1; };
-  await ManimlWGPU.init(document.getElementById("stage"));
+  ManimsWGPU.onCacheMiss = () => { misses += 1; };
+  await ManimsWGPU.init(document.getElementById("stage"));
   const selection = page();
   await selection.select(rendererOf(await message(spans.findIndex(span => span !== null))));
   const gpu = device.current;
@@ -273,8 +273,8 @@ async function play(scene, name, mode, into) {
       row.stamped_page.push(returned - began);
     }
   }
-  await ManimlWGPU.destroy();
-  ManimlWGPU.onCacheMiss = null;
+  await ManimsWGPU.destroy();
+  ManimsWGPU.onCacheMiss = null;
   if (misses) throw new Error(`${name}: ${misses} cache misses`);
   return device.errors.length - errorsBefore;
 }

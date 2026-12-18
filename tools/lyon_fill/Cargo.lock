@@ -68,7 +68,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "maniml-lyon-fill"
+name = "manims-lyon-fill"
 version = "0.1.0"
 dependencies = [
  "lyon_tessellation",

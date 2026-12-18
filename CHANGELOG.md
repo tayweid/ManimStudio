@@ -1,9 +1,17 @@
 # Changelog
 
-Notable user-facing changes are recorded here. ManimLive is currently alpha;
+Notable user-facing changes are recorded here. ManimStudio is currently alpha;
 interfaces may still change before the first public release.
 
 ## Unreleased
+
+### ManimStudio
+
+- ManimLive is now ManimStudio. Install ManimStudio.app once from
+  `maniml.tayweid.io` to switch to the new app.
+- Use `manims` for the command and Python imports. Existing `maniml`
+  commands and imports still work. The engine reads `MANIML_*` settings
+  when the corresponding `MANIMS_*` setting is absent.
 
 ### Scenes and plots
 

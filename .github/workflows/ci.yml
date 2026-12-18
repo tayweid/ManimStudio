@@ -48,7 +48,7 @@ jobs:
         run: uv sync --locked --extra gl
 
       - name: Compile Python sources
-        run: uv run --locked python -m compileall -q maniml tests
+        run: uv run --locked python -m compileall -q manims tests
 
       - name: Run display-independent hardening tests
         # YAML folding keeps the test list readable while executing one command.
@@ -127,12 +127,12 @@ jobs:
       # frame keeps (docs/phase_b4_plan.md, B4.5).
       - name: Run the serializer's pin with the retained frame off
         env:
-          MANIML_RETAINED_FRAME: "0"
+          MANIMS_RETAINED_FRAME: "0"
         run: uv run --locked python -m unittest tests.test_retained_frame tests.test_generated_geometry
 
       - name: Run the serializer's pin under verification
         env:
-          MANIML_VERIFY_LEDGER: "1"
+          MANIMS_VERIFY_LEDGER: "1"
         run: uv run --locked python -m unittest tests.test_retained_frame tests.test_generated_geometry
 
       - name: Audit locked dependencies
@@ -149,7 +149,7 @@ jobs:
         if: matrix.python == '3.14'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: maniml-distributions
+          name: manims-distributions
           path: dist/
           if-no-files-found: error
 
@@ -183,7 +183,7 @@ jobs:
           rustup toolchain install 1.97.0 --profile minimal
           rustup default 1.97.0
 
-      - name: Install maniml
+      - name: Install manims
         run: uv sync --locked --no-dev --extra gl
 
       - name: Run logic and headless integration tests

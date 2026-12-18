@@ -6,10 +6,10 @@ from unittest.mock import patch
 
 import numpy as np
 
-from maniml import Circle, Text, VGroup
-from maniml.animation.creation import (
+from manims import Circle, Text, VGroup
+from manims.animation.creation import (
     AddTextLetterByLetter, AddTextWordByWord, DrawBorderThenFill, Unwrite, Write)
-from maniml.utils.rate_functions import linear, there_and_back
+from manims.utils.rate_functions import linear, there_and_back
 
 
 def glyph():
@@ -26,7 +26,7 @@ class CreationInterpolationTests(unittest.TestCase):
         # pending program, which also refreshes the derived base_normal
         # column the CPU path leaves as it was, so the rows' bytes differ
         # where the pixels do not. The programs have their own tests.
-        cls.enterClassContext(patch.dict(os.environ, MANIML_PROGRAMS="off"))
+        cls.enterClassContext(patch.dict(os.environ, MANIMS_PROGRAMS="off"))
 
     def test_fill_changes_paint_without_moving_complete_point_arrays(self):
         mob = glyph()
@@ -172,9 +172,9 @@ class LetterByLetterTests(unittest.TestCase):
     2026-09-09)."""
 
     def test_the_name_is_exported(self):
-        import maniml
-        self.assertIs(maniml.AddTextLetterByLetter, AddTextLetterByLetter)
-        self.assertIn('AddTextLetterByLetter', maniml.__all__)
+        import manims
+        self.assertIs(manims.AddTextLetterByLetter, AddTextLetterByLetter)
+        self.assertIn('AddTextLetterByLetter', manims.__all__)
         self.assertIsNot(AddTextLetterByLetter, AddTextWordByWord)
 
     def test_glyphs_appear_one_per_step(self):

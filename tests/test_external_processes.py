@@ -6,9 +6,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from maniml.scene.scene_file_writer import FFmpegError, SceneFileWriter
-from maniml.utils.sounds import play_sound
-from maniml.utils.tex_file_writing import (
+from manims.scene.scene_file_writer import FFmpegError, SceneFileWriter
+from manims.utils.sounds import play_sound
+from manims.utils.tex_file_writing import (
     DVISVGM_TIMEOUT,
     TEX_COMPILATION_TIMEOUT,
     LatexError,
@@ -24,7 +24,7 @@ class TeXProcessTests(unittest.TestCase):
     def render_uncached(self):
         return full_tex_to_svg.__wrapped__("content", message="")
 
-    @patch("maniml.utils.tex_file_writing.subprocess.run")
+    @patch("manims.utils.tex_file_writing.subprocess.run")
     def test_bounded_tools_and_successful_svg(self, run):
         run.side_effect = [
             completed(),
@@ -42,21 +42,21 @@ class TeXProcessTests(unittest.TestCase):
             self.assertNotIn("shell", call.kwargs)
             self.assertEqual(call.kwargs["encoding"], "utf-8")
 
-    @patch("maniml.utils.tex_file_writing.subprocess.run")
+    @patch("manims.utils.tex_file_writing.subprocess.run")
     def test_missing_compiler_has_actionable_error(self, run):
         run.side_effect = FileNotFoundError("latex")
 
         with self.assertRaisesRegex(LatexError, "latex executable was not found"):
             self.render_uncached()
 
-    @patch("maniml.utils.tex_file_writing.subprocess.run")
+    @patch("manims.utils.tex_file_writing.subprocess.run")
     def test_compiler_timeout_is_reported(self, run):
         run.side_effect = subprocess.TimeoutExpired("latex", 120)
 
         with self.assertRaisesRegex(LatexError, "timed out after 120 seconds"):
             self.render_uncached()
 
-    @patch("maniml.utils.tex_file_writing.subprocess.run")
+    @patch("manims.utils.tex_file_writing.subprocess.run")
     def test_dvisvgm_failure_is_not_cached_as_svg(self, run):
         run.side_effect = [
             completed(),
@@ -66,7 +66,7 @@ class TeXProcessTests(unittest.TestCase):
         with self.assertRaisesRegex(LatexError, "dvisvgm conversion failed"):
             self.render_uncached()
 
-    @patch("maniml.utils.tex_file_writing.subprocess.run")
+    @patch("manims.utils.tex_file_writing.subprocess.run")
     def test_empty_dvisvgm_output_is_rejected(self, run):
         run.side_effect = [completed(), completed(stdout="")]
 
@@ -85,7 +85,7 @@ class FFmpegProcessTests(unittest.TestCase):
         writer._movie_staging_dir = None
         return writer
 
-    @patch("maniml.scene.scene_file_writer.os.replace")
+    @patch("manims.scene.scene_file_writer.os.replace")
     def test_completed_movie_is_promoted_only_after_success(self, replace):
         writer = self.writer()
         process = MagicMock()
@@ -99,7 +99,7 @@ class FFmpegProcessTests(unittest.TestCase):
         replace.assert_called_once_with("movie_temp.mp4", "movie.mp4")
         self.assertIsNone(writer.writing_process)
 
-    @patch("maniml.scene.scene_file_writer.os.replace")
+    @patch("manims.scene.scene_file_writer.os.replace")
     def test_failed_movie_is_not_promoted(self, replace):
         writer = self.writer()
         process = MagicMock()
@@ -113,7 +113,7 @@ class FFmpegProcessTests(unittest.TestCase):
         replace.assert_not_called()
         self.assertIsNone(writer.writing_process)
 
-    @patch("maniml.scene.scene_file_writer.sp.Popen")
+    @patch("manims.scene.scene_file_writer.sp.Popen")
     def test_missing_ffmpeg_has_actionable_error(self, popen):
         writer = self.writer()
         writer.ffmpeg_bin = "missing-ffmpeg"
@@ -130,7 +130,7 @@ class FFmpegProcessTests(unittest.TestCase):
         with self.assertRaisesRegex(FFmpegError, "Could not start ffmpeg"):
             writer.open_movie_pipe("movie.mp4")
 
-    @patch("maniml.scene.scene_file_writer.sp.Popen")
+    @patch("manims.scene.scene_file_writer.sp.Popen")
     def test_movie_staging_does_not_touch_legacy_temp_name(self, popen):
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)
@@ -159,7 +159,7 @@ class FFmpegProcessTests(unittest.TestCase):
             writer.abort()
             self.assertFalse(staging_dir.exists())
 
-    @patch("maniml.scene.scene_file_writer.sp.Popen")
+    @patch("manims.scene.scene_file_writer.sp.Popen")
     def test_movie_pipe_tags_bt709(self, popen):
         # Untagged H.264 is converted with swscale's BT.601 default and
         # decoded by browsers as BT.709, so recorded colours drift from the
@@ -243,8 +243,8 @@ class FFmpegProcessTests(unittest.TestCase):
             self.assertEqual(process.wait.call_count, 2)
             self.assertFalse(staging_dir.exists())
 
-    @patch("maniml.scene.scene_file_writer.AudioSegment.silent")
-    @patch("maniml.scene.scene_file_writer.sp.run")
+    @patch("manims.scene.scene_file_writer.AudioSegment.silent")
+    @patch("manims.scene.scene_file_writer.sp.run")
     def test_audio_mux_staging_does_not_touch_user_files(self, run, silent):
         with tempfile.TemporaryDirectory() as directory:
             directory = Path(directory)
@@ -292,9 +292,9 @@ class FFmpegProcessTests(unittest.TestCase):
 
 
 class SoundProcessTests(unittest.TestCase):
-    @patch("maniml.utils.sounds.subprocess.Popen")
-    @patch("maniml.utils.sounds.platform.system", return_value="Windows")
-    @patch("maniml.utils.sounds.get_full_sound_file_path")
+    @patch("manims.utils.sounds.subprocess.Popen")
+    @patch("manims.utils.sounds.platform.system", return_value="Windows")
+    @patch("manims.utils.sounds.get_full_sound_file_path")
     def test_windows_filename_is_data_not_powershell_source(
         self, find_sound, _system, popen
     ):
@@ -306,7 +306,7 @@ class SoundProcessTests(unittest.TestCase):
         command = popen.call_args.args[0]
         kwargs = popen.call_args.kwargs
         self.assertNotIn(str(suspicious_path), " ".join(command))
-        self.assertEqual(kwargs["env"]["MANIML_SOUND_FILE"], str(suspicious_path))
+        self.assertEqual(kwargs["env"]["MANIMS_SOUND_FILE"], str(suspicious_path))
         self.assertNotIn("shell", kwargs)
 
 

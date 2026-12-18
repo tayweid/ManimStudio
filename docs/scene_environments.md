@@ -30,10 +30,10 @@ from manim import *
 The packages the scene imports are pinned exactly (`uv add --script
 --bounds exact`); everything underneath is held by the date stamp, which
 the resolver treats as the end of time. No lock file, nothing beside the
-file. It is comments, so ManimCE, bare Python and `maniml scene.py` on a
+file. It is comments, so ManimCE, bare Python and `manims scene.py` on a
 machine without uv read past it. A file without a header is a file as
 before; nothing is written until a package is added. The floor is
-maniml's own (`environment.REQUIRES_PYTHON`, held to `pyproject.toml` by
+manims's own (`environment.REQUIRES_PYTHON`, held to `pyproject.toml` by
 `tests/test_environment.py`), not the engine's minor version as Knuth
 writes: the scene runs on the engine's interpreter whatever the header
 says, and a header written beside a 3.14 checkout must still build for the
@@ -41,26 +41,26 @@ app's 3.13.
 
 ## How a scene runs with it
 
-`maniml/environment.py`, standard library only. The scene loader
+`manims/environment.py`, standard library only. The scene loader
 (`__main__.load_scene_module`, which every load and reload goes through)
 calls `activate(path)` before the file's imports run: when the file has a
 header, `uv sync --script <file> --python <the engine's interpreter>`
 builds the environment in uv's store (`~/.cache/uv/environments-v2/`),
 `uv python find --script` names it, and its site-packages goes first on
-`sys.path`. The header's packages come from there; maniml and its own
+`sys.path`. The header's packages come from there; manims and its own
 dependencies come from the engine as before. A reload with the same header
 costs one file read; a changed header syncs again; a removed header drops
 the path.
 
 **Layered, not run inside.** Knuth starts its kernel *on* the document's
 interpreter, with a shim exposing only the `knuth` package, because the
-kernel is standard library. maniml is not: numpy, wgpu, manimpango and
+kernel is standard library. manims is not: numpy, wgpu, manimpango and
 the compiled Lyon helper would have to be in every scene's environment,
 built for its Python, and a scene file could not then be opened by an
-app without rebuilding them. Layering keeps one maniml per machine, and a
+app without rebuilding them. Layering keeps one manims per machine, and a
 file without a header costs nothing. The cost is that a header's
 packages win over the engine's on a conflict (a header pinning an older
-numpy runs maniml on it); by design, the header is the truth, and the
+numpy runs manims on it); by design, the header is the truth, and the
 engine's pins are a range.
 
 The app (`web/app.py`, `_start`) syncs the environment itself before it

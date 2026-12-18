@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from maniml.web import triangle_scene
+from manims.web import triangle_scene
 from benchmarks.triangle_scene import (
     TriangleDraw,
     TriangleMeshCache,
@@ -24,21 +24,21 @@ from benchmarks.triangle_scene import (
     projection_matrix,
     world_to_pixel,
 )
-from maniml.constants import BLUE, GREEN, RED, WHITE, YELLOW
-from maniml.mobject.geometry import Circle, Square
-from maniml.mobject.types.vectorized_mobject import VMobject
-from maniml.utils.color import color_to_rgb
-from maniml.web.triangle_geometry import LyonFillTessellator, _packaged_library
-from maniml.web.geometry import SURFACE_DTYPE
+from manims.constants import BLUE, GREEN, RED, WHITE, YELLOW
+from manims.mobject.geometry import Circle, Square
+from manims.mobject.types.vectorized_mobject import VMobject
+from manims.utils.color import color_to_rgb
+from manims.web.triangle_geometry import LyonFillTessellator, _packaged_library
+from manims.web.geometry import SURFACE_DTYPE
 from tests.renderer_fixtures import (
     build_scene, closed_contours, concave_quad, get_fixture, renderer_cases,
 )
 
 # These tests write into public arrays directly, on purpose, to prove the
-# byte comparison sees the edit. That comparison is the MANIML_RENDER_CACHE=bytes
+# byte comparison sees the edit. That comparison is the MANIMS_RENDER_CACHE=bytes
 # policy, and the verify mode of the default revision policy; the revision
 # contract itself is covered by tests/test_render_cache_revision.py.
-bytes_policy = patch.dict(os.environ, {"MANIML_RENDER_CACHE": "bytes"})
+bytes_policy = patch.dict(os.environ, {"MANIMS_RENDER_CACHE": "bytes"})
 
 
 def _camera_pixels(points, camera):
@@ -101,7 +101,7 @@ def _max_boundary_error(path, draw, camera):
 
 class TriangleProjectionReuse(unittest.TestCase):
     def test_contour_reuse_requires_exact_points_and_the_same_builtin_rule(self):
-        from maniml.web.triangle_scene import _MeshSource
+        from manims.web.triangle_scene import _MeshSource
         path = Circle()
         first = _MeshSource.read(path).frozen()
         same = _MeshSource.read(path, previous=first)
@@ -123,7 +123,7 @@ class TriangleProjectionReuse(unittest.TestCase):
 
     def test_shared_hull_bounds_charge_both_plane_fit_and_flattening(self):
         from types import SimpleNamespace
-        from maniml.web.triangle_scene import _MeshGeometry, planar_projection_error
+        from manims.web.triangle_scene import _MeshGeometry, planar_projection_error
         scene = build_scene(resolution=(960, 540))
         points = np.array([[-1.3, -.4, 0], [.2, .7, 0], [1.4, -.3, 0]])
         basis = np.eye(3)[:2]
@@ -145,7 +145,7 @@ class TriangleProjectionReuse(unittest.TestCase):
                 self.assertLess(shared, separate * 1.00001 + 1e-12)
 
     def test_projection_scratch_keys_actual_camera_values_and_supports_nested_views(self):
-        from maniml.web.triangle_scene import _projection_state
+        from manims.web.triangle_scene import _projection_state
         scene = build_scene()
         scene.camera.refresh_uniforms()
         uniforms = {**scene.camera.uniforms, "view": list(scene.camera.uniforms["view"])}
@@ -335,7 +335,7 @@ class TriangleSceneCapabilityGate(unittest.TestCase):
         tessellator.tessellate.assert_not_called()
 
 
-@unittest.skipUnless(os.environ.get("MANIML_LYON_LIBRARY") or _packaged_library(),
+@unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY") or _packaged_library(),
                      "Lyon helper is neither packaged nor explicitly built")
 class TriangleSceneMeshes(unittest.TestCase):
     @classmethod
@@ -443,7 +443,7 @@ class TriangleSceneMeshes(unittest.TestCase):
         np.testing.assert_array_equal(_covered(last, probes), [True, False])
 
 
-@unittest.skipUnless(os.environ.get("MANIML_LYON_LIBRARY") or _packaged_library(),
+@unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY") or _packaged_library(),
                      "Lyon helper is neither packaged nor explicitly built")
 class TriangleSceneMeshCache(unittest.TestCase):
     def setUp(self):

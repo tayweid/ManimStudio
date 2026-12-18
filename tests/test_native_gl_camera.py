@@ -8,11 +8,11 @@ from unittest.mock import MagicMock, Mock, patch
 
 import numpy as np
 
-from maniml import NativeGLCamera, Scene, ShaderWrapper, Square, VGroup
-from maniml.camera.camera import Camera
-from maniml.camera.camera_frame import CameraFrame
-from maniml.rendering import shader_wrapper
-from maniml.rendering.gl_shaders import (
+from manims import NativeGLCamera, Scene, ShaderWrapper, Square, VGroup
+from manims.camera.camera import Camera
+from manims.camera.camera_frame import CameraFrame
+from manims.rendering import shader_wrapper
+from manims.rendering.gl_shaders import (
     context_resources, get_shader_code_from_file, get_shader_program, release_context_resources,
 )
 
@@ -37,9 +37,9 @@ class NativeGLCameraBoundary(unittest.TestCase):
         self.assertIs(Scene.camera_class, Camera)
         self.assertIs(ShaderWrapper, shader_wrapper.ShaderWrapper)
         namespace = {}
-        exec("from maniml.rendering import *", namespace)
+        exec("from manims.rendering import *", namespace)
         self.assertIs(namespace["ShaderWrapper"], ShaderWrapper)
-        from maniml.utils.shaders import get_shader_code_from_file as compatibility_loader
+        from manims.utils.shaders import get_shader_code_from_file as compatibility_loader
         self.assertIs(compatibility_loader, get_shader_code_from_file)
         for shader in ("quadratic_bezier/fill/geom.glsl", "quadratic_bezier/stroke/geom.glsl",
                        "surface/vert.glsl", "image/frag.glsl"):
@@ -139,12 +139,12 @@ class NativeGLCameraBoundary(unittest.TestCase):
         canvas.release.assert_called_once()
         separate.release.assert_not_called()
         self.assertIs(get_shader_program(other, "vertex", "fragment"), separate)
-        self.assertIsNone(first._maniml_gl_resources)
+        self.assertIsNone(first._manims_gl_resources)
         release_context_resources(other)
         separate.release.assert_called_once()
 
 
-@unittest.skipUnless(os.environ.get("MANIML_TEST_GPU") == "1", "native GL device check not requested")
+@unittest.skipUnless(os.environ.get("MANIMS_TEST_GPU") == "1", "native GL device check not requested")
 class NativeGLCameraPixels(unittest.TestCase):
     def test_copied_camera_allocates_independently_and_survives_original_release(self):
         original = NativeGLCamera(resolution=(96, 54))

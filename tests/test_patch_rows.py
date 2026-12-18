@@ -1,11 +1,11 @@
-"""Row sources for the patch fill (MANIML_PATCH_SOURCE=rows, B5.1 of
+"""Row sources for the patch fill (MANIMS_PATCH_SOURCE=rows, B5.1 of
 docs/phase_b4_plan.md; the default wherever patches are drawn since B5.6,
-with MANIML_PATCH_SOURCE=records the override): a path's rows travel in
+with MANIMS_PATCH_SOURCE=records the override): a path's rows travel in
 place of its curve records and stroke instances, as its geometry and its
 paint since B5.8, which each driver finalizes, a frame's in one dispatch
 (row_finalize_table.wgsl).
 Preparation and wire against the records' path, the native driver's
-commands on a fake device and, with MANIML_TEST_GPU=1, pixels against the
+commands on a fake device and, with MANIMS_TEST_GPU=1, pixels against the
 records' path on the fixture corpus."""
 
 import importlib.util
@@ -16,23 +16,23 @@ from unittest.mock import patch
 
 import numpy as np
 
-from maniml.constants import BLUE, GREEN, RED, RIGHT, UP, YELLOW
-from maniml.mobject.geometry import Annulus, Circle, Square
-from maniml.mobject.types.vectorized_mobject import VMobject
-from maniml.web.border_geometry import BorderSource, _border_density
-from maniml.web.generated_geometry import serialize_generated_frame
-from maniml.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
-from maniml.web.gpu_border_geometry import pack_source
-from maniml.web.gpu_program_geometry import (
+from manims.constants import BLUE, GREEN, RED, RIGHT, UP, YELLOW
+from manims.mobject.geometry import Annulus, Circle, Square
+from manims.mobject.types.vectorized_mobject import VMobject
+from manims.web.border_geometry import BorderSource, _border_density
+from manims.web.generated_geometry import serialize_generated_frame
+from manims.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+from manims.web.gpu_border_geometry import pack_source
+from manims.web.gpu_program_geometry import (
     GEOMETRY_FLOATS, PAINT_FLOATS, join_rows, rows_hash, rows_key, split_rows,
 )
-from maniml.web import triangle_scene
-from maniml.web.triangle_geometry import LyonFillTessellator
-from maniml.web.triangle_scene import TriangleMeshCache, UnsupportedPrototype, prepare_triangle_frame
+from manims.web import triangle_scene
+from manims.web.triangle_geometry import LyonFillTessellator
+from manims.web.triangle_scene import TriangleMeshCache, UnsupportedPrototype, prepare_triangle_frame
 from tests.renderer_fixtures import build_scene, closed_contours, renderer_cases
 
-HAVE_LYON = bool(os.environ.get("MANIML_LYON_LIBRARY")) or importlib.util.find_spec("maniml.web.maniml_lyon_fill")
-no_mesh = patch("maniml.web.triangle_scene._generate_mesh",
+HAVE_LYON = bool(os.environ.get("MANIMS_LYON_LIBRARY")) or importlib.util.find_spec("manims.web.manims_lyon_fill")
+no_mesh = patch("manims.web.triangle_scene._generate_mesh",
                 side_effect=AssertionError("the patch fill generated a mesh"))
 # The words of a curve record the border stage and the patch fill read. The
 # rest are the three rows' fill colours, which pack_source writes as
@@ -252,11 +252,11 @@ class PatchRowsPreparation(unittest.TestCase):
             _prepare(build_scene(bent), TriangleMeshCache(), patch_rows=True)
         # A tilted plane is fitted, and accepted.
         tilted = Square(fill_color=RED, fill_opacity=1).rotate(.7, axis=RIGHT)
-        with patch("maniml.web.triangle_scene.planar_coordinates", wraps=triangle_scene.planar_coordinates) as fitted:
+        with patch("manims.web.triangle_scene.planar_coordinates", wraps=triangle_scene.planar_coordinates) as fitted:
             _prepare(build_scene(tilted), TriangleMeshCache(), patch_rows=True)
         self.assertEqual(fitted.call_count, 1)
         # A path in one z is in that plane: nothing to fit.
-        with patch("maniml.web.triangle_scene.planar_coordinates",
+        with patch("manims.web.triangle_scene.planar_coordinates",
                    side_effect=AssertionError("fitted a flat path")):
             _prepare(build_scene(Square(fill_color=RED, fill_opacity=1)), TriangleMeshCache(), patch_rows=True)
 
@@ -294,11 +294,11 @@ class PatchRowsPreparation(unittest.TestCase):
     def test_the_switch(self):
         # B5.6: rows wherever patches are drawn, the forced Phase B and a
         # default stack that selects patches alike, unless
-        # MANIML_PATCH_SOURCE=records says otherwise.
+        # MANIMS_PATCH_SOURCE=records says otherwise.
         scene, wire = build_scene(*_shapes()), GeometryCache()
         with patch.dict(os.environ):
-            os.environ.pop("MANIML_PATCH_SOURCE", None)
-            os.environ.pop("MANIML_FILL", None)
+            os.environ.pop("MANIMS_PATCH_SOURCE", None)
+            os.environ.pop("MANIMS_FILL", None)
             header, _ = parse_geometry_message(serialize_scene(scene, wire, renderer="phase_b"))
             self.assertTrue(all("rows" in batch for batch in header["batches"]), "rows by default")
             self.assertEqual(header["border_data"], {}, "no curve records travel")
@@ -306,7 +306,7 @@ class PatchRowsPreparation(unittest.TestCase):
             # as a default stack told to draw meshes.
             header, _ = parse_geometry_message(serialize_scene(scene, wire, renderer="phase_a"))
             self.assertFalse(any("rows" in batch for batch in header["batches"]), "phase_a")
-            with patch.dict(os.environ, MANIML_FILL="meshes"):
+            with patch.dict(os.environ, MANIMS_FILL="meshes"):
                 header, _ = parse_geometry_message(serialize_scene(scene, wire, renderer="triangles"))
                 self.assertFalse(any("rows" in batch for batch in header["batches"]), "meshes")
             # The default stack draws patches (2026-10-07) and sources them
@@ -315,15 +315,15 @@ class PatchRowsPreparation(unittest.TestCase):
             self.assertTrue(all("rows" in batch for batch in header["batches"]), "the default's patches")
             header, raw = parse_geometry_message(serialize_scene(scene, wire, renderer="phase_b"))
             self.assertTrue(raw, "a renderer change resends")
-        with patch.dict(os.environ, MANIML_PATCH_SOURCE="records"):
+        with patch.dict(os.environ, MANIMS_PATCH_SOURCE="records"):
             header, raw = parse_geometry_message(serialize_scene(scene, wire, renderer="phase_b"))
             self.assertFalse(any("rows" in batch for batch in header["batches"]), "records when asked")
             self.assertTrue(header["border_data"], "the switch resets the wire cache")
-        with patch.dict(os.environ, MANIML_PATCH_SOURCE="rows"):
+        with patch.dict(os.environ, MANIMS_PATCH_SOURCE="rows"):
             header, raw = parse_geometry_message(serialize_scene(scene, wire, renderer="phase_b"))
             self.assertTrue(all("rows" in batch for batch in header["batches"]))
             self.assertTrue(header["program_data"], "and back: the switch resets the wire cache")
-        with patch.dict(os.environ, MANIML_PATCH_SOURCE="curves"):
+        with patch.dict(os.environ, MANIMS_PATCH_SOURCE="curves"):
             with self.assertRaises(ValueError):
                 serialize_scene(scene, wire, renderer="phase_b")
 
@@ -536,7 +536,7 @@ class RowFinalizePlan(unittest.TestCase):
         return [(f"g{k}", geometry, f"p{k}", paint, curves, 0) for k in (1, 2)]
 
     def cases(self):
-        from maniml.web import gpu_program_geometry as programs
+        from manims.web import gpu_program_geometry as programs
         rng = np.random.default_rng(58)
         mixed = []
         for index in range(60):
@@ -629,14 +629,14 @@ def legacy_rows_message(header, payload):
     return header, b"".join(parts)
 
 
-@unittest.skipUnless(os.environ.get("MANIML_TEST_GPU") == "1", "GPU image comparison not requested")
+@unittest.skipUnless(os.environ.get("MANIMS_TEST_GPU") == "1", "GPU image comparison not requested")
 class PatchRowsPixels(unittest.TestCase):
     """Rows against records at the existing gate (at most 0.5% of pixels off
     by more than 24 of 255); on this corpus they draw the same pixels."""
 
     @classmethod
     def setUpClass(cls):
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.web.wgpu_renderer import WgpuRenderer
         cls.drivers = (WgpuRenderer(), WgpuRenderer())
         _prepare.tessellator = LyonFillTessellator()
 
@@ -704,7 +704,7 @@ class PatchRowsPixels(unittest.TestCase):
         self.assert_matches(scene, "motion", steps)
 
 
-@unittest.skipUnless(os.environ.get("MANIML_TEST_GPU") == "1", "GPU image comparison not requested")
+@unittest.skipUnless(os.environ.get("MANIMS_TEST_GPU") == "1", "GPU image comparison not requested")
 class RowFinalizeInSeveralDispatches(unittest.TestCase):
     """The native driver's finalize past its budget (B5.8): a frame's
     changed rows planned into several dispatches at aligned regions of one
@@ -728,8 +728,8 @@ class RowFinalizeInSeveralDispatches(unittest.TestCase):
              lambda scene: scene.mobjects[-1].set_color_by_gradient(BLUE, RED))
 
     def frames(self, rows, budget=None):
-        from maniml.web import gpu_program_geometry as programs
-        from maniml.web.wgpu_renderer import WgpuRenderer
+        from manims.web import gpu_program_geometry as programs
+        from manims.web.wgpu_renderer import WgpuRenderer
         _prepare.tessellator = LyonFillTessellator()
         driver, cache, wire, scene = WgpuRenderer(), TriangleMeshCache(), GeometryCache(), self.scene()
         plans, finalize = [], driver._finalize_rows
@@ -773,7 +773,7 @@ class RowFinalizeInSeveralDispatches(unittest.TestCase):
             self.assertLessEqual(np.abs(b - c).max(), 1, f"step {index}: rows against records")
 
 
-@unittest.skipUnless(os.environ.get("MANIML_TEST_GPU") == "1", "GPU kernel comparison not requested")
+@unittest.skipUnless(os.environ.get("MANIMS_TEST_GPU") == "1", "GPU kernel comparison not requested")
 class RowTableKernel(unittest.TestCase):
     """row_finalize_table.wgsl (B5.8, a frame's row sources in one
     dispatch) against row_finalize.wgsl (a program's rows, one dispatch
@@ -802,8 +802,8 @@ class RowTableKernel(unittest.TestCase):
     def test_the_table_kernel_writes_the_program_kernel_words(self):
         import struct
         import wgpu
-        from maniml.web.wgpu_renderer import WgpuRenderer
-        from maniml.web import gpu_program_geometry as programs
+        from manims.web.wgpu_renderer import WgpuRenderer
+        from manims.web import gpu_program_geometry as programs
         renderer = WgpuRenderer()
         device = renderer.device
         try:
@@ -865,7 +865,7 @@ class RowTableKernel(unittest.TestCase):
 
 
 def programs_dispatch(curves):
-    from maniml.web.gpu_net_geometry import dispatch_shape
+    from manims.web.gpu_net_geometry import dispatch_shape
     return dispatch_shape(-(-curves // 64), 65535)
 
 

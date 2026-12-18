@@ -9,7 +9,7 @@ import moderngl
 import numpy as np
 from functools import lru_cache
 
-from maniml.config import manim_config
+from manims.config import manim_config
 from tests.gl_reference_shaders import get_shader_code_from_file
 from tests.gl_reference_shaders import get_shader_program
 from tests.gl_reference_shaders import image_path_to_texture
@@ -19,7 +19,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from typing import Optional, Tuple, Iterable
-    from maniml.typing import UniformDict
+    from manims.typing import UniformDict
     from moderngl.vertex_array import VertexArray
     from moderngl.framebuffer import Framebuffer
 
@@ -440,7 +440,7 @@ class VShaderWrapper(ShaderWrapper):
         key = hash(points.tobytes())
         cache = getattr(mob, '_triangulation_cache', None)
         if not isinstance(cache, dict) or cache.get('key') != key:
-            from maniml.mobject.types.vmobject_3d import VMobject3D
+            from manims.mobject.types.vmobject_3d import VMobject3D
             temp_3d = VMobject3D(
                 mob,
                 # Dense tessellation: the default (50 samples split
@@ -471,7 +471,7 @@ class VShaderWrapper(ShaderWrapper):
         with its own fill color and opacity.
         """
         # Import here to avoid circular imports
-        from maniml.utils.color import color_to_rgb
+        from manims.utils.color import color_to_rgb
 
         mobjects = getattr(self, 'batch_mobjects', None) or [self.mobject]
 

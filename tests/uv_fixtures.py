@@ -12,7 +12,7 @@ import subprocess
 import sys
 import tempfile
 
-from maniml.environment import find_uv
+from manims.environment import find_uv
 
 
 def cached(distribution: str, python: str = sys.executable) -> bool:

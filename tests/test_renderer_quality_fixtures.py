@@ -6,8 +6,8 @@ from unittest.mock import patch
 
 import numpy as np
 
-from maniml.mobject.types.vectorized_mobject import VMobject
-from maniml.utils.safe_text_cache import SafeTextCache
+from manims.mobject.types.vectorized_mobject import VMobject
+from manims.utils.safe_text_cache import SafeTextCache
 from tests.winding_reference_geometry import parse_geometry_message, serialize_scene
 from tests.renderer_quality_fixtures import (
     QualityFixtureUnavailable, RESOLUTION, build_quality_frame,
@@ -102,7 +102,7 @@ class RealTexQualityFixtures(unittest.TestCase):
             raise unittest.SkipTest(str(exc)) from exc
         cls.cache_dir = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls.cache_dir.cleanup)
-        cls.cache_patch = patch("maniml.utils.cache._cache", SafeTextCache(
+        cls.cache_patch = patch("manims.utils.cache._cache", SafeTextCache(
             cls.cache_dir.name, size_limit=10_000_000))
         cls.cache_patch.start()
         cls.addClassCleanup(cls.cache_patch.stop)

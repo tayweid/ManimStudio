@@ -7,7 +7,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const STATIC = path.join(__dirname, "..", "maniml", "web", "static");
+const STATIC = path.join(__dirname, "..", "manims", "web", "static");
 const source = fs.readFileSync(path.join(__dirname, "winding_reference_webgpu.js"), "utf8");
 
 function shaderName(code) {
@@ -141,7 +141,7 @@ async function driver() {
       text: async () => fs.readFileSync(path.join(__dirname, name.replace("wgsl/", "winding_wgsl/")), "utf8") }),
     TextDecoder, ArrayBuffer, Uint8Array, Float32Array, DataView, console,
   };
-  vm.runInNewContext(source + "\nglobalThis.renderer = ManimlWGPU;", context);
+  vm.runInNewContext(source + "\nglobalThis.renderer = ManimsWGPU;", context);
   await context.renderer.init(canvas);
   return {
     textures, submissions, events,

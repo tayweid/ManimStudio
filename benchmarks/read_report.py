@@ -1,4 +1,4 @@
-"""Tabulate point-read counters from MANIML_PERF_PATH profiles.
+"""Tabulate point-read counters from MANIMS_PERF_PATH profiles.
 
     python -m benchmarks.read_report profile_B0.json profile_A3.json ...
 
