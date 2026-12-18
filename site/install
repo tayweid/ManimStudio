@@ -30,7 +30,7 @@ set -euo pipefail
 site="${MANIML_SITE:-https://maniml.tayweid.io}"
 
 die() { printf 'ManimLive install: %s\n' "$*" >&2; exit 1; }
-[ "$(uname -s)" = "Darwin" ] || die "ManimLive.app is for macOS. Elsewhere, see https://github.com/tayweid/maniml#readme."
+[ "$(uname -s)" = "Darwin" ] || die "ManimLive.app is for macOS. Elsewhere, see https://github.com/tayweid/ManimStudio#readme."
 case "$(uname -m)" in
     arm64) arch=arm64 ;;
     x86_64) arch=x64 ;;

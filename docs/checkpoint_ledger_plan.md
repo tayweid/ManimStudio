@@ -2,7 +2,7 @@
 
 Implementation plan for TODO.md "Now" item 1, the stall at every play
 boundary. Written 2026-09-05 against commit `d12a1421`. Design
-background is in `../simlab/JANIM.md`; this document is the sequence,
+background is in `../../ManimLab/simlab/JANIM.md`; this document is the sequence,
 the mechanism in detail, and the guards. Nothing here has shipped.
 
 ## The number to move

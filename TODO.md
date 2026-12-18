@@ -5,8 +5,8 @@ What was decided, shipped, or dropped — and why — lives in
 `DECISIONS.md`; the architecture as it stands lives in `CLAUDE.md`;
 `docs/performance_2026-08.md` is the 2026-08 measurement record. The target
 architecture after the beeline lives beside this repo in
-`../simlab/ARCHITECTURE.md`, sequenced in
-`../simlab/INSTRUCTION_STREAM_PLAN.md`.
+`../ManimLab/simlab/ARCHITECTURE.md`, sequenced in
+`../ManimLab/simlab/INSTRUCTION_STREAM_PLAN.md`.
 
 ## Where things stand
 
@@ -366,13 +366,13 @@ seek-up gate (≤ 8 ms) is unverified until it runs on a quiet machine.
 The paragraphs below are the earlier framing and remain the contracts for
 resources, counts and recovery.
 
-[GPU architecture](/Users/taylorjweidman/Projects/ManimLive/simlab/ARCHITECTURE.md):
+[GPU architecture](../ManimLab/simlab/ARCHITECTURE.md):
 source points and supported operations live on the GPU. Map/reduce operations
 feed a variable-count geometry-generation stage; coherent vertices and indices
 feed the shared renderer. Python sends instructions at play boundaries and is
 idle between them for supported work. Source handles and replay recipes reduce
 checkpoint copying; a clock permits reverse evaluation of stateless operations.
-[The sequence](/Users/taylorjweidman/Projects/ManimLive/simlab/INSTRUCTION_STREAM_PLAN.md)
+[The sequence](../ManimLab/simlab/INSTRUCTION_STREAM_PLAN.md)
 now includes GPU geometry feasibility and generation before flipping ownership,
 then updaters, playback, and stateful operations. Fixed connectivity during
 arbitrary morphs is no longer an accepted compromise. The unified renderer

@@ -1,4 +1,4 @@
-"""Main entry point for maniml command."""
+"""Main entry point for manims command."""
 
 import sys
 import os
@@ -10,13 +10,15 @@ import importlib.machinery
 import importlib.util
 
 USAGE = """
-maniml - ManimCE-compatible API on a shared WebGPU backend
+manims - ManimCE-compatible API on a shared WebGPU backend
 
-Usage: maniml [file] [Scene] [mode]
-       maniml app [dir]
+The maniml command remains available as an alias.
+
+Usage: manims [file] [Scene] [mode]
+       manims app [dir]
 
 App:
-  maniml app       Persistent local app: a landing page with Open… and
+  manims app       Persistent local app: a landing page with Open… and
                    the files you have opened before, under [dir]
                    (default: cwd); each scene opens in the browser
                    viewer, one process per scene
@@ -86,18 +88,18 @@ Interactive controls (in the browser viewer):
   The rail at the bottom is the clickable checkpoint timeline
 
 Examples:
-  maniml example.py MyScene
-  maniml example.py MyScene --present
-  maniml example.py MyScene --render
-  maniml example.py MyScene --export-present
-  maniml example.py MyScene --export-checkpoints
-  maniml example.py MyScene --render --transparent
-  maniml example.py MyScene --export-checkpoints --print
+  manims example.py MyScene
+  manims example.py MyScene --present
+  manims example.py MyScene --render
+  manims example.py MyScene --export-present
+  manims example.py MyScene --export-checkpoints
+  manims example.py MyScene --render --transparent
+  manims example.py MyScene --export-checkpoints --print
 """
 
 
 def main():
-    """Main entry point for maniml command."""
+    """Run the manims command and its maniml alias."""
     flags = {a for a in sys.argv[1:] if a.startswith("-")}
     args = [a for a in sys.argv[1:] if not a.startswith("-")]
 
@@ -111,7 +113,7 @@ def main():
         # its own pid, so the engine stops when the shell is gone even after
         # a force-quit, which runs no quit handler. Both are the shell's;
         # a terminal has no reason to pass either.
-        parser = argparse.ArgumentParser(prog="maniml app", add_help=False)
+        parser = argparse.ArgumentParser(prog="manims app")
         parser.add_argument("root", nargs="?", default=".")
         parser.add_argument("--port", type=int, default=None)
         parser.add_argument("--parent", type=int, default=None)

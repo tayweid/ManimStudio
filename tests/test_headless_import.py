@@ -91,9 +91,9 @@ class HeadlessImportTests(unittest.TestCase):
     def test_cli_help_does_not_require_a_display(self):
         result = self.run_without_display("-m", "maniml", "--help")
         self.assert_succeeded(result)
-        self.assertIn("usage:", result.stdout.lower())
+        self.assertIn("Usage: manims ", result.stdout)
 
-    def test_both_launch_paths_parse_the_scene_command_line_at_import(self):
+    def test_module_and_console_scripts_parse_the_scene_command_line_at_import(self):
         # The app and the viewer launch a scene as ``python -m maniml``,
         # a terminal as the console script; the config each builds at
         # import is the same one. The probe scene reports it as it is
@@ -105,14 +105,11 @@ class HeadlessImportTests(unittest.TestCase):
                 print("PROBE", manim_config.run.file_name, *manim_config.run.scene_names)
                 raise SystemExit(0)
                 """))
-            script = Path(tmp) / "maniml"
-            script.write_text("import sys\nfrom maniml.__main__ import main\nsys.exit(main())\n")
-            launches = {
-                "python -m maniml": ("-m", "maniml"),
-                # A script's own directory leads sys.path; the checkout
-                # must still be the maniml it imports.
-                "the console script": (str(script),),
-            }
+            launches = {"python -m maniml": ("-m", "maniml")}
+            for name in ("manims", "maniml"):
+                script = Path(tmp) / name
+                script.write_text("import sys\nfrom maniml.__main__ import main\nsys.exit(main())\n")
+                launches[name] = (str(script),)
             for launch, command in launches.items():
                 with self.subTest(launch):
                     result = self.run_without_display(*command, str(probe), "Probe",

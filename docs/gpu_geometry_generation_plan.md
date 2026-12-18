@@ -367,6 +367,6 @@ benchmarks of ManimLive. References were checked during the 2026-09-09 review.
   are references for fused source evaluation and selective intermediate storage;
   they do not supply general filled-path triangulation.
 
-The workspace-only [GPU architecture](../simlab/ARCHITECTURE.md) and
-[instruction-stream sequence](../simlab/INSTRUCTION_STREAM_PLAN.md) retain the
+The workspace-only [GPU architecture](../../ManimLab/simlab/ARCHITECTURE.md) and
+[instruction-stream sequence](../../ManimLab/simlab/INSTRUCTION_STREAM_PLAN.md) retain the
 source-operation/clock model with the coherent generated-resource contract above.

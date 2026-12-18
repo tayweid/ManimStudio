@@ -5,7 +5,7 @@
   "package": "maniml",
   "devPython": "..",
   "site": "https://maniml.tayweid.io",
-  "elsewhere": "Elsewhere, see https://github.com/tayweid/maniml#readme.",
+  "elsewhere": "Elsewhere, see https://github.com/tayweid/ManimStudio#readme.",
   "port": 8690,
   "pythons": [
     "uv"

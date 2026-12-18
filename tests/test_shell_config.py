@@ -27,6 +27,11 @@ class ShellConfigTests(unittest.TestCase):
     def setUpClass(cls):
         cls.config = json.loads(CONFIG.read_text())
 
+    def test_console_commands_share_the_package_entry_point(self):
+        scripts = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["scripts"]
+        for name in ("manims", "maniml"):
+            self.assertEqual(scripts[name], "maniml.__main__:main")
+
     def test_the_engine_installs_the_exported_lockfile(self):
         """The shell installs app/engine-requirements.txt (claerbout 0.1.7,
         `requirementsFile`): an exact export of uv.lock, so every install of

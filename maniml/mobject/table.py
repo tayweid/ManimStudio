@@ -1,6 +1,6 @@
 """CE-compatible Table.
 
-Mirrors ManimCE's ``manim.mobject.table.Table`` (see ``../manimce``): entries
+Mirrors ManimCE's ``manim.mobject.table.Table`` (see ``../ManimLab/manimce``): entries
 are arranged on a fixed grid, labels join the grid as an extra first row and
 column, and the separator lines are drawn midway between neighbouring rows
 and columns. Only the CE features with a maniml counterpart are implemented;

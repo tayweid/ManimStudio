@@ -84,13 +84,14 @@ dev = [
 required-version = ">=0.12.5,<0.13.0"
 
 [project.urls]
-Homepage = "https://github.com/tayweid/maniml"
-Documentation = "https://github.com/tayweid/maniml"
-Repository = "https://github.com/tayweid/maniml.git"
-"Bug Tracker" = "https://github.com/tayweid/maniml/issues"
-Changelog = "https://github.com/tayweid/maniml/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/tayweid/ManimStudio"
+Documentation = "https://github.com/tayweid/ManimStudio"
+Repository = "https://github.com/tayweid/ManimStudio.git"
+"Bug Tracker" = "https://github.com/tayweid/ManimStudio/issues"
+Changelog = "https://github.com/tayweid/ManimStudio/blob/main/CHANGELOG.md"
 
 [project.scripts]
+manims = "maniml.__main__:main"
 maniml = "maniml.__main__:main"
 
 [tool.setuptools.packages.find]

@@ -1,12 +1,12 @@
-# ManimLive
+# ManimStudio
 
-ManimLive speeds up Manim's animation workflow by bringing hot reloading and interactive navigation with a shared WebGPU renderer, targeting compatibility with the current ManimCE API.
+ManimStudio is the home of the ManimLive desktop viewer and the `maniml` Python engine. The viewer speeds up Manim's animation workflow by bringing hot reloading and interactive navigation with a shared WebGPU renderer, targeting compatibility with the current ManimCE API.
 
 ## Features
 
 - **ManimCE API compatibility (growing)**: *targets the current ManimCE API; coverage is tracked by a conformance test (`tests/ce_conformance/`) and unsupported settings warn rather than fail silently*
-- **Live preview:** *real-time rendering in the browser (`maniml scene.py`), drawn by your GPU with WebGPU*
-- **The app:** *`maniml app` serves a local page listing your scene files; each opens in the browser viewer*
+- **Live preview:** *real-time rendering in the browser (`manims scene.py`), drawn by your GPU with WebGPU*
+- **The app:** *`manims app` serves a local page listing your scene files; each opens in the browser viewer*
 - **Keyboard navigation:** *arrow keys navigate through the animations, built on dynamic checkpointing; a clickable checkpoint timeline in the browser*
 - **Hot reloading:** *the preview automatically plays edited animations*
 - **Client-side rendering:** *the browser viewer renders scenes with its own GPU via WebGPU, pixel-faithful to the native renderer*
@@ -48,22 +48,23 @@ See the [renderer contract and validation](docs/unified_triangle_renderer_phase_
 From a checkout, for development:
 
 ```bash
-git clone https://github.com/tayweid/maniml.git
-cd maniml
+git clone https://github.com/tayweid/ManimStudio.git
+cd ManimStudio
 uv sync --extra gl
 ```
 
 `uv sync` creates `.venv` with a Python uv manages, builds the helper, and
 installs ManimLive editable with its development group, so an edit takes
-effect the next time you run a scene (`uv run python -m maniml scene.py
-Demo`). The `gl` extra adds moderngl and PyOpenGL for the reference GL
+effect the next time you run a scene (`uv run manims scene.py Demo`). The `gl` extra adds moderngl and PyOpenGL for the reference GL
 camera and the frozen GL references under `tests/`; the app never needs
 them. To try ManimLive in some other environment, `uv pip install
-"maniml @ git+https://github.com/tayweid/maniml.git"` into it.
+"maniml @ git+https://github.com/tayweid/ManimStudio.git"` into it.
 
 ## Usage
 
-Use exactly like ManimCE:
+From the checkout, run `uv run manims --help` or activate the environment
+with `source .venv/bin/activate` and run `manims` directly. The original
+`maniml` command remains an alias. Python scenes still import `maniml`.
 
 ```python
 from maniml import *
@@ -77,17 +78,17 @@ class Example(Scene):
 
 Run with:
 ```bash
-maniml example.py Example
+uv run manims example.py Example
 ```
 
-Existing ManimCE scene files run unmodified: under the `maniml`
+Existing ManimCE scene files run unmodified: under the `manims`
 command, `from manim import *` resolves to maniml (the alias is local
 to the maniml process, so a real ManimCE install on the same machine
 is unaffected).
 
 ## The app
 
-`maniml app [dir]` starts a local server and opens a page listing the scene
+`manims app [dir]` starts a local server and opens a page listing the scene
 files under `dir`. Clicking a scene runs it as its own subprocess and opens the
 browser viewer; **Open…** asks the engine for the platform's native file dialog,
 so a scene anywhere on disk opens by its real path.
@@ -176,7 +177,7 @@ In the browser viewer:
 
 The viewer's **Console** button (or `C`) opens a panel showing everything the
 scene prints, including tracebacks — the only place that output is visible when
-a scene runs under `maniml app`. It never opens by itself, and full screen (`F`)
+a scene runs under `manims app`. It never opens by itself, and full screen (`F`)
 hides it along with the rest of the chrome.
 
 The browser viewer exposes the same reverse/forward behavior in its top
@@ -218,7 +219,7 @@ Only run scenes you trust. Everything ManimLive serves is bound to loopback,
 and each server serves its page and accepts its WebSocket on one port, so it
 can require its own exact browser Origin — which a website cannot forge, at any
 port it might guess. It does not defend against another program running as you,
-which could equally well run Python itself. By default, `maniml app DIR`
+which could equally well run Python itself. By default, `manims app DIR`
 launches scenes only from `DIR`; a file chosen through the native dialog grants
 access to that file alone. See [SECURITY.md](SECURITY.md) for the trust model
 and vulnerability reporting guidance.

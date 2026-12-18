@@ -18,7 +18,7 @@ development environment:
 uv sync --locked
 ```
 
-Install editable so the `maniml` command runs your working tree
+Install editable so the `manims` command runs your working tree
 (`pip install -e . --no-deps`). Before debugging anything user-visible,
 check that it still does: a `--force-reinstall` from git replaces the
 editable link with a copy. From outside the repository,
@@ -44,10 +44,11 @@ renderer transition and cross-platform packaging work.
 
 ManimLive targets current ManimCE behavior. The checked-in public API
 reference is harvested from ManimCE source with Python's AST; upstream
-code is not imported or executed:
+code is not imported or executed. The example assumes a local reference
+clone in `../ManimLab/manimce`. You can also pass a different checkout path.
 
 ```console
-python -m tests.ce_conformance.extract_ce_names ../manimce --check
+python -m tests.ce_conformance.extract_ce_names ../ManimLab/manimce --check
 ```
 
 When upstream API drift is reviewed deliberately, regenerate

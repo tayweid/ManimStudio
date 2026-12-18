@@ -1,7 +1,7 @@
 # Shared fill atlas and ordered rendering
 
 **Superseded proposal — 2026-09-09.** The selected direction is now
-[one triangle renderer for 2D and 3D, followed by GPU geometry generation](/Users/taylorjweidman/Projects/ManimLive/maniml-perf/docs/unified_triangle_renderer_plan.md).
+[one triangle renderer for 2D and 3D, followed by GPU geometry generation](unified_triangle_renderer_plan.md).
 This document preserves the earlier proposal and its experimental evidence;
 its atlas-specific requirements are no longer the implementation plan.
 
@@ -45,7 +45,7 @@ This improves the drawing stage that the longer-term GPU engine will still
 need. The instruction-stream plan moves point updates, animation evaluation,
 and supported simulation work from Python onto the GPU. It still produces
 geometry buffers and an ordered draw list, as described in
-`../simlab/ARCHITECTURE.md`. Those outputs can feed this atlas renderer.
+`../../ManimLab/simlab/ARCHITECTURE.md`. Those outputs can feed this atlas renderer.
 
 Keep payload decoding and CPU geometry inspection outside the atlas/pass
 encoder. Its inputs should be GPU resource references, the ordered drawing

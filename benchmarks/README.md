@@ -79,7 +79,7 @@ Example:
 
 ```bash
 python benchmarks/live_profile.py \
-  ../dogfood/03_Code.py animation_0 \
+  ../ManimLab/dogfood/03_Code.py animation_0 \
   --renderer gpu --right-steps 1 --back-steps 3 \
   --output /tmp/animation-0-gpu.json
 ```

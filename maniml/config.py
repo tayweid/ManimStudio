@@ -54,7 +54,7 @@ _MANIML_MODULES = ("maniml", "maniml.__main__")
 
 def cli_arguments() -> list[str]:
     """maniml's own command line: ``sys.argv[1:]`` when this process was
-    started as maniml (the console script, or ``python -m maniml`` as the
+    started by ``manims``, its ``maniml`` alias, or ``python -m maniml`` (as the
     app and the viewer launch a scene), nothing when another program
     merely imported it. The config is parsed at import, so without this a
     test runner's or a benchmark's flags were read as ours: ``python -m
@@ -73,7 +73,7 @@ def cli_arguments() -> list[str]:
     if spec is not None:
         return sys.argv[1:] if spec.name in _MANIML_MODULES else []
     program = getattr(main, "__file__", None) or (sys.argv or [""])[0]
-    return sys.argv[1:] if Path(program).stem == "maniml" else []
+    return sys.argv[1:] if Path(program).stem in {"manims", "maniml"} else []
 
 
 def parse_cli():
