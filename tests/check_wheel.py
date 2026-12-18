@@ -231,7 +231,7 @@ try:
 finally:
     camera.release()
 assert not any(name == "tests" or name.startswith("tests.") for name in sys.modules)
-print("extracted packaged native GL: capture OK; Phase A remains default")
+print("extracted packaged native GL: capture OK")
 '''
         environment = os.environ.copy()
         environment.pop("MANIMS_LYON_LIBRARY", None)
@@ -240,12 +240,7 @@ print("extracted packaged native GL: capture OK; Phase A remains default")
 
 
 def check_native_wgpu(path: Path) -> None:
-    """Exercise the extracted default Camera and packaged GPU border kernel.
-
-    The CPU-border comparison uses the same installed public capture API with
-    its explicit diagnostic selector. Neither path can import checkout tests,
-    benchmark helpers, an editable manims, or an external Lyon override.
-    """
+    """Check default Phase B pixels and Phase A GPU/CPU border parity in the wheel."""
     with TemporaryDirectory(prefix="manims-wheel-wgpu-") as directory:
         with ZipFile(path) as wheel:
             wheel.extractall(directory)
@@ -275,46 +270,75 @@ shape = Circle(radius=.9, fill_color="#FF0000", fill_opacity=.5,
                fill_border_width=48, stroke_width=0)
 fields = ("point", "fill_rgba", "fill_border_width", "stroke_rgba", "stroke_width")
 source = [shape.data[name].tobytes() for name in fields]
-gpu = Camera(resolution=(256, 144), background_opacity=0)
+phase_b = ("patches", "nets", "gpu")
+phase_a = ("meshes", "grids", "off")
+
+
+def check_stack(camera, expected):
+    cache = camera._geometry_cache
+    actual = (cache.fill_generator, cache.surface_generator, cache.program_mode)
+    assert actual == expected, (actual, expected)
+
+
+def check_gpu(expected):
+    gpu = Camera(resolution=(256, 144), background_opacity=0)
+    try:
+        gpu.capture(shape)
+        check_stack(gpu, expected)
+        assert gpu._geometry_cache.border_generator == "gpu"
+        # Phase B can generate borders directly from path rows. Only the
+        # mesh path needs a separate border source buffer and Lyon helper.
+        if expected == phase_a:
+            assert gpu._renderer._border_sources and gpu._renderer._border_outputs
+            assert "border_compute" in gpu._renderer._modules
+            helper = pathlib.Path(gpu._geometry_cache.triangle_tessellator.library_path).resolve()
+            assert helper.parent == root / "manims/web", helper
+
+        pixels = np.array(gpu.get_image())
+        assert pixels.shape == (144, 256, 4), pixels.shape
+        np.testing.assert_allclose(pixels[72, 128], [255, 0, 0, 128], rtol=0, atol=1)
+        np.testing.assert_array_equal(pixels[0, 0], [0, 0, 0, 0])
+
+        # Both paths must produce visible border coverage.
+        gpu.capture(shape.copy().set_fill(border_width=0))
+        interior = np.asarray(gpu.get_image())
+        added_coverage = pixels[..., 3].astype(int) - interior[..., 3].astype(int)
+        assert np.count_nonzero(added_coverage > 16) > 20, added_coverage.max()
+        if expected == phase_a:
+            assert not gpu._renderer._border_sources and not gpu._renderer._border_outputs
+        assert [shape.data[name].tobytes() for name in fields] == source
+        return pixels
+    finally:
+        gpu.release()
+
+
+check_gpu(phase_b)
+print("extracted packaged default WebGPU (Phase B): borders, straight alpha and source retention OK")
+
+# Native capture reads the stack switches directly. Use the same mesh fill
+# for both captures so only the border generator differs.
+os.environ["MANIMS_FILL"], os.environ["MANIMS_SURFACE"], os.environ["MANIMS_PROGRAMS"] = phase_a
+pixels = check_gpu(phase_a)
+os.environ["MANIMS_BORDER_GENERATOR"] = "cpu"
 cpu = Camera(resolution=(256, 144), background_opacity=0)
 try:
-    gpu.capture(shape)
-    pixels = np.asarray(gpu.get_image())
-    assert pixels.shape == (144, 256, 4), pixels.shape
-    assert gpu._geometry_cache.border_generator == "gpu"
-    assert gpu._renderer._border_sources and gpu._renderer._border_outputs
-    assert "border_compute" in gpu._renderer._modules
-    helper = pathlib.Path(gpu._geometry_cache.triangle_tessellator.library_path).resolve()
-    assert helper.parent == root / "manims/web", helper
-    np.testing.assert_allclose(pixels[72, 128], [255, 0, 0, 128], rtol=0, atol=1)
-    np.testing.assert_array_equal(pixels[0, 0], [0, 0, 0, 0])
-    os.environ["MANIMS_BORDER_GENERATOR"] = "cpu"
     cpu.capture(shape)
+    check_stack(cpu, phase_a)
     reference = np.asarray(cpu.get_image())
     assert cpu._geometry_cache.border_generator == "cpu"
     assert not cpu._renderer._border_sources and not cpu._renderer._border_outputs
     np.testing.assert_allclose(pixels, reference, rtol=0, atol=1)
     assert [shape.data[name].tobytes() for name in fields] == source
-    # Prove the default route emitted visible border coverage, rather than
-    # merely uploading/dispatching an unused source buffer.
-    os.environ.pop("MANIMS_BORDER_GENERATOR")
-    no_border = shape.copy().set_fill(border_width=0)
-    gpu.capture(no_border)
-    interior = np.asarray(gpu.get_image())
-    added_coverage = pixels[..., 3].astype(int) - interior[..., 3].astype(int)
-    assert np.count_nonzero(added_coverage > 16) > 20, added_coverage.max()
-    assert not gpu._renderer._border_sources and not gpu._renderer._border_outputs
-    assert [shape.data[name].tobytes() for name in fields] == source
 finally:
-    gpu.release()
     cpu.release()
 assert not any(name.split(".")[0] in ("tests", "benchmarks") for name in sys.modules)
 maximum = np.abs(pixels.astype(int) - reference.astype(int)).max()
-print(f"extracted packaged default WebGPU: GPU borders/straight alpha/source retention OK; CPU reference max RGBA difference {maximum}")
+print(f"extracted packaged WebGPU (Phase A): GPU/CPU border max RGBA difference {maximum}")
 '''
-        environment = os.environ.copy()
-        for name in ("MANIMS_LYON_LIBRARY", "MANIMS_BORDER_GENERATOR", "MANIMS_RENDERER"):
-            environment.pop(name, None)
+        # Test the shipped defaults even when a developer has set overrides
+        # under the current or legacy prefix (translated at import time).
+        environment = {key: value for key, value in os.environ.items()
+                       if not key.startswith(("MANIMS_", "MANIML_"))}
         subprocess.run([sys.executable, "-I", "-c", program, directory],
                        cwd=directory, env=environment, check=True)
 
