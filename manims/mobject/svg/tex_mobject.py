@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from manims.mobject.svg.string_mobject import StringMobject
+from manims.mobject.svg.text_backend import use_portable_math
 from manims.mobject.types.vectorized_mobject import VGroup
 from manims.mobject.types.vectorized_mobject import VMobject
 from manims.utils.color import color_to_hex
@@ -58,6 +59,15 @@ class Tex(StringMobject):
         self.template = template
         self.additional_preamble = additional_preamble
         self.tex_to_color_map = dict(**t2c, **tex_to_color_map)
+        self._portable_math = use_portable_math(self.template)
+        if self._portable_math and (
+            template not in ("", "default") or additional_preamble
+            or (alignment and alignment != r"\centering")
+        ):
+            raise ValueError(
+                "Custom templates, preambles and alignment require Studio with "
+                "a full LaTeX installation and dvisvgm."
+            )
 
         super().__init__(
             tex_string,
@@ -71,8 +81,35 @@ class Tex(StringMobject):
 
         self.font_size = font_size  # Important for this to go after the scale call
 
+    def get_content(self, is_labelled: bool) -> str:
+        if not self._portable_math:
+            return super().get_content(is_labelled)
+        # Preserve StringMobject's source spans, but omit the document
+        # environment and use the color syntax understood by latex2mathml.
+        if not is_labelled:
+            return self.tex_string
+        from manims.mobject.svg.portable_math import label_command
+
+        return self.reconstruct_string(
+            (0, 1), (0, -1), self.replace_for_content, label_command
+        )
+
     def get_svg_string_by_content(self, content: str) -> str:
+        if self._portable_math:
+            from manims.mobject.svg.portable_math import portable_tex_to_svg
+
+            return portable_tex_to_svg(
+                self.tex_string, content, math_mode=isinstance(self, MathTex)
+            )
         return latex_to_svg(content, self.template, self.additional_preamble, short_tex=self.tex_string)
+
+    @property
+    def hash_seed(self) -> tuple:
+        # Cached paths carry labels. An unlabelled SVG can be identical for
+        # different selections, including a previous call with no selection.
+        if self._portable_math and not self.use_labelled_svg:
+            return (*super().hash_seed, self.labelled_spans)
+        return super().hash_seed
 
     def _handle_scale_side_effects(self, scale_factor: float) -> Self:
         if hasattr(self, "font_size"):

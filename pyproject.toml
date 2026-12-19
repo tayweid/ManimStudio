@@ -48,6 +48,8 @@ dependencies = [
     # manims uses the new websockets.asyncio implementation added in 13.0.
     "websockets>=13.0",
     "fonttools>=4.0.0",
+    # Notebook math, including a portable OpenType math font.
+    "ziamath>=0.13",
     "wgpu>=0.32",
 ]
 
@@ -108,6 +110,8 @@ debug = false
 [tool.setuptools.package-data]
 manims = [
     "*.yml",
+    "fonts/*.ttf",
+    "fonts/*.txt",
     "rendering/shaders/**/*.glsl",
     "rendering/shaders/*.glsl",
     "web/static/*.html",

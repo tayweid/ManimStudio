@@ -53,7 +53,10 @@ class Brace(Tex):
     def set_initial_width(self, width: float):
         width_diff = width - self.get_width()
         if width_diff > 0:
-            for tip, rect, vect in [(self[0], self[1], RIGHT), (self[5], self[4], LEFT)]:
+            # The portable math font uses a single center piece. LaTeX uses
+            # two. Stretch the bars next to the outer tips in either case.
+            right_tip = len(self) - 1 if self._portable_math else 5
+            for tip, rect, vect in [(self[0], self[1], RIGHT), (self[right_tip], self[right_tip - 1], LEFT)]:
                 rect.set_width(
                     width_diff / 2 + rect.get_width(),
                     about_edge=vect, stretch=True

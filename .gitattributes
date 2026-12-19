@@ -5,6 +5,7 @@
 # Denote all files that are truly binary and should not be modified
 *.npz binary
 *.png binary
+*.ttf binary
 *.wav binary
 
 manim/grpc/gen/** linguist-generated=true

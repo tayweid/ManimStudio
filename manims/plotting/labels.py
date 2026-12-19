@@ -1,12 +1,4 @@
-"""Every piece of text a plot draws is made here, and nowhere else.
-
-manims's text goes through manimpango, which publishes no Linux wheel:
-it is the one thing that keeps these plots off Colab
-(docs/plot_package_plan.md, "Keeping student install open"). With a
-plot's labels all made by this one function, a second text route
-(outlines read with fontTools, say) replaces it here without the plot
-code changing.
-"""
+"""Plot labels inherit the same typography as any other Text mobject."""
 
 from __future__ import annotations
 

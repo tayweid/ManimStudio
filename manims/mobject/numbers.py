@@ -6,6 +6,7 @@ import numpy as np
 from manims.constants import DOWN, LEFT, RIGHT, UP
 from manims.constants import DEFAULT_MOBJECT_COLOR
 from manims.mobject.svg.tex_mobject import MathTex as Tex
+from manims.mobject.svg.text_backend import portable_text, use_portable_text
 from manims.mobject.svg.text_mobject import Text
 from manims.mobject.types.vectorized_mobject import VMobject
 from manims.utils.paths import straight_path
@@ -22,12 +23,11 @@ if TYPE_CHECKING:
 
 
 @lru_cache()
-def char_to_cahced_mob(char: str, **text_config):
-    if "\\" in char:
-        # This is for when the "character" is a LaTeX command
-        # like ^\circ or \dots
-        return Tex(char, **text_config)
-    else:
+def _cached_character(char: str, portable: bool, **text_config):
+    # A number may be updated long after the figure left its text context.
+    with portable_text(portable):
+        if "\\" in char:
+            return Tex(char, **text_config)
         return Text(char, **text_config)
 
 
@@ -63,6 +63,7 @@ class DecimalNumber(VMobject):
         self.edge_to_fix = edge_to_fix
         self.font_size = font_size
         self.text_config = dict(text_config)
+        self._portable_text = use_portable_text()
 
         super().__init__(
             color=color,
@@ -137,7 +138,7 @@ class DecimalNumber(VMobject):
         return num_string
 
     def char_to_mob(self, char: str) -> Text:
-        return char_to_cahced_mob(char, **self.text_config)
+        return _cached_character(char, self._portable_text, **self.text_config)
 
     def interpolate(
         self,

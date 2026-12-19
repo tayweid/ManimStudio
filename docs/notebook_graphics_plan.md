@@ -78,8 +78,8 @@ The checkout still installs the full environment. Graphics imports load
 their providers on first access. The root checks for the `scene` package
 on its own path when building `__all__`. A test copies the package without
 the runtime and exercises the graphics star import. This tests the proposed
-layout, not installation of a published wheel. The test still has development
-dependencies available. Text construction still needs ManimPango.
+layout. Building a lightweight wheel and testing its installation in Colab
+remain phase 3 work.
 
 The animation module reuses the root's export table. The source map
 recognizes explicit module imports such as `import manims.animation as anim`,
@@ -90,6 +90,76 @@ Notebook previews use the configured camera background without constructing
 a camera. SVG file output stays transparent by default. Knuth's Python
 session and IPython can consume the same SVG. The light page theme and
 browser installation checks remain ahead.
+
+### Phase 2 status
+
+The notebook package layout uses portable text automatically. A Studio
+installation keeps Pango for text and the existing compiler and dvisvgm
+for LaTeX. Missing ManimPango selects portable typography. Missing TeX
+tools select portable math. A native rendering error still surfaces so a
+broken scene cannot change fonts silently.
+
+To reproduce the notebook look in Studio, put just the construction lines
+in a local `with m.portable_text()` block. It applies to tick labels,
+numbers and equations created inside the block. Its scope is local to the
+current execution context. The same objects can later be animated outside
+the block. Here is a complete example with illustrative data.
+
+```python
+import manims as m
+
+data = {"education": [10, 12, 13, 14, 15, 16, 18, 20],
+        "wage": [14, 17, 19, 18, 21, 20, 22, 28]}
+model = m.lm("wage ~ education", data)
+b = model.coefficients
+with m.portable_text():
+    figure = m.plot(model)
+    equation = m.MathTex(
+        rf"\widehat{{\text{{wage}}}} = {b['(Intercept)']:.2f} + {b['education']:.2f}\,\text{{education}}",
+        color=m.YELLOW, font_size=36,
+    )
+    title = m.Text("Wages and years of education", font_size=40)
+    drawing = m.VGroup(title, equation, figure).arrange(m.DOWN, buff=0.24)
+drawing
+```
+
+**What stays identical.** Display, export and animation reuse the same
+geometry. The portable fonts are fixed across machines. The original
+Studio fonts still depend on the host. Rebuilding old Times New Roman
+or TeX labels with the portable fonts will change their outlines. For an
+exact still of an existing scene, save its SVG on the original machine.
+To recreate the portable geometry in Studio, use the block above.
+
+* Plain `m.Text` and plot labels use [fontTools](https://fonttools.readthedocs.io/en/latest/ttLib/ttFont.html)
+  with bundled [Tinos](https://ctan.org/pkg/tinos). [Go Mono](https://ctan.org/pkg/gofonts)
+  handles code. The font notices ship in `manims/fonts`. The portable path
+  supports simple left-to-right text, accents, kerning, bold and italic,
+  explicit newlines, alignment and basic styled spans. Use Pango for
+  system fonts, complex shaping, ligatures, wrapping and richer markup.
+* `m.MathTex(r"\hat{y}_i = \beta_0 + \beta_1 x_i")` uses [ZiaMath](https://ziamath.readthedocs.io/en/latest/)
+  and its STIX Two Math font. It supports common LaTeX math, including
+  fractions, sums, roots, accents, subscripts and matrices.
+  `m.Tex(r"Hourly wage $w_i$")` mixes prose and math. `m.Text("$15")`
+  keeps the dollar sign literal. Custom templates, preambles and full
+  LaTeX typesetting still need the Studio toolchain.
+
+**Verification.** The notebook tests cover a runtime-free source tree and
+a separate environment without the native dependencies. The Linux CI job
+uses the latter. For cross-platform checks, run the same cells inside
+Knuth's Pyodide session and desktop Python with portable typography.
+Compare the SVG bytes, then rasterize both with the same renderer. Different
+rasterizers can antialias the same outline differently.
+
+For a change to Studio typography, run the helper with an empty cache
+against the old checkout first, then compare in the new checkout. Keep
+the host, fonts, GPU and TeX installation fixed. The helper compares
+individual SVG files and every RGBA pixel of the rendered frames,
+including intermediate frames of `Write`.
+
+```sh
+python -m tools.check_studio_text --record /tmp/studio-before
+python -m tools.check_studio_text /tmp/studio-before
+```
 
 ### Compatibility review
 

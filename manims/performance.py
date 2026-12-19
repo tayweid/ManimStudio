@@ -18,7 +18,6 @@ import json
 import os
 from pathlib import Path
 import platform
-import resource
 import subprocess
 import sys
 import threading
@@ -202,7 +201,11 @@ def _duration_summary(samples, count: int, total: float, maximum: float) -> dict
     }
 
 
-def _peak_rss_bytes() -> int:
+def _peak_rss_bytes() -> int | None:
+    try:
+        import resource
+    except ImportError:  # No process memory API in Pyodide or on Windows.
+        return None
     rss = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     # Darwin reports bytes; Linux and the BSDs exposed by Python report KiB.
     return int(rss if platform.system() == "Darwin" else rss * 1024)

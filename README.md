@@ -116,8 +116,24 @@ default. Notebook previews use the configured background. The same
 
 The full install keeps `from manims import *` for existing scenes. You can
 also use `import manims.animation as anim` for `@anim.Scene`, `anim.play`
-and `anim.pause`. The [notebook graphics plan](docs/notebook_graphics_plan.md)
-tracks portable text and the future lightweight installation.
+and `anim.pause`.
+
+Studio keeps its original Pango and LaTeX typography. The notebook fonts
+work without Pango or a TeX installation. Use them explicitly in Studio
+when you want the same glyph outlines as a portable notebook.
+
+```python
+import manims as m
+
+with m.portable_text():
+    equation = m.MathTex(r"\hat{y}_i = \beta_0 + \beta_1 x_i")
+equation
+```
+
+For inline math, use `m.Tex(r"Hourly wage $w_i$")`. For literal prices,
+use `m.Text("$15")`. The [notebook graphics plan](docs/notebook_graphics_plan.md#phase-2-status)
+shows a fitted equation with its data and describes font coverage, the
+supported math subset and the upcoming lightweight install.
 
 ## The app
 

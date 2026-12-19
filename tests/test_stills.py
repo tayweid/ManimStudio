@@ -226,6 +226,28 @@ class TestPixels(unittest.TestCase):
         data = {"educ": educ, "wage": 2 + 1.4 * educ + rng.normal(0, 3, 80)}
         self._assert_same_picture(*self._both(plot("wage ~ educ", data)))
 
+    def test_portable_labels_keep_their_geometry_through_write(self):
+        import manims as m
+        import manims.animation as anim
+
+        with m.portable_text():
+            group = VGroup(
+                Text("Wages and years of education", font_size=40),
+                m.MathTex(r"\hat{y}_i = \beta_0 + \beta_1 x_i", t2c={r"\beta_1": BLUE}),
+            ).arrange(m.DOWN)
+        svg = group._repr_svg_()
+        frame, still = self._both(group)
+        self._assert_same_picture(frame, still)
+        write = anim.Write(group)
+        write.begin()
+        write.interpolate(0.5)
+        middle, _ = self._both(group)
+        self.assertFalse(np.array_equal(middle, frame))
+        write.finish()
+        final, _ = self._both(group)
+        np.testing.assert_array_equal(frame, final)
+        self.assertEqual(group._repr_svg_(), svg)
+
 
 class TestMobjectMethods(unittest.TestCase):
     def test_a_mobject_saves_and_shows_itself(self):

@@ -118,8 +118,11 @@ class HeadlessImportTests(unittest.TestCase):
                 assert "<path" in Circle().shift(UP).to_svg()
                 assert callable(lm) and callable(plot)
                 assert "<path" in Code("print(42)").to_svg()
+                assert "<path" in MathTex(r"y = \\beta_0 + \\beta_1 x").to_svg()
                 p = plot("y ~ x", {"x": range(6), "y": range(6)})
                 p.save(Path(sys.argv[1], "figure.svg"))
+                assert "manimpango" not in sys.modules
+                assert "wgpu" not in sys.modules
             """)
             self.assert_succeeded(self.run_without_display("-c", script, tmp))
             self.assertIn("<svg", Path(tmp, "figure.svg").read_text())

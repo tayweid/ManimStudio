@@ -35,6 +35,7 @@ _GRAPHICS = _exports({
         "VMobject VGroup CurvesAsSubmobjects DashedVMobject VectorizedPoint"
     ),
     "mobject.svg.tex_mobject": "Tex MathTex",
+    "mobject.svg.text_backend": "portable_text",
     "mobject.svg.text_mobject": "Text MarkupText Code register_font",
     "mobject.numbers": "DecimalNumber Integer",
     "mobject.types.surface": "Surface SGroup",
@@ -171,7 +172,8 @@ __all__ = [
 
 # Look only inside this package. A second, editable checkout can otherwise
 # supply a scene module even when the notebook package has no runtime.
-if _PathFinder.find_spec(__name__ + ".scene", __path__) is not None:
+_HAS_STUDIO = _PathFinder.find_spec(__name__ + ".scene", __path__) is not None
+if _HAS_STUDIO:
     __all__.extend(_ANIMATION)
     _PROVIDERS.update(_ANIMATION)
     _PROVIDERS.update(

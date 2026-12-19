@@ -16,6 +16,17 @@ from zipfile import ZipFile
 REQUIRED_ASSETS = {
     "maniml/__init__.py",
     "manims/_compat.py",
+    "manims/fonts/README.txt",
+    "manims/fonts/Tinos-LICENSE.txt",
+    "manims/fonts/GoMono-LICENSE.txt",
+    "manims/fonts/Tinos-Regular.ttf",
+    "manims/fonts/Tinos-Italic.ttf",
+    "manims/fonts/Tinos-Bold.ttf",
+    "manims/fonts/Tinos-BoldItalic.ttf",
+    "manims/fonts/GoMono-Regular.ttf",
+    "manims/fonts/GoMono-Regular-Italic.ttf",
+    "manims/fonts/GoMono-Bold.ttf",
+    "manims/fonts/GoMono-Bold-Italic.ttf",
     "manims/web/static/app.html",
     "manims/web/static/shell.css",
     "manims/web/static/viewer.html",
@@ -136,7 +147,7 @@ def check_wheel(path: Path) -> None:
         )
 
     dependencies = [value.lower() for value in metadata.get_all("Requires-Dist", [])]
-    for required in ("audioop-lts", "pydub", "websockets", "wgpu"):
+    for required in ("audioop-lts", "pydub", "websockets", "wgpu", "fonttools", "ziamath"):
         if not any(value.startswith(required) for value in dependencies):
             raise SystemExit(f"wheel is missing dependency metadata for {required}")
     # The trim (2026-09-30): nothing the app's window never uses, and

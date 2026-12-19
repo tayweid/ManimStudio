@@ -12,6 +12,7 @@ from manims.constants import DEFAULT_PIXEL_WIDTH, FRAME_WIDTH
 from manims.constants import NORMAL
 from manims.logger import log
 from manims.mobject.svg.string_mobject import StringMobject
+from manims.mobject.svg.text_backend import use_portable_text
 from manims.utils.cache import cache_on_disk
 from manims.utils.color import color_to_hex
 from manims.utils.color import int_to_hex
@@ -151,6 +152,7 @@ class MarkupText(StringMobject):
         **kwargs
     ):
         text_config = manim_config.text
+        self._portable_text = use_portable_text()
         self.text = text
         self.font_size = font_size
         self.justify = justify
@@ -158,6 +160,10 @@ class MarkupText(StringMobject):
         self.alignment = alignment or text_config.alignment
         self.line_width = line_width
         self.font = font or text_config.font
+        if self._portable_text and self.font == "Times New Roman":
+            self.font = "Tinos"
+        if self._portable_text and self.font == "Consolas":
+            self.font = "Go Mono"
         self.slant = slant
         self.weight = weight if weight != NORMAL else getattr(text_config, 'weight', NORMAL)
 
@@ -189,6 +195,12 @@ class MarkupText(StringMobject):
 
     def get_svg_string_by_content(self, content: str) -> str:
         self.content = content
+        if self._portable_text:
+            from manims.mobject.svg.portable_text import text_to_svg
+
+            if not self.disable_ligatures:
+                raise ValueError("Ligature shaping requires Studio with Pango.")
+            return text_to_svg(content, self.alignment, self.justify, self.indent, self.line_width)
         return markup_to_svg(
             content,
             justify=self.justify,
@@ -328,8 +340,6 @@ class MarkupText(StringMobject):
     def get_content_prefix_and_suffix(
         self, is_labelled: bool
     ) -> tuple[str, str]:
-        import manimpango
-
         global_attr_dict = {
             "foreground": color_to_hex(self.base_color),
             "font_family": self.font,
@@ -338,8 +348,12 @@ class MarkupText(StringMobject):
             "font_size": str(round(self.font_size * 1024)),
         }
         # `line_height` attribute is supported since Pango 1.50.
-        pango_version = manimpango.pango_version()
-        if tuple(map(int, pango_version.split("."))) < (1, 50):
+        supports_line_height = True
+        if not self._portable_text:
+            import manimpango
+            pango_version = manimpango.pango_version()
+            supports_line_height = tuple(map(int, pango_version.split("."))) >= (1, 50)
+        if not supports_line_height:
             if self.lsh is not None:
                 log.warning(
                     "Pango version %s found (< 1.50), "
@@ -486,6 +500,8 @@ def register_font(font_file: str | Path):
         method with previous releases will raise an :class:`AttributeError` on macOS.
     """
 
+    if use_portable_text():
+        raise RuntimeError("Registering system fonts requires Studio with Pango.")
     import manimpango
 
     file_path = Path(font_file).resolve()
