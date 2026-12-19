@@ -14,8 +14,6 @@ fonttools==4.63.0
     # via manims
 isosurfaces==0.1.2
     # via manims
-latex2mathml==3.81.1
-    # via ziamath
 manimpango==0.6.1
     # via manims
 mapbox-earcut==2.0.0
@@ -42,6 +40,8 @@ pygments==2.20.0
     # via manims
 pyyaml==6.0.3
     # via manims
+quickjs-ng==0.18.0.2
+    # via manims
 rendercanvas==2.7.2
     # via wgpu
 rubicon-objc==0.5.6 ; sys_platform == 'darwin'
@@ -53,8 +53,4 @@ validators==0.35.0
 websockets==17.0.1
     # via manims
 wgpu==0.32.0
-    # via manims
-ziafont==0.11
-    # via ziamath
-ziamath==0.13
     # via manims

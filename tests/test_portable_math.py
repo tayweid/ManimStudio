@@ -5,10 +5,34 @@ import sys
 import textwrap
 import unittest
 from string import ascii_letters, digits
+from unittest.mock import patch
 
 import numpy as np
 
 import manims as m
+from manims.mobject.svg.text_backend import use_portable_math
+
+
+class StudioMathTests(unittest.TestCase):
+    def test_a_portable_preview_does_not_change_studio_equations(self):
+        if use_portable_math():
+            self.skipTest("Studio LaTeX tools unavailable")
+        source = r"\hat{y}_i=\beta_0+\beta_1 x_i"
+        before = m.MathTex(source, isolate=r"\beta_1")
+        with m.portable_text():
+            preview = m.MathTex(source, isolate=r"\beta_1")
+        self.assertTrue(preview._portable_math)
+        self.assertFalse(before._portable_math)
+        after = m.MathTex(source, isolate=r"\beta_1")
+        self.assertFalse(after._portable_math)
+        self.assertEqual(before.labels, after.labels)
+        np.testing.assert_array_equal(before.get_all_points(), after.get_all_points())
+        self.assertEqual(before.to_svg(), after.to_svg())
+        # A real LaTeX failure must never silently switch an existing scene's font.
+        with patch("manims.mobject.svg.tex_mobject.latex_to_svg",
+                   side_effect=ValueError("native failure")):
+            with self.assertRaisesRegex(ValueError, "native failure"):
+                m.MathTex(source)
 
 
 class PortableMathTests(unittest.TestCase):
@@ -35,23 +59,43 @@ class PortableMathTests(unittest.TestCase):
         double = equation.copy().scale(2)
         self.assertAlmostEqual(double.width, 2 * equation.width, places=5)
 
-    def test_fraction_geometry_and_svg_symbols(self):
-        import ziamath
+    def test_repeated_glyphs_and_rule_in_writing_order(self):
+        fraction = m.MathTex(r"\frac{x}{x}")
+        numerator, bar, denominator = fraction
+        self.assertGreater(numerator.get_bottom()[1], bar.get_top()[1])
+        self.assertLess(denominator.get_top()[1], bar.get_bottom()[1])
+        self.assertGreater(bar.width, bar.height)
+        self.assertNotIn("<use", fraction.svg_string)
+        self.assertNotIn("<symbol", fraction.svg_string)
 
-        # ZiaMath's global SVG mode belongs to the notebook user. In either
-        # mode the repeated glyph has to appear exactly twice, plus one bar.
-        self.addCleanup(setattr, ziamath.config, "svg2", ziamath.config.svg2)
-        for mode, letter in ((True, "x"), (False, "y")):
-            with self.subTest(svg2=mode):
-                ziamath.config.svg2 = mode
-                fraction = m.MathTex(r"\frac{%s}{%s}" % (letter, letter))
-                self.assertEqual(ziamath.config.svg2, mode)
-                self.assertEqual(len(fraction), 3)
-                numerator, bar, denominator = fraction  # Studio Write order
-                self.assertGreater(numerator.get_bottom()[1], bar.get_top()[1])
-                self.assertLess(denominator.get_top()[1], bar.get_bottom()[1])
-                self.assertGreater(bar.width, bar.height)
-                self.assertNotIn("<symbol", fraction.svg_string)
+    def test_mathjax_state_belongs_to_one_equation(self):
+        # The JS runtime is reused, the TeX definitions must not be.
+        from manims.mobject.svg.portable_math import _mathjax
+
+        red = r"\color{red}x"
+        reference = _mathjax(red, True)
+        blue = _mathjax(r"\definecolor{red}{rgb}{0,0,1}" + red, True)
+        self.assertNotEqual(reference, blue)
+        self.assertEqual(_mathjax(red, True), reference)
+
+    def test_stretched_overline_fits_its_contents(self):
+        eq = m.MathTex(r"\overline{abcdefg}")
+        rule, letters = eq[0], eq[1:]
+        self.assertGreater(rule.get_bottom()[1], letters.get_top()[1])
+        self.assertLess(abs(rule.width - letters.width), 0.05)
+
+    def test_highlighted_estimate_uses_the_original_accent_and_subscript(self):
+        slope = r"\hat{\beta}_1"
+        model = r"\hat{y}_i = \hat{\beta}_0 + " + slope + " x_i"
+        original = m.MathTex(model)
+        color = m.MathTex(model, t2c={slope: m.YELLOW})
+        np.testing.assert_array_equal(color.get_all_points(), original.get_all_points())
+        parts = color.get_part_by_tex(slope)
+        self.assertEqual(len(parts), 3)
+        self.assertGreater(parts[0].get_y(), parts[1].get_y())
+        self.assertLess(parts[2].get_y(), parts[1].get_y())
+        self.assertTrue(all(g.get_color() == m.YELLOW for g in parts))
+        self.assertEqual(len(original.get_part_by_tex(slope)), 3)
 
     def test_fraction_uses_side_limits_and_keeps_display_sums_large(self):
         display = m.MathTex(r"\sum_i x_i")
@@ -68,6 +112,8 @@ class PortableMathTests(unittest.TestCase):
             (r"\sqrt{x}", "x", [2]),
             (r"x_i^2+x_j^3", "i", [2]),
             (r"\sum_{i=1}^n x_i", "i", [2, 6]),
+            (r"\sum_{i=1}^n x_i", r"\sum", [1]),
+            (r"\sum^n x", r"\sum", [1]),
             (r"\begin{pmatrix}a&b\\ c&d\end{pmatrix}", "a", [1]),
         )
         for formula, key, indices in examples:
@@ -94,12 +140,16 @@ class PortableMathTests(unittest.TestCase):
         self.assertLess(eq["22"].get_right()[0], rule.get_left()[0])
         self.assertLess(rule.get_right()[0], eq["5"].get_left()[0])
         self.assertGreater(rule.height, 2 * eq["5"].height)
-        self.assertLess(rule.height, eq[0].height)
-        with self.assertRaisesRegex(ValueError, "LaTeX"):
-            m.MathTex(r"\begin{array}{c||c}x&y\end{array}")
+        # MathJax uses the full array row height, including the cell padding.
+        self.assertAlmostEqual(rule.get_y(), eq[0].get_y(), places=5)
+        self.assertLess(abs(rule.height - eq[0].height), 0.2 * eq[0].height)
+        double = m.MathTex(r"\begin{array}{c||c}x&y\end{array}")
+        rules = [part for part in double if isinstance(part, m.Rectangle)]
+        self.assertEqual(len(rules), 2)
+        self.assertLess(rules[0].get_right()[0], rules[1].get_left()[0])
 
     def test_winding_reversal_preserves_closed_glyphs(self):
-        # STIX uses a degenerate quadratic in y, h, i and many other glyphs.
+        # Some TeX outlines have an implicit close before an interior contour.
         for cls in (m.MathTex, m.Tex):
             label = cls(ascii_letters + digits)
             for letter, glyph in zip(ascii_letters + digits, label, strict=True):
@@ -161,14 +211,14 @@ class PortableMathTests(unittest.TestCase):
             import manims as m
 
             cls = m.MathTex
-            assert "ziamath" not in sys.modules
+            assert "quickjs" not in sys.modules
             with patch("subprocess.Popen", side_effect=AssertionError("external tool")):
                 with m.portable_text():
                     eq = cls(r"y_i=\beta_0 + \beta_1 x_i + \varepsilon_i")
                     assert "<path" in eq.to_svg()
                 with patch("shutil.which", return_value=None):
                     assert "<path" in m.Tex(r"Cost $\sqrt{x}$").to_svg()
-            assert "ziamath" in sys.modules
+            assert "quickjs" in sys.modules
             forbidden = ("manimpango", "manims.animation", "manims.scene", "wgpu", "matplotlib")
             assert not any(name.startswith(forbidden) for name in sys.modules)
         """)

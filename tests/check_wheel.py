@@ -17,6 +17,11 @@ REQUIRED_ASSETS = {
     "maniml/__init__.py",
     "manims/_compat.py",
     "manims/fonts/README.txt",
+    "manims/fonts/STIXTwoMath-Regular.ttf",
+    "manims/fonts/STIXTwoMath-LICENSE.txt",
+    "manims/fonts/mathjax/tex-svg.js",
+    "manims/fonts/mathjax/LICENSE.txt",
+    "manims/fonts/mathjax/NOTICE.txt",
     "manims/fonts/Tinos-LICENSE.txt",
     "manims/fonts/GoMono-LICENSE.txt",
     "manims/fonts/Tinos-Regular.ttf",
@@ -147,12 +152,12 @@ def check_wheel(path: Path) -> None:
         )
 
     dependencies = [value.lower() for value in metadata.get_all("Requires-Dist", [])]
-    for required in ("audioop-lts", "pydub", "websockets", "wgpu", "fonttools", "ziamath"):
+    for required in ("audioop-lts", "pydub", "websockets", "wgpu", "fonttools", "quickjs-ng"):
         if not any(value.startswith(required) for value in dependencies):
             raise SystemExit(f"wheel is missing dependency metadata for {required}")
     # The trim (2026-09-30): nothing the app's window never uses, and
     # nothing that pulls in a package the size of the rest.
-    for gone in ("scipy", "matplotlib", "screeninfo", "rich", "tqdm"):
+    for gone in ("scipy", "matplotlib", "screeninfo", "rich", "tqdm", "ziamath"):
         if any(value.startswith(gone) for value in dependencies):
             raise SystemExit(f"wheel still depends on {gone}")
     for extra in ("moderngl", "pyopengl"):

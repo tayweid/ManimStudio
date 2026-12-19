@@ -85,8 +85,8 @@ class Tex(StringMobject):
     def get_content(self, is_labelled: bool) -> str:
         if not self._portable_math:
             return super().get_content(is_labelled)
-        # Preserve StringMobject's source spans, but omit the document
-        # environment and use the color syntax understood by latex2mathml.
+        # MathJax accepts the equation directly. Preserve StringMobject's
+        # source spans as colors without adding the Studio document wrapper.
         if not is_labelled:
             return self.tex_string
         from manims.mobject.svg.portable_math import label_command

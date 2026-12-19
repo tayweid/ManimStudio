@@ -15,3 +15,12 @@ distribution of the gofonts package (2022-09-12).
 https://ctan.org/pkg/gofonts
 
 See GoMono-LICENSE.txt for redistribution terms.
+
+STIX Two Math 2.11 b159
+Copyright 2001-2020 The STIX Fonts Project Authors (https://github.com/stipub/stixfonts)
+
+STIXTwoMath-Regular.ttf is the unmodified font distributed with ZiaMath 0.13.
+It supplies missing symbols in plain text. See STIXTwoMath-LICENSE.txt.
+
+Portable equations use MathJax and its TeX outlines. See mathjax/NOTICE.txt
+and tools/mathjax for the bundle sources and build instructions.

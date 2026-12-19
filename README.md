@@ -118,9 +118,10 @@ The full install keeps `from manims import *` for existing scenes. You can
 also use `import manims.animation as anim` for `@anim.Scene`, `anim.play`
 and `anim.pause`.
 
-Studio keeps its original Pango and LaTeX typography. The notebook fonts
-work without Pango or a TeX installation. Use them explicitly in Studio
-when you want the same glyph outlines as a portable notebook.
+Studio keeps its original Pango and LaTeX typography. Portable equations
+use bundled MathJax with TeX outlines. They need no Node installation,
+TeX installation, or notebook extension. To use the notebook typography
+explicitly in Studio, build the objects inside `m.portable_text()`.
 
 ```python
 import manims as m

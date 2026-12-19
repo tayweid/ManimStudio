@@ -10,6 +10,7 @@ from manims.constants import DOWN, LEFT, ORIGIN, RIGHT, DL, DR, UL, UP
 from manims.constants import PI
 from manims.mobject.svg.tex_mobject import MathTex as Tex
 from manims.mobject.svg.tex_mobject import TexText
+from manims.mobject.svg.text_backend import use_portable_math
 from manims.mobject.svg.text_mobject import Text
 from manims.mobject.types.vectorized_mobject import VGroup
 from manims.mobject.types.vectorized_mobject import VMobject
@@ -36,7 +37,13 @@ class Brace(Tex):
         tex_string: str = R"\underbrace{\qquad}",
         **kwargs
     ):
+        # At two em MathJax uses one fixed glyph. Three em asks it for an
+        # assembled brace with two bars that can stretch independently.
+        if tex_string == r"\underbrace{\qquad}" and use_portable_math(kwargs.get("template", "")):
+            tex_string = r"\underbrace{\qquad\quad}"
         super().__init__(tex_string, **kwargs)
+        if self._portable_math:
+            self.sort()  # MathJax draws both tips first, then the center and bars.
 
         angle = -math.atan2(*direction[:2]) + PI
         mobject.rotate(-angle, about_point=ORIGIN)
@@ -52,11 +59,8 @@ class Brace(Tex):
 
     def set_initial_width(self, width: float):
         width_diff = width - self.get_width()
-        if width_diff > 0:
-            # The portable math font uses a single center piece. LaTeX uses
-            # two. Stretch the bars next to the outer tips in either case.
-            right_tip = len(self) - 1 if self._portable_math else 5
-            for tip, rect, vect in [(self[0], self[1], RIGHT), (self[right_tip], self[right_tip - 1], LEFT)]:
+        if width_diff > 0 and (not self._portable_math or len(self) == 6):
+            for tip, rect, vect in [(self[0], self[1], RIGHT), (self[5], self[4], LEFT)]:
                 rect.set_width(
                     width_diff / 2 + rect.get_width(),
                     about_edge=vect, stretch=True

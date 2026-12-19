@@ -136,14 +136,28 @@ To recreate the portable geometry in Studio, use the block above.
   supports simple left-to-right text, accents, kerning, bold and italic,
   explicit newlines, alignment and basic styled spans. Use Pango for
   system fonts, complex shaping, ligatures, wrapping and richer markup.
-* `m.MathTex(r"\hat{y}_i = \beta_0 + \beta_1 x_i")` uses [ZiaMath](https://ziamath.readthedocs.io/en/latest/)
-  and its STIX Two Math font. It supports common LaTeX math, including
+* `m.MathTex(r"\hat{y}_i = \beta_0 + \beta_1 x_i")` uses the
+  [MathJax SVG renderer](https://docs.mathjax.org/en/stable/output/svg.html)
+  and its TeX outlines. It supports common LaTeX math, including
   fractions, sums, roots, accents, subscripts, aligned equations and
-  matrices. An augmented matrix can use a single rule between columns,
+  matrices. An augmented matrix can use a rule between columns,
   as in `\begin{array}{cc|c}`.
   `m.Tex(r"Hourly wage $w_i$")` mixes prose and math. `m.Text("$15")`
   keeps the dollar sign literal. Custom templates, preambles and full
   LaTeX typesetting still need the Studio toolchain.
+
+**One portable renderer.** The first portable equation loads the packaged
+MathJax program into a thread-local QuickJS context. Each formula gets
+fresh TeX definitions. The input string is a function argument, and the
+resulting SVG becomes ordinary mobject paths. A notebook only needs to
+display the resulting SVG. There is no page script, font download or
+notebook-specific rendering code.
+
+The same `quickjs-ng` Python binding runs on CPython and Pyodide. The
+installer selects the binary wheel. For the browser build we tested a
+[cross-compiled wheel](../tools/mathjax/README.md#pyodide-wheel) with
+Pyodide 0.28.3. Include that wheel with the browser distribution in
+phase 3. The desktop package still installs the full Studio runtime.
 
 **Animating a term.** Use `isolate=` to label complete terms at construction.
 This works with both renderers and avoids a second lookup when animating.

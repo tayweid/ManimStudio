@@ -109,7 +109,7 @@ class BackendTests(unittest.TestCase):
             with patch("subprocess.Popen", side_effect=AssertionError("external tool")):
                 p = m.plot("y ~ x", {"x": range(6), "y": range(6)})
                 assert "<path" in p._repr_svg_()
-                assert "ziamath" not in sys.modules
+                assert "quickjs" not in sys.modules
                 assert "<path" in m.MathTex(r"\hat{y} = \beta_0 + \beta_1 x").to_svg()
             forbidden = ("manims.animation", "manims.camera", "manims.scene",
                          "manims.web", "wgpu", "matplotlib")

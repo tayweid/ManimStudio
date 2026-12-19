@@ -60,12 +60,6 @@ def _face(family: str, weight: str, style: str) -> _Face:
     return _bundled(name)
 
 
-@lru_cache(maxsize=1)
-def _math_face() -> _Face:
-    # The math dependency ships this font. Only open it for missing symbols.
-    return _Face(files("ziamath.fonts").joinpath("STIXTwoMath-Regular.ttf").read_bytes())
-
-
 @dataclass(frozen=True)
 class _Style:
     family: str = "tinos"
@@ -129,7 +123,7 @@ def _lines(root: ET.Element):
                 continue
             if unicodedata.bidirectional(char) in ("R", "AL", "AN") or unicodedata.combining(char):
                 raise ValueError(f"Shaping {char!r} requires Pango. Use MathTex for math accents.")
-            actual = face if ord(char) in face.cmap else _math_face()
+            actual = face if ord(char) in face.cmap else _bundled("STIXTwoMath-Regular.ttf")
             if ord(char) not in actual.cmap:
                 raise ValueError(f"No portable glyph for {char!r} (U+{ord(char):04X}). Try Studio with Pango.")
             line.append((actual, actual.cmap[ord(char)], style))

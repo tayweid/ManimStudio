@@ -48,8 +48,8 @@ dependencies = [
     # manims uses the new websockets.asyncio implementation added in 13.0.
     "websockets>=13.0",
     "fonttools>=4.0.0",
-    # Notebook math, including a portable OpenType math font.
-    "ziamath>=0.13",
+    # Runs the bundled MathJax renderer in-process, only for portable equations.
+    "quickjs-ng==0.18.0.2",
     "wgpu>=0.32",
 ]
 
@@ -112,6 +112,8 @@ manims = [
     "*.yml",
     "fonts/*.ttf",
     "fonts/*.txt",
+    "fonts/mathjax/*.js",
+    "fonts/mathjax/*.txt",
     "rendering/shaders/**/*.glsl",
     "rendering/shaders/*.glsl",
     "web/static/*.html",
