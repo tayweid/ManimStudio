@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import re
 from pathlib import Path
 
@@ -122,7 +123,8 @@ class Tex(StringMobject):
     def get_command_matches(string: str) -> list[re.Match]:
         # Lump together adjacent brace pairs
         pattern = re.compile(r"""
-            (?P<command>\\(?:[a-zA-Z]+|.))
+            # A variable named "a" must not label the a in "pmatrix".
+            (?P<command>\\(?:begin\{array\}\{[^{}]*\}|(?:begin|end)\{[a-zA-Z*]+\}|[a-zA-Z]+|.))
             |(?P<open>{+)
             |(?P<close>}+)
         """, flags=re.X | re.S)
@@ -314,3 +316,30 @@ class TexText(Tex):
 
 class MathTex(Tex):
     tex_environment: str = "align*"
+
+    def _select_with_labels(self, selector: Selector) -> VGroup:
+        """Resolve a new selector like isolate=, returning the original paths."""
+        if selector in self.get_specified_substrings():
+            return self[selector]
+        # Parse with just this selector so it cannot cross an earlier label.
+        # Only read the labels. The live paths may already be scaled or moved.
+        marked = copy.copy(self)
+        marked.isolate = selector
+        marked.tex_to_color_map = {}
+        marked.use_labelled_svg = True
+        marked.parse()
+        if len(marked.labelled_spans) == 1:
+            return VGroup()
+        paths = marked.mobjects_from_svg_string(marked.get_svg_string())
+        if len(paths) != len(self):
+            raise ValueError("Cannot identify the term. Use isolate= when constructing the equation.")
+        marked.labels = [path.label for path in paths]
+        indices = marked.get_submob_indices_lists_by_selector(selector)
+        return self.build_parts_from_indices_lists(indices)
+
+    def select_unisolated_substring(self, pattern: str | re.Pattern) -> VGroup:
+        # Source offsets cannot locate terms drawn out of order, such as
+        # numerators and limits. Keep Studio's existing selector behavior.
+        if self._portable_math:
+            return self._select_with_labels(pattern)
+        return super().select_unisolated_substring(pattern)

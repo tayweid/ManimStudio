@@ -21,8 +21,8 @@ import unittest
 import numpy as np
 
 from manims import (
-    LEFT, UP, FadeIn, FadeOut, FadeTransformPieces, Scene, Tex, Transform,
-    TransformMatchingShapes, TransformMatchingTex,
+    LEFT, UP, FadeIn, FadeOut, FadeTransformPieces, MathTex, Scene, Tex, Transform,
+    TransformMatchingShapes, TransformMatchingTex, portable_text,
 )
 from manims.utils.tex_file_writing import get_tex_config
 
@@ -32,6 +32,41 @@ MISSING_TEX_TOOLS = [tool for tool in (get_tex_config()[0], "dvisvgm")
 
 def title(text):
     return Tex(text).scale(0.9).to_edge(UP, buff=0.4).to_edge(LEFT, buff=0.6)
+
+
+class EquationMatchingTests(unittest.TestCase):
+    def check_terms(self):
+        for formula, key, new, index in [
+            (r"\begin{pmatrix}?&2\\3&4\end{pmatrix}", "1", "5", 1),
+            (r"\begin{cases}? & x>0\\2 & x<0\end{cases}", "1", "3", 1),
+            (r"\begin{aligned}y&=x\\?&=t\end{aligned}", "z", "w", 3),
+            (r"\frac{?}{b}", "a", "x", 0),
+            (r"x_?^2", "i", "j", 2),
+        ]:
+            with self.subTest(formula=formula):
+                src = MathTex(formula.replace("?", key))
+                dst = MathTex(formula.replace("?", new))
+                motion = TransformMatchingTex(src, dst, key_map={key: new})
+                first = motion.anims[0]
+                self.assertEqual(first.mobject.family_members_with_points(), [src[index]])
+                self.assertEqual(first.target_mobject.family_members_with_points(), [dst[index]])
+                motion.begin()
+                motion.interpolate(0.5)
+                motion.finish()
+
+        # One side alone can have more TeX tokens than visible paths.
+        single = MathTex("1")
+        matrix = MathTex(r"\begin{pmatrix}1&2\\3&4\end{pmatrix}", isolate="1")
+        motion = TransformMatchingTex(single, matrix, matched_keys=["1"])
+        self.assertEqual(motion.anims[0].target_mobject.family_members_with_points(), [matrix[1]])
+
+    def test_portable_terms(self):
+        with portable_text():
+            self.check_terms()
+
+    @unittest.skipIf(MISSING_TEX_TOOLS, "Studio LaTeX tools unavailable")
+    def test_studio_terms(self):
+        self.check_terms()
 
 
 @unittest.skipIf(MISSING_TEX_TOOLS, "Tex needs " + ", ".join(MISSING_TEX_TOOLS) + " on PATH")

@@ -13,6 +13,7 @@ from manims.mobject.mobject import Mobject
 from manims.mobject.types.vectorized_mobject import VGroup
 from manims.mobject.types.vectorized_mobject import VMobject
 from manims.mobject.svg.string_mobject import StringMobject
+from manims.mobject.svg.tex_mobject import MathTex
 
 from typing import TYPE_CHECKING
 
@@ -181,12 +182,26 @@ class TransformMatchingStrings(TransformMatchingParts):
     ) -> list[tuple[VMobject, VMobject]]:
         syms1 = source.get_symbol_substrings()
         syms2 = target.get_symbol_substrings()
+        keys = [(key, key) for key in matched_keys] + list(key_map.items())
+        # Environment names aren't glyphs, and TeX can draw a fraction bar
+        # or an upper script out of source order. Match named terms by label
+        # on both sides and let the parent match remaining paths by shape.
+        def nonpositional(mob, symbols):
+            return len(symbols) > len(mob) or isinstance(mob, MathTex) and (
+                any(s in {r"\frac", r"\dfrac", r"\tfrac", r"\begin"} for s in symbols)
+                or ("^" in mob.string and "_" in mob.string)
+            )
+
+        def term(mob, key):
+            return mob._select_with_labels(key) if isinstance(mob, MathTex) else mob[key]
+
+        portable = any(isinstance(m, MathTex) and m._portable_math for m in (source, target))
+        if (keys or portable) and (nonpositional(source, syms1) or nonpositional(target, syms2)):
+            return [(term(source, left), term(target, right)) for left, right in keys]
+
+        blocks = [(source[left], target[right]) for left, right in keys]
         counts1 = list(map(source.substr_to_path_count, syms1))
         counts2 = list(map(target.substr_to_path_count, syms2))
-
-        # Start with user specified matches
-        blocks = [(source[key], target[key]) for key in matched_keys]
-        blocks += [(source[key1], target[key2]) for key1, key2 in key_map.items()]
 
         # Nullify any intersections with those matches in the two symbol lists
         for sub_source, sub_target in blocks:

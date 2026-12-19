@@ -138,10 +138,29 @@ To recreate the portable geometry in Studio, use the block above.
   system fonts, complex shaping, ligatures, wrapping and richer markup.
 * `m.MathTex(r"\hat{y}_i = \beta_0 + \beta_1 x_i")` uses [ZiaMath](https://ziamath.readthedocs.io/en/latest/)
   and its STIX Two Math font. It supports common LaTeX math, including
-  fractions, sums, roots, accents, subscripts and matrices.
+  fractions, sums, roots, accents, subscripts, aligned equations and
+  matrices. An augmented matrix can use a single rule between columns,
+  as in `\begin{array}{cc|c}`.
   `m.Tex(r"Hourly wage $w_i$")` mixes prose and math. `m.Text("$15")`
   keeps the dollar sign literal. Custom templates, preambles and full
   LaTeX typesetting still need the Studio toolchain.
+
+**Animating a term.** Use `isolate=` to label complete terms at construction.
+This works with both renderers and avoids a second lookup when animating.
+For example, in a Studio scene you can rename a numerator while keeping
+the fraction bar and denominator in place.
+
+```python
+before = m.MathTex(r"\frac{x_i}{n}", isolate="x_i")
+after = m.MathTex(r"\frac{y_i}{n}", isolate="y_i")
+self.add(before)
+self.play(m.TransformMatchingTex(before, after, key_map={"x_i": "y_i"}))
+```
+
+You can also select the original paths with `before.get_part_by_tex("x_i")`.
+Select a whole command and its arguments when they form one term, such as
+`\hat{\beta}_1`. The two renderers may draw individual paths in a different
+order, especially around limits on large operators.
 
 **Verification.** The notebook tests cover a runtime-free source tree and
 a separate environment without the native dependencies. The Linux CI job

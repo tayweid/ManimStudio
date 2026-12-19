@@ -47,11 +47,56 @@ class PortableMathTests(unittest.TestCase):
                 fraction = m.MathTex(r"\frac{%s}{%s}" % (letter, letter))
                 self.assertEqual(ziamath.config.svg2, mode)
                 self.assertEqual(len(fraction), 3)
-                numerator, denominator, bar = fraction
+                numerator, bar, denominator = fraction  # Studio Write order
                 self.assertGreater(numerator.get_bottom()[1], bar.get_top()[1])
                 self.assertLess(denominator.get_top()[1], bar.get_bottom()[1])
                 self.assertGreater(bar.width, bar.height)
                 self.assertNotIn("<symbol", fraction.svg_string)
+
+    def test_fraction_uses_side_limits_and_keeps_display_sums_large(self):
+        display = m.MathTex(r"\sum_i x_i")
+        fraction = m.MathTex(r"\frac{\sum_i x_i}{n}")
+        self.assertGreater(display[0].height, fraction[0].height)
+        self.assertLess(display[1].get_top()[1], display[0].get_bottom()[1])
+        self.assertGreater(fraction[1].get_x(), fraction[0].get_right()[0])
+        self.assertGreater(fraction[1].get_top()[1], fraction[0].get_bottom()[1])
+
+    def test_unisolated_terms_use_original_glyphs_in_drawing_order(self):
+        examples = (
+            (r"\frac{a}{b}", "a", [0]),
+            (r"\hat{y}_i", "y", [1]),
+            (r"\sqrt{x}", "x", [2]),
+            (r"x_i^2+x_j^3", "i", [2]),
+            (r"\sum_{i=1}^n x_i", "i", [2, 6]),
+            (r"\begin{pmatrix}a&b\\ c&d\end{pmatrix}", "a", [1]),
+        )
+        for formula, key, indices in examples:
+            with self.subTest(formula=formula):
+                eq = m.MathTex(formula).scale(2).shift(m.LEFT)
+                original = eq.get_all_points().copy()
+                selected = eq.get_parts_by_tex(key).family_members_with_points()
+                self.assertEqual(selected, [eq[i] for i in indices])
+                np.testing.assert_array_equal(eq.get_all_points(), original)
+                self.assertFalse(any(eq.labels))
+
+    def test_bare_alignment_matches_explicit_aligned(self):
+        lines = r"y &= a + b x \\ z &= c"
+        bare = m.MathTex(lines)
+        explicit = m.MathTex(r"\begin{aligned}" + lines + r"\end{aligned}")
+        np.testing.assert_array_equal(bare.get_all_points(), explicit.get_all_points())
+        first, second = bare.get_parts_by_tex("=")
+        self.assertAlmostEqual(first.get_x(), second.get_x(), places=5)
+
+    def test_augmented_matrix_rule_sits_between_columns(self):
+        formula = r"\left[\begin{array}{cc|c}1&22&5\\3&4&6\end{array}\right]"
+        eq = m.MathTex(formula, isolate=["22", "5"])
+        rule, = [part for part in eq if isinstance(part, m.Rectangle)]
+        self.assertLess(eq["22"].get_right()[0], rule.get_left()[0])
+        self.assertLess(rule.get_right()[0], eq["5"].get_left()[0])
+        self.assertGreater(rule.height, 2 * eq["5"].height)
+        self.assertLess(rule.height, eq[0].height)
+        with self.assertRaisesRegex(ValueError, "LaTeX"):
+            m.MathTex(r"\begin{array}{c||c}x&y\end{array}")
 
     def test_winding_reversal_preserves_closed_glyphs(self):
         # STIX uses a degenerate quadratic in y, h, i and many other glyphs.
@@ -106,6 +151,8 @@ class PortableMathTests(unittest.TestCase):
             m.Tex("Cost $x")
         with self.assertRaisesRegex(ValueError, "inline math"):
             m.Tex(r"\beta")
+        with self.assertRaisesRegex(ValueError, "complete LaTeX terms"):
+            m.MathTex(r"\text{Wage}").get_part_by_tex("Wage")
 
     def test_no_external_tools_and_lazy_math_import(self):
         script = textwrap.dedent(r"""
