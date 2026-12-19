@@ -5,6 +5,14 @@ interfaces may still change before the first public release.
 
 ## Unreleased
 
+### Python packages for 0.0.1
+
+- `manims` provides plots, model fitting, drawing objects, text and equations
+  in notebooks and scripts. Objects display as SVG in compatible notebooks.
+- `manims[studio]` adds the animation engine, viewer and command line tools.
+- Browser Python uses the same graphics package with a WebAssembly build
+  of QuickJS for equations.
+
 ### ManimStudio
 
 - ManimLive is now ManimStudio. Install ManimStudio.app once from

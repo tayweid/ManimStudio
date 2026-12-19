@@ -15,15 +15,29 @@ ManimStudio speeds up Manim's animation workflow by bringing hot reloading and i
 
 ### Graphics in Python and notebooks
 
-**Local preview.** The lightweight package is ready to test from a wheel.
-Installation by name requires a PyPI release. Once published, use
-`pip install manims` in a terminal or `%pip install manims` in Colab.
-In Knuth with Pyodide 0.29.5, `import manims as m` can trigger the install.
-Knuth also accepts a `# %pip install manims` line. Desktop Python and
-Pyodide use the same graphics wheel. The installer selects the right
-QuickJS dependency for portable equations.
+For a published release, run `%pip install manims` in a Python notebook
+or `python -m pip install manims` in a terminal. Then try a notebook cell.
 
-To try it from GitHub today, use a fresh Python 3.11–3.14 environment
+```python
+import manims as m
+
+data = {"x": [1, 2, 3, 4, 5, 6, 7, 8], "y": [2, 5, 4, 7, 9, 8, 11, 14]}
+m.plot("y ~ x", data, method="lm")
+```
+
+The last expression displays an SVG in notebooks with rich display support.
+The package includes drawing objects, plots, fonts and equation rendering.
+It needs no GPU, animation engine, Node or system TeX.
+See the [regression example](#graphics-in-a-notebook-or-script) for more.
+
+Studio adds animation and playback to the same objects. Use the desktop
+app or install `manims[studio]` with a Rust toolchain to build the native
+helper. The [release guide](https://github.com/tayweid/ManimStudio/blob/main/RELEASING.md)
+covers packaging and browser Python.
+
+### Trying an unpublished version
+
+To build from GitHub, use a fresh Python 3.11–3.14 environment
 with Git and uv. Installing the repository root with `pip install git+…`
 builds the full Studio engine. For graphics alone, run these commands
 in a terminal. Skip the first line if you already have a checkout.
@@ -31,18 +45,8 @@ in a terminal. Skip the first line if you already have a checkout.
 ```sh
 git clone --depth 1 https://github.com/tayweid/ManimStudio.git
 uv run --script ManimStudio/tools/build_distributions.py --graphics-only
-python -m pip install ManimStudio/dist/packages/manims-*-py3-none-any.whl
+python -m pip install ManimStudio/dist/packages/manims-*.tar.gz
 ```
-
-Students who already have the wheel can install that file directly.
-In the notebook, use `import manims as m`.
-
-Try the [regression example](#graphics-in-a-notebook-or-script). The package
-contains the mobjects, plotting tools, fonts and SVG renderer. It needs no
-GPU, animation engine, Node or system TeX. For scenes and playback, use
-the desktop app or install `manims[studio]` once the matching Studio
-package is available. The [release guide](RELEASING.md) describes how to
-build and test both packages locally.
 
 ### ManimStudio for animation
 
