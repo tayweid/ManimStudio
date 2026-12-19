@@ -94,7 +94,9 @@ class LyonFillTessellator:
         selected = library_path or os.environ.get("MANIMS_LYON_LIBRARY") or _packaged_library()
         if not selected:
             raise TessellationError(
-                "The packaged Lyon helper is missing. Reinstall manims or build "
+                "The Lyon mesh helper is missing: this install is the universal "
+                "wheel, which draws stills and carries no compiled code. Install "
+                "manims from a wheel built for this platform, or build "
                 "tools/lyon_fill and pass library_path or set MANIMS_LYON_LIBRARY."
             )
         self.library_path = str(Path(selected).resolve(strict=True))

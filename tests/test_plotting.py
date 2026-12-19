@@ -508,7 +508,6 @@ class TestModels(unittest.TestCase):
             plot(lambda table: table["educ"], self.data)
 
 
-@unittest.skipUnless(manims._HAS_STUDIO, "requires the Studio runtime")
 class TestInAScene(unittest.TestCase):
     def test_a_part_animates_by_name_and_is_checkpointed(self):
         from manims import Scene

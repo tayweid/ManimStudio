@@ -1,4 +1,9 @@
-"""Smoke-test an installed distribution, always with python -I outside the checkout."""
+"""Smoke-test an installed manims, always with python -I outside the checkout.
+
+Without a flag: the basic install (`pip install manims`), which must import
+everything and draw stills with none of the animation dependencies present.
+--studio: the same package with the studio extra, which must run a scene.
+"""
 
 import argparse
 from importlib import metadata, util
@@ -8,6 +13,14 @@ from xml.etree import ElementTree
 
 import manims as m
 
+STUDIO_MODULES = ("manimpango", "wgpu", "mapbox_earcut", "pydub", "websockets")
+
+
+def is_svg(obj):
+    svg = obj._repr_svg_()
+    assert ElementTree.fromstring(svg).tag.endswith("svg")
+    assert "<path" in svg and "<text" not in svg
+
 
 def drawing():
     data = {
@@ -15,51 +28,69 @@ def drawing():
         "wage": [14, 17, 19, 18, 21, 20, 22, 28],
     }
     figure = m.plot(m.lm("wage ~ years", data))
+    for obj in [figure, m.Text("Wages"), m.ImplicitFunction(lambda x, y: x*x + y*y - 1)]:
+        is_svg(obj)
     slope = r"\hat{\beta}_1"
-    equation = m.MathTex(
-        r"\hat{y}_i = \hat{\beta}_0 + \hat{\beta}_1 x_i", isolate=slope,
-    )
+    source = r"\hat{y}_i = \hat{\beta}_0 + \hat{\beta}_1 x_i"
+    equation = m.MathTex(source, isolate=slope)
     equation.get_part_by_tex(slope).set_color(m.YELLOW)
     assert len(equation.get_part_by_tex(slope)) == 3
-    for obj in [figure, equation, m.Text("Wages"), m.ImplicitFunction(lambda x, y: x*x + y*y - 1)]:
-        svg = obj._repr_svg_()
-        assert ElementTree.fromstring(svg).tag.endswith("svg")
-        assert "<path" in svg and "<text" not in svg
+    is_svg(equation)
+    try:
+        m.MathTex(r"\notacommand x")
+    except ValueError as exc:
+        assert "portable LaTeX" in str(exc)
+    else:
+        raise AssertionError("an unknown command drew")
     return figure
 
 
-def graphics():
-    assert not m._HAS_STUDIO
-    assert not set(m._ANIMATION).intersection(m.__all__)
+def everything_resolves():
     exports = {}
     exec("from manims import *", exports)
-    assert exports["plot"] is m.plot
+    assert exports["plot"] is m.plot and exports["Scene"] is m.Scene
+    assert not set(m.__all__) - exports.keys()
+    assert {e.name for e in metadata.distribution("manims").entry_points} == {"manims", "maniml"}
+
+
+def basic():
+    for module in STUDIO_MODULES + ("matplotlib",):
+        assert util.find_spec(module) is None, module
+    everything_resolves()
     assert "quickjs" not in sys.modules
-    assert not metadata.distribution("manims").entry_points
-    for module in ("animation", "scene", "web", "rendering", "camera", "compatibility"):
-        assert util.find_spec(f"manims.{module}") is None, module
     figure = drawing()
-    assert "quickjs" in sys.modules
-    for operation in (lambda: figure.line.animate, m.Circle().get_triangulation, m.Circle3D):
+    # Equations ran in QuickJS, or in the page's own engine in browser Python.
+    assert ("quickjs" in sys.modules) != (sys.platform == "emscripten")
+    # Describing a change needs no graphics device, and neither does a
+    # scene that draws nothing.
+    from manims.animation import Scene
+    scene = Scene(window=None)
+    scene.skip_animations = True
+    scene.add(figure)
+    scene.play(figure.line.animate.set_color(m.RED), run_time=0.05)
+    assert figure.line.get_color() == m.RED
+    # What the extra adds is asked for where it is used, by name.
+    for operation in (m.Circle().get_triangulation, m.Circle3D):
         try:
             operation()
         except ImportError as exc:
             assert "manims[studio]" in str(exc)
         else:
-            raise AssertionError(f"Studio operation succeeded in graphics install: {operation}")
-    assert figure.line.target is None
-    for module in ("manimpango", "wgpu", "mapbox_earcut", "pydub", "websockets", "matplotlib"):
-        assert util.find_spec(module) is None, module
+            raise AssertionError(f"{operation} ran without the studio extra")
+    assert not [module for module in STUDIO_MODULES if module in sys.modules]
 
 
 def studio():
     import maniml
     from manims.animation import Scene, Write
+    from manims.web.triangle_geometry import LyonFillTessellator
 
-    assert m._HAS_STUDIO and maniml is m
-    assert Scene is m.Scene and Write is m.Write
-    assert metadata.version("manims") == metadata.version("manims-studio")
-    assert {e.name for e in metadata.distribution("manims-studio").entry_points} == {"manims", "maniml"}
+    assert maniml is m and Scene is m.Scene and Write is m.Write
+    for module in STUDIO_MODULES:
+        assert util.find_spec(module) is not None, module
+    everything_resolves()
+    LyonFillTessellator()  # the helper this platform's wheel carries
+    assert len(m.Circle().get_triangulation())
     with m.portable_text():
         figure = drawing()
     scene = Scene(window=None)
@@ -78,5 +109,8 @@ if __name__ == "__main__":
     parser.add_argument("--studio", action="store_true")
     args = parser.parse_args()
     assert Path(m.__file__).resolve().is_relative_to(Path(sys.prefix).resolve()), m.__file__
-    (studio if args.studio else graphics)()
+    if args.studio:
+        studio()
+    else:
+        basic()
     print("Installed package OK", m.__file__)

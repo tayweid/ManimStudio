@@ -9,9 +9,10 @@ interfaces may still change before the first public release.
 
 - `manims` provides plots, model fitting, drawing objects, text and equations
   in notebooks and scripts. Objects display as SVG in compatible notebooks.
-- `manims[studio]` adds the animation engine, viewer and command line tools.
-- Browser Python uses the same graphics package with a WebAssembly build
-  of QuickJS for equations.
+- `manims[studio]` adds what animation needs to the same package: the
+  renderer, the viewer and sound. One project; the extra adds dependencies.
+- Browser Python installs the same package and draws the same things,
+  equations included.
 
 ### ManimStudio
 

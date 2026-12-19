@@ -93,36 +93,40 @@ class HeadlessImportTests(unittest.TestCase):
         """)
         self.assert_succeeded(self.run_without_display("-c", script))
 
-    def test_graphics_star_import_when_the_runtime_is_absent(self):
-        # Exercise the base package layout independently of the developer
-        # checkout, even when an editable Studio install is on sys.path.
+    def test_the_star_import_and_stills_need_none_of_the_studio_extra(self):
+        # The basic install is this package with the studio extra's
+        # dependencies absent. None in sys.modules is an absent module to
+        # both the import statement and find_spec.
         with tempfile.TemporaryDirectory() as tmp:
-            package = Path(tmp, "manims")
-            shutil.copytree(
-                REPO_ROOT / "manims", package,
-                ignore=shutil.ignore_patterns(
-                    "__pycache__", "scene", "camera", "animation", "rendering",
-                    "web", "compatibility.py",
-                ),
-            )
             script = textwrap.dedent("""
                 import sys
                 from pathlib import Path
-                sys.path.insert(0, sys.argv[1])
+                extra = ("manimpango", "wgpu", "websockets", "pydub", "mapbox_earcut")
+                sys.modules.update(dict.fromkeys(extra))
                 import manims
                 from manims import *
 
-                assert Path(manims.__file__).parent == Path(sys.argv[1], "manims")
-                assert "Scene" not in dir(manims) and "play" not in globals()
-                assert "manimpango" not in sys.modules
+                assert Scene is manims.Scene and callable(play)
                 assert "<path" in Circle().shift(UP).to_svg()
                 assert callable(lm) and callable(plot)
+                assert "<path" in Text("Wages").to_svg()
                 assert "<path" in Code("print(42)").to_svg()
                 assert "<path" in MathTex(r"y = \\beta_0 + \\beta_1 x").to_svg()
                 p = plot("y ~ x", {"x": range(6), "y": range(6)})
                 p.save(Path(sys.argv[1], "figure.svg"))
-                assert "manimpango" not in sys.modules
-                assert "wgpu" not in sys.modules
+                # Describing and simulating a change draws nothing.
+                scene = Scene(window=None)
+                scene.skip_animations = True
+                scene.add(p)
+                scene.play(p.line.animate.set_color(RED), run_time=0.05)
+                assert p.line.get_color() == RED
+                try:
+                    Circle().get_triangulation()
+                except ImportError as exc:
+                    assert "manims[studio]" in str(exc)
+                else:
+                    raise AssertionError("triangulated without Earcut")
+                assert all(sys.modules[name] is None for name in extra)
             """)
             self.assert_succeeded(self.run_without_display("-c", script, tmp))
             self.assertIn("<svg", Path(tmp, "figure.svg").read_text())

@@ -40,29 +40,30 @@ jobs:
       - name: Audit locked dependencies
         run: uv audit --locked
 
-      - name: Build graphics and Studio distributions
-        run: uv run --script tools/build_distributions.py
+      # One project, three files: the source, this Mac's wheel with the
+      # Lyon helper compiled in, and the universal wheel without it.
+      - name: Build the manims distributions
+        run: |
+          uv build --out-dir dist/packages
+          MANIMS_UNIVERSAL=1 uv build --wheel --out-dir dist/packages
 
-      - name: Cross-compile the QuickJS dependency for Pyodide
-        run: uv run --script tools/build_pyodide.py
-
-      - name: Inspect the matching candidates
+      - name: Inspect the candidates
         run: |
           uv run --locked python -m twine check --strict dist/packages/*
-          uv run --locked python tests/check_wheel.py --require-pyodide --load-native dist/packages
+          uv run --locked python tests/check_wheel.py --load-native dist/packages
 
       - name: Set up Node for Pyodide tests
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
           node-version: 22
 
-      - name: Install manims by name and render plots and equations in Pyodide
+      - name: Install manims by name and draw stills in Pyodide
         run: |
           for runtime in 0.29.5 314.0.8; do
             work="$RUNNER_TEMP/pyodide-$runtime"
             npm install --prefix "$work" --ignore-scripts --no-save --no-package-lock "pyodide@$runtime"
             NODE_PATH="$work/node_modules" node tests/check_pyodide.cjs \
-              dist/packages/manims-*-py3-none-any.whl dist/packages/manims_quickjs-*.whl
+              dist/packages/manims-*-py3-none-any.whl
           done
 
       - name: Store distributions for manual review
@@ -92,11 +93,8 @@ jobs:
         with:
           version: "0.12.5"
           enable-cache: false
-      - name: Publish dependencies first and the graphics package last
-        run: |
-          uv publish --trusted-publishing always candidate/manims_quickjs-*.whl
-          uv publish --trusted-publishing always candidate/manims_studio-*.tar.gz
-          uv publish --trusted-publishing always candidate/manims-*-py3-none-any.whl candidate/manims-*.tar.gz
+      - name: Publish the manims distributions
+        run: uv publish --trusted-publishing always candidate/manims-*.whl candidate/manims-*.tar.gz
     env:
       UV_PUBLISH_URL: https://test.pypi.org/legacy/
       UV_PUBLISH_CHECK_URL: https://test.pypi.org/simple/

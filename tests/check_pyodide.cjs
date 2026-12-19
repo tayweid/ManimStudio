@@ -2,7 +2,10 @@
 // work=$(mktemp -d)
 // npm install --prefix "$work" --no-save --no-package-lock --ignore-scripts pyodide@0.29.5
 // NODE_PATH="$work/node_modules" node tests/check_pyodide.cjs \
-//   dist/packages/manims-*-py3-none-any.whl dist/packages/manims_quickjs-*.whl
+//   dist/manims-*-py3-none-any.whl
+// Browser Python gets the universal wheel. It carries no QuickJS (upstream
+// has no WebAssembly build); equations run the bundled MathJax in the
+// JavaScript engine Pyodide itself runs in.
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const { once } = require('node:events');
@@ -13,18 +16,14 @@ const { loadPyodide } = require('pyodide');
 
 async function main() {
   const files = process.argv.slice(2);
-  assert(files.length >= 2, 'Pass the graphics and QuickJS candidate wheels');
-  const [graphics, ...bindings] = files.map(file => basename(file));
-  assert.match(graphics, /^manims-.*-py3-none-any\.whl$/);
-  for (const name of bindings) assert.match(name, /^manims_quickjs-.*-pyemscripten_\d+_\d+_wasm32\.whl$/);
+  assert.equal(files.length, 1, 'Pass the universal manims wheel');
+  const wheel = basename(files[0]);
+  assert.match(wheel, /^manims-.*-py3-none-any\.whl$/);
   const py = await loadPyodide();
-  const abi = py.lockfile.info.abi_version;
-  const binding = bindings.find(name => name.endsWith(`-pyemscripten_${abi}_wasm32.whl`));
-  assert(binding, `Missing QuickJS wheel for Pyodide ABI ${abi}`);
   await py.loadPackage('micropip');
   py.FS.writeFile('check_install.py', readFileSync(join(__dirname, 'check_install.py')));
 
-  // Serve only the candidates. The rest resolve through Pyodide and PyPI.
+  // Serve only the candidate. The rest resolve through Pyodide and PyPI.
   const routes = new Map();
   const downloaded = new Set();
   const server = createServer((req, res) => {
@@ -55,11 +54,11 @@ async function main() {
     await py.runPythonAsync(`
 import micropip
 await micropip.install("manims", index_urls=[index, "PYPI"])
-from check_install import graphics
-graphics()
+from check_install import basic
+basic()
 `);
-    assert.deepEqual(downloaded, new Set(['/' + graphics, '/' + binding]));
-    console.log('Pyodide', py.version, 'graphics and math OK', graphics, binding);
+    assert.deepEqual(downloaded, new Set(['/' + wheel]));
+    console.log('Pyodide', py.version, 'stills and equations OK', wheel);
   } finally {
     server.close();
   }

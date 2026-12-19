@@ -31,22 +31,24 @@ It needs no GPU, animation engine, Node or system TeX.
 See the [regression example](#graphics-in-a-notebook-or-script) for more.
 
 Studio adds animation and playback to the same objects. Use the desktop
-app or install `manims[studio]` with a Rust toolchain to build the native
-helper. The [release guide](https://github.com/tayweid/ManimStudio/blob/main/RELEASING.md)
+app, or install `manims[studio]` for the animation dependencies. The
+[release guide](https://github.com/tayweid/ManimStudio/blob/main/RELEASING.md)
 covers packaging and browser Python.
 
 ### Trying an unpublished version
 
-To build from GitHub, use a fresh Python 3.11–3.14 environment
-with Git and uv. Installing the repository root with `pip install git+…`
-builds the full Studio engine. For graphics alone, run these commands
-in a terminal. Skip the first line if you already have a checkout.
+To install from GitHub without a Rust toolchain, use a fresh Python
+3.11–3.14 environment with Git and uv, and build the universal wheel.
+Skip the first line if you already have a checkout.
 
 ```sh
 git clone --depth 1 https://github.com/tayweid/ManimStudio.git
-uv run --script ManimStudio/tools/build_distributions.py --graphics-only
-python -m pip install ManimStudio/dist/packages/manims-*.tar.gz
+MANIMS_UNIVERSAL=1 uv build --wheel --out-dir wheels ManimStudio
+python -m pip install wheels/manims-*-py3-none-any.whl
 ```
+
+Installing the repository root with `pip install git+…` also compiles
+the mesh helper animation uses, which needs Rust.
 
 ### ManimStudio for animation
 

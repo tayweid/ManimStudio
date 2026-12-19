@@ -1,11 +1,11 @@
 """Mathematical graphics and animation, sharing the same mobjects.
 
-Named imports load only their providers. The Studio star import also
-resolves the animation API for existing scenes. See docs/notebook_graphics_plan.md.
+Named imports load only their providers, and none of the animation
+dependencies: every name resolves on the basic install, and what the studio
+extra adds is asked for where it is used. See docs/notebook_graphics_plan.md.
 """
 
 from importlib import import_module as _import_module
-from importlib.machinery import PathFinder as _PathFinder
 
 from ._compat import install as _install_compat
 
@@ -168,23 +168,16 @@ _PROVIDERS = {**_GRAPHICS, "TexText": "mobject.svg.tex_mobject"}
 _SUBMODULES = {"event_handler", "mobject", "performance", "plotting"}
 __all__ = [
     "config", *(name for name in dir(_constants) if name.isupper()),
-    *_GRAPHICS,
+    *_GRAPHICS, *_ANIMATION,
 ]
 
-# Look only inside this package. A second, editable checkout can otherwise
-# supply a scene module even when the notebook package has no runtime.
-# An empty scene directory left by an uninstall is a namespace, not Studio.
-_scene_spec = _PathFinder.find_spec(__name__ + ".scene", __path__)
-_HAS_STUDIO = _scene_spec is not None and _scene_spec.loader is not None
-if _HAS_STUDIO:
-    __all__.extend(_ANIMATION)
-    _PROVIDERS.update(_ANIMATION)
-    _PROVIDERS.update(
-        FlickerIn="animation.fading", ShowPassingFlashCreation="animation.creation"
-    )
-    _SUBMODULES.update((
-        "animation", "camera", "compatibility", "event_constants", "rendering", "scene",
-    ))
+_PROVIDERS.update(_ANIMATION)
+_PROVIDERS.update(
+    FlickerIn="animation.fading", ShowPassingFlashCreation="animation.creation"
+)
+_SUBMODULES.update((
+    "animation", "camera", "compatibility", "event_constants", "rendering", "scene",
+))
 
 
 def __getattr__(name):
@@ -193,8 +186,6 @@ def __getattr__(name):
         value = getattr(module, _ALIASES.get(name, name))
     elif name in _SUBMODULES:
         value = _import_module("." + name, __name__)
-    elif name in _ANIMATION:
-        raise AttributeError(f"{name} requires Studio. Run pip install 'manims[studio]'.")
     else:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
     globals()[name] = value

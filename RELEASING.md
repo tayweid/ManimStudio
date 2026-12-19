@@ -3,7 +3,7 @@
 The [release workflow](.github/workflows/release-candidate.yml) is manual.
 The default run only builds a candidate. For a release, run it on `main`
 with **publish** checked. Review the candidate before approving TestPyPI.
-A separate job downloads the graphics package from TestPyPI, compares it
+A separate job downloads the universal wheel from TestPyPI, compares it
 byte for byte with the candidate and tests a fresh install. Approve the
 production environment only after the first-release checks below.
 
@@ -15,8 +15,7 @@ production environment only after the first-release checks below.
 2. On [TestPyPI](https://test.pypi.org/manage/account/publishing/) and
    [PyPI](https://pypi.org/manage/account/publishing/), register a
    [pending trusted publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
-   for each of `manims`, `manims-quickjs` and `manims-studio`. Use the same
-   settings for all three on each index.
+   for `manims`, the one project.
 
 | Field | Value |
 | --- | --- |
@@ -31,68 +30,69 @@ A pending publisher does not reserve a name.
 
 ## What gets installed
 
-A normal notebook uses `%pip install manims`. The default installation
-handles still graphics, statistical models and equations. Studio adds
-animation to those same objects when requested with `manims[studio]`.
+There is one project, `manims`, and it carries all of the Python code. A
+notebook uses `%pip install manims`: drawing objects, plots, models, text
+and equations, displayed as SVG, with no GPU, Rust, TeX or Node.
+`manims[studio]` adds the dependencies animation needs (the WebGPU
+renderer, the viewer's socket, sound, Pango, Earcut); it adds no code.
 
-Desktop Python can build the graphics package from source.
+A release is three files:
+
+| File | Who gets it |
+| --- | --- |
+| `manims-X-py3-none-any.whl` | Every Python no platform wheel matches, and browser Python. No compiled code. |
+| `manims-X-py3-none-macosx_11_0_arm64.whl` | pip on an Apple silicon Mac. The same package plus the Lyon mesh helper, built in CI, so nobody installing needs Rust. |
+| `manims-X.tar.gz` | The source. Building it compiles the helper and needs Rust. |
+
+The helper is a C library the animation renderer loads through ctypes;
+stills never touch it. The first release builds it for Apple silicon,
+where the app runs. Elsewhere `manims[studio]` installs the universal
+wheel and the renderer names the missing helper; add a platform's wheel
+by building on it (below).
+
 [Browser Python](https://micropip.pyodide.org/en/stable/project/api.html)
-requires a prebuilt wheel. Both use the same graphics code. The installer
-chooses the matching QuickJS dependency. A universal `uv lock` resolves
-that dependency even on a Mac, so it must be available before `manims`.
+installs the universal wheel. `quickjs-ng`, which runs the bundled MathJax
+for equations on desktop Python, has no WebAssembly wheel, so the
+dependency is skipped there (`sys_platform != 'emscripten'`) and the same
+MathJax runs in the JavaScript engine Pyodide itself runs in. The SVG is
+the same.
 
 ## Build the packages locally
 
-Use an empty `dist/packages/` for each candidate. The checkout's
-`pyproject.toml` describes the full editable installation and desktop
-engine. A plain `uv build` at the root produces that full installation
-under the same name as the graphics package. Keep it out of release artifacts.
+Use an empty `dist/packages/` for each candidate. `setup.py` declares the
+helper; `MANIMS_UNIVERSAL=1` leaves it out.
 
 ```sh
 uv sync --locked --extra gl
-uv run --script tools/build_distributions.py
-uv run --script tools/build_pyodide.py
+uv build --out-dir dist/packages                              # source and this platform's wheel
+MANIMS_UNIVERSAL=1 uv build --wheel --out-dir dist/packages   # the universal wheel
 .venv/bin/python -m twine check --strict dist/packages/*
-.venv/bin/python tests/check_wheel.py --require-pyodide --load-native --load-gl --load-wgpu dist/packages
+.venv/bin/python tests/check_wheel.py --load-native --load-gl --load-wgpu dist/packages
 ```
 
-The builder copies tracked sources into temporary directories. It reads
-the version, dependencies and package data from the checkout and pins
-ManimPango to the desktop lock. The graphics and Studio distributions
-each get a source archive. The universal graphics wheel needs no native
-mesh helper. The matching `manims-studio` wheel contains the helper and
-owns the console scripts. The Mac-specific Studio wheel stays in the
-review artifact. PyPI gets the Studio source archive, so installing the
-optional engine requires Rust. Use `--graphics-only` for a graphics build
-without Rust.
+The wheel check holds the two wheels to the same files but for the
+helper, the dependencies and extras to what installers will resolve, and
+ManimPango and QuickJS to the app's lock.
 
-The [QuickJS build](tools/mathjax/README.md#quickjs-for-pyodide) produces
-two WebAssembly wheels, one per supported Pyodide ABI. Their version tracks
-`quickjs-ng`. For the first release, make both available under
-`manims-quickjs` before publishing `manims`. For later releases, reuse
-already published wheels for the same binding version and ABI. The
-publisher skips files whose hashes already match. A changed build needs
-a new version or the exact earlier file.
-
-Smoke-test the artifacts outside the checkout. Select the Python version
-that built the Studio wheel. These commands use a local package directory
-and let pip resolve the remaining dependencies.
+Smoke-test the artifacts outside the checkout. pip resolves the
+remaining dependencies, and by name takes the platform wheel where one
+matches.
 
 ```sh
 repo="$PWD"
 work=$(mktemp -d)
-uv venv --seed --python 3.13 "$work/notebook"
-uv venv --seed --python .venv/bin/python "$work/studio"
+uv venv --seed --python 3.13 "$work/basic"
+uv venv --seed --python 3.11 "$work/studio"
 cd "$work"
-notebook/bin/python -m pip install --only-binary=:all: "$repo"/dist/packages/manims-*-py3-none-any.whl
-notebook/bin/python -I "$repo/tests/check_install.py"
-studio/bin/python -m pip install "$repo"/dist/packages/manims-*-py3-none-any.whl "$repo"/dist/packages/manims_studio-*.tar.gz
+basic/bin/python -m pip install "$repo"/dist/packages/manims-*-py3-none-any.whl
+basic/bin/python -I "$repo/tests/check_install.py"
+studio/bin/python -m pip install --find-links "$repo/dist/packages" --only-binary manims 'manims[studio]'
 studio/bin/python -I "$repo/tests/check_install.py" --studio
 ```
 
-Run the [Pyodide install checks](tools/mathjax/README.md#test-the-candidates).
-Compare the equation SVGs with desktop Python and repeat the Studio
-text comparison in the [notebook graphics plan](docs/notebook_graphics_plan.md#phase-2-status).
+Run the [Pyodide install check](tools/mathjax/README.md#test-the-candidate),
+and repeat the Studio text comparison in the
+[notebook graphics plan](docs/notebook_graphics_plan.md#phase-2-status).
 
 ## Initial project release checklist
 
@@ -108,11 +108,11 @@ These are repository conventions. PyPI does not require a conduct contact.
    address or document every known vulnerability.
 6. Update the version and `CHANGELOG.md`.
 7. Run **Build release candidate** on `main` with **publish** checked.
-8. Download the artifact and inspect all four wheels and both source archives.
+8. Download the artifact and inspect both wheels and the source archive.
 9. Test both install configurations in clean Python 3.11 and 3.14 environments.
    Run one native, one browser, one render, and one export smoke scene.
-10. Approve TestPyPI and check the verification job. The upload includes
-    the three graphics and QuickJS wheels and both source archives.
+10. Approve TestPyPI and check the verification job. The upload is the
+    two wheels and the source archive.
 11. Create an annotated release tag from the reviewed commit.
 12. Approve production publishing through a protected `pypi` GitHub
     environment using PyPI Trusted Publishing.

@@ -1,4 +1,4 @@
-"""Validate the graphics wheel, its Studio companion and optional QuickJS builds."""
+"""Validate the manims wheels: the universal one and any that carry the Lyon helper."""
 
 from __future__ import annotations
 
@@ -120,17 +120,11 @@ STUDIO_ASSETS.update(
                  "inserts/finalize_color", "inserts/complex_functions",
                  "inserts/emit_gl_Position")
 )
-STUDIO_PREFIXES = (
-    "maniml/", "manims/animation/", "manims/camera/", "manims/cli/",
-    "manims/rendering/", "manims/scene/", "manims/web/",
-)
 GRAPHICS_DEPS = {
     "numpy", "pillow", "colour", "pygments", "pyyaml", "addict", "validators",
     "appdirs", "svgelements", "fonttools", "isosurfaces",
 }
-STUDIO_DEPS = {"manims", "pydub", "websockets", "wgpu", "mapbox-earcut", "manimpango"}
-BROWSER_BINDING = {"quickjs/__init__.py", "_quickjs.abi3.so"}
-BROWSER_TAGS = {f"cp310-abi3-pyemscripten_{year}_0_wasm32" for year in (2025, 2026)}
+STUDIO_DEPS = {"pydub", "websockets", "wgpu", "mapbox-earcut", "manimpango"}
 LOCK = tomllib.loads((Path(__file__).resolve().parents[1] / "uv.lock").read_text())
 LOCKED = {p["name"]: p["version"] for p in LOCK["package"]}
 RETIRED_ASSETS = {
@@ -146,18 +140,16 @@ RETIRED_PREFIXES = ("manims/web/static/glsl/",)
 def check_dependencies(metadata: Message, kind: str) -> None:
     """Check what installers would resolve, including extras and environment markers."""
     extras = set(metadata.get_all("Provides-Extra", []))
-    if extras != (set() if kind == "studio" else {"gl", "studio", "webgpu"}):
+    if extras != {"gl", "studio", "webgpu"}:
         raise SystemExit(f"{kind}: unexpected public extras {sorted(extras)}")
     requirements = [Requirement(value) for value in metadata.get_all("Requires-Dist", [])]
     for req in requirements:
         name = canonicalize_name(req.name)
-        if name in {"quickjs-ng", "manims-quickjs", "manimpango"}:
-            version = LOCKED["manimpango" if name == "manimpango" else "quickjs-ng"]
-            if str(req.specifier) != "==" + version or req.extras:
-                raise SystemExit(f"{kind}: expected {name}=={version} to match the app lock")
-        if name in {"manims", "manims-studio"}:
-            if str(req.specifier) != "==" + metadata["Version"] or req.extras:
-                raise SystemExit(f"{kind}: expected an exact matching version for {req}")
+        if name in {"quickjs-ng", "manimpango"}:
+            if str(req.specifier) != "==" + LOCKED[name] or req.extras:
+                raise SystemExit(f"{kind}: expected {name}=={LOCKED[name]} to match the app lock")
+        if name == "manims" and (req.specifier or req.extras != {"studio"}):
+            raise SystemExit(f"{kind}: an extra may name only manims[studio], not {req}")
 
     def check(expected: set[str], extra: str = "", python: str = "3.13", platform: str = "linux") -> None:
         environment = {"sys_platform": platform, "python_version": python, "extra": extra}
@@ -172,17 +164,16 @@ def check_dependencies(metadata: Message, kind: str) -> None:
                 f"unexpected dependencies {sorted(actual - expected)}"
             )
 
-    if kind == "studio":
-        check(STUDIO_DEPS, python="3.11")
-        check(STUDIO_DEPS | {"audioop-lts"})
-    else:
-        base = GRAPHICS_DEPS | {"quickjs-ng"}
-        check(base)
-        for python in ("3.13", "3.14"):
-            check(GRAPHICS_DEPS | {"manims-quickjs"}, python=python, platform="emscripten")
-        for extra in extras:
-            gl = {"moderngl", "pyopengl"} if extra == "gl" else set()
-            check(base | {"manims-studio"} | gl, extra)
+    # The basic install: stills, with nothing compiled of ours and no GPU.
+    # Browser Python has no QuickJS build yet, so it installs without one.
+    base = GRAPHICS_DEPS | {"quickjs-ng"}
+    check(base)
+    for python in ("3.13", "3.14"):
+        check(GRAPHICS_DEPS, python=python, platform="emscripten")
+    check(base | STUDIO_DEPS, "studio", python="3.11")
+    check(base | STUDIO_DEPS | {"audioop-lts"}, "studio")
+    check(base | {"manims"}, "webgpu")
+    check(base | {"manims", "moderngl", "pyopengl"}, "gl")
 
 
 def check_wheel(path: Path) -> tuple[str, str, set[str]]:
@@ -190,14 +181,13 @@ def check_wheel(path: Path) -> tuple[str, str, set[str]]:
         name, version, _, tags = parse_wheel_filename(path.name)
     except InvalidWheelFilename as exc:
         raise SystemExit(str(exc)) from exc
-    if name == "manims-studio" and all(tag.platform != "any" for tag in tags):
-        kind = "studio"
-    elif name == "manims" and {str(tag) for tag in tags} == {"py3-none-any"}:
-        kind = "graphics"
-    elif name == "manims-quickjs" and len(tags) == 1 and str(next(iter(tags))) in BROWSER_TAGS:
-        kind = "binding"
-    else:
-        raise SystemExit(f"unexpected distribution or platform: {path}")
+    kinds = {(tag.interpreter, tag.abi) for tag in tags}
+    platforms = {tag.platform for tag in tags}
+    if name != "manims" or kinds != {("py3", "none")}:
+        raise SystemExit(f"unexpected distribution or tags: {path}")
+    kind = "universal" if platforms == {"any"} else "platform"
+    if kind == "platform" and "any" in platforms:
+        raise SystemExit(f"unexpected platform tags: {path}")
 
     with ZipFile(path) as wheel:
         names = {n for n in wheel.namelist() if not n.endswith("/")}
@@ -209,51 +199,35 @@ def check_wheel(path: Path) -> tuple[str, str, set[str]]:
         wheel_info = BytesParser().parsebytes(wheel.read(info + "WHEEL"))
         if canonicalize_name(metadata["Name"]) != name or metadata["Version"] != str(version):
             raise SystemExit(f"{path}: filename and distribution metadata disagree")
-        python = "<4.0,>=3.10" if kind == "binding" else ">=3.11"
-        if metadata["Requires-Python"] != python:
+        if metadata["Requires-Python"] != ">=3.11":
             raise SystemExit(f"{path}: unexpected Python requirement {metadata['Requires-Python']}")
-        if wheel_info["Root-Is-Purelib"] != ("true" if kind == "graphics" else "false"):
+        if wheel_info["Root-Is-Purelib"] != ("true" if kind == "universal" else "false"):
             raise SystemExit(f"{path}: unexpected Root-Is-Purelib flag")
         if set(wheel_info.get_all("Tag", [])) != {str(tag) for tag in tags}:
             raise SystemExit(f"{path}: filename and platform tags disagree")
         files = {n for n in names if not n.startswith(info)}
         licenses = {Path(n).name for n in names if n.startswith(info + "licenses/")}
-        if kind == "binding":
-            if str(version) != LOCKED["quickjs-ng"]:
-                raise SystemExit(f"{path}: QuickJS version differs from the app lock")
-            if metadata["Requires-Dist"] or metadata["Provides-Extra"] or info + "entry_points.txt" in names:
-                raise SystemExit(f"{path}: unexpected dependencies, extras or entry points")
-            if files != BROWSER_BINDING or not wheel.read("_quickjs.abi3.so").startswith(b"\0asm"):
-                raise SystemExit(f"{path}: expected only the WebAssembly QuickJS binding")
-            if (licenses != {"LICENSE.quickjs-ng", "LICENSE.quickjs-ng-python"}
-                    or licenses != set(metadata.get_all("License-File", []))):
-                raise SystemExit(f"{path}: expected both QuickJS license notices")
-            return wheel_info["Tag"], str(version), files
-
         check_dependencies(metadata, kind)
         entries = ConfigParser()
         if info + "entry_points.txt" in names:
             entries.read_string(wheel.read(info + "entry_points.txt").decode())
         expected = {cmd: "manims.__main__:main" for cmd in ("maniml", "manims")}
         scripts = dict(entries["console_scripts"]) if "console_scripts" in entries else {}
-        if scripts != (expected if kind == "studio" else {}):
+        if scripts != expected:
             raise SystemExit(f"{path}: unexpected console scripts")
 
-    required = STUDIO_ASSETS if kind == "studio" else GRAPHICS_ASSETS
+    required = STUDIO_ASSETS | GRAPHICS_ASSETS
     if required - files:
         raise SystemExit(f"{path}: missing packaged assets {sorted(required - files)}")
     binaries = {n for n in files if n.endswith((".so", ".pyd", ".dylib", ".dll", ".wasm"))}
-    required_licenses = {"LICENSE", "LICENSE.community"}
-    studio_files = {n for n in files if n in STUDIO_ASSETS or n.startswith(STUDIO_PREFIXES)}
-    if kind == "studio":
-        leaked = files - studio_files
-        required_licenses.update({"THIRD_PARTY_LICENSES.txt", "RUST_STANDARD_LIBRARY_LICENSES.html"})
+    required_licenses = {"LICENSE", "LICENSE.community",
+                         "THIRD_PARTY_LICENSES.txt", "RUST_STANDARD_LIBRARY_LICENSES.html"}
+    leaked = {n for n in files if not n.startswith(("manims/", "maniml/"))}
+    if kind == "platform":
         if len(binaries) != 1 or not next(iter(binaries)).startswith("manims/web/manims_lyon_fill"):
             raise SystemExit(f"{path}: expected exactly one packaged Lyon helper")
-    else:
-        leaked = studio_files | {n for n in files if not n.startswith("manims/")}
-        if binaries:
-            raise SystemExit(f"{path}: unexpected libraries in graphics wheel {binaries}")
+    elif binaries:
+        raise SystemExit(f"{path}: unexpected libraries in the universal wheel {binaries}")
     leaked.update(n for n in files if n in RETIRED_ASSETS or n.startswith(RETIRED_PREFIXES))
     if leaked:
         raise SystemExit(f"{path}: unexpected files {sorted(leaked)[:5]}")
@@ -415,8 +389,7 @@ print(f"extracted packaged WebGPU (Phase A): GPU/CPU border max RGBA difference 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("paths", nargs="*", help="distribution directory, wheel path or glob (default dist/packages/)")
-    parser.add_argument("--graphics-only", action="store_true", help="allow the Studio wheel to be absent")
-    parser.add_argument("--require-pyodide", action="store_true", help="require both WebAssembly dependencies")
+    parser.add_argument("--universal-only", action="store_true", help="allow the platform wheel to be absent")
     parser.add_argument("--load-native", action="store_true", help="exercise the packaged Lyon helper")
     parser.add_argument("--load-gl", action="store_true", help="capture a native GL frame")
     parser.add_argument("--load-wgpu", action="store_true", help="capture native WebGPU frames")
@@ -438,36 +411,37 @@ def main() -> None:
     contents = {}
     for path in sorted(paths):
         kind, version, files = check_wheel(path)
+        if kind == "platform":
+            kind = path.name.removesuffix(".whl").split("-")[-1]
         if kind in wheels:
             parser.error(f"multiple {kind} wheels: {wheels[kind]}, {path}")
         wheels[kind] = path
         contents[kind] = files
-        if kind not in BROWSER_TAGS:
-            versions.add(version)
-    if "graphics" not in wheels:
+        versions.add(version)
+    if "universal" not in wheels:
         parser.error("expected the universal manims wheel")
-    if "studio" not in wheels and not args.graphics_only:
-        parser.error("expected the manims-studio companion wheel")
+    platforms = sorted(wheels.keys() - {"universal"})
+    if not platforms and not args.universal_only:
+        parser.error("expected a wheel carrying the Lyon helper")
     if len(versions) != 1:
         parser.error(f"wheel versions disagree: {sorted(versions)}")
-    graphics = contents["graphics"]
-    overlap = graphics & contents.get("studio", set())
-    if overlap:
-        parser.error(f"both distributions own {sorted(overlap)[:5]}")
-    if args.require_pyodide and BROWSER_TAGS - wheels.keys():
-        parser.error(f"missing QuickJS wheels for {sorted(BROWSER_TAGS - wheels.keys())}")
+    # One project: every wheel is the same package, and only the helper differs.
+    for platform in platforms:
+        differing = {n for n in contents[platform] ^ contents["universal"]
+                     if not n.startswith("manims/web/manims_lyon_fill")}
+        if differing:
+            parser.error(f"{platform} and the universal wheel differ in {sorted(differing)[:5]}")
 
     if args.load_native or args.load_gl or args.load_wgpu:
-        if "studio" not in wheels:
-            parser.error("native checks require both the graphics and Studio wheels")
-        # Merge both distributions exactly as pip would. Run outside the checkout,
-        # with no requested renderer or helper path inherited from the host.
+        if not platforms:
+            parser.error("native checks need a wheel carrying the Lyon helper")
+        # Run outside the checkout, with no requested renderer or helper path
+        # inherited from the host. Only this machine's wheel can load here.
         environment = {key: value for key, value in os.environ.items()
                        if not key.startswith(("MANIMS_", "MANIML_"))}
         with TemporaryDirectory(prefix="manims-wheels-") as directory:
-            for kind in ("graphics", "studio"):
-                with ZipFile(wheels[kind]) as wheel:
-                    wheel.extractall(directory)
+            with ZipFile(wheels[platforms[0]]) as wheel:
+                wheel.extractall(directory)
             for enabled, program in ((args.load_native, NATIVE_CHECK),
                                      (args.load_gl, GL_CHECK),
                                      (args.load_wgpu, WGPU_CHECK)):

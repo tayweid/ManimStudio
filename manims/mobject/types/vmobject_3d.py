@@ -96,8 +96,8 @@ class VMobject3D(Surface):
             projected = np.array(polygon_points[:, axes], copy=True)
             triangle_indices = earclip_triangulation(projected, ring_ends)
         except ImportError:
-            # A center fan would silently fill holes if the graphics-only
-            # install lacks Earcut. Preserve the installation hint instead.
+            # A center fan would silently fill holes where the basic install
+            # lacks Earcut. Preserve the installation hint instead.
             raise
         except Exception as e:
             # print(f"Triangulation failed: {e}")

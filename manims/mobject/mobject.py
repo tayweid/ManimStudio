@@ -12,7 +12,6 @@ import sys
 import numbers
 import numpy as np
 
-from manims import _HAS_STUDIO
 from manims.constants import DEFAULT_MOBJECT_TO_EDGE_BUFF
 from manims.constants import DEFAULT_MOBJECT_TO_MOBJECT_BUFF
 from manims.constants import DOWN, IN, LEFT, ORIGIN, OUT, RIGHT, UP
@@ -73,11 +72,6 @@ def copy_mode(mode: str | None):
         yield
     finally:
         _COPY_MODE.reset(token)
-
-
-def _require_animation() -> None:
-    if not _HAS_STUDIO:
-        raise ImportError("To animate mobjects, run pip install 'manims[studio]'.")
 
 
 class Mobject(object):
@@ -196,7 +190,6 @@ class Mobject(object):
 
         Borrowed from https://github.com/ManimCommunity/manim/
         """
-        _require_animation()
         return _AnimationBuilder(self)
 
     def set(self, **kwargs) -> Self:

@@ -1,5 +1,6 @@
-# The checkout builds the complete app environment for uv sync.
-# Build release packages with uv run --script tools/build_distributions.py.
+# One project. `pip install manims` draws stills; the studio extra adds what
+# animation needs. The Lyon helper is declared in setup.py, so a release can
+# also build the universal wheel that carries no compiled code (RELEASING.md).
 [build-system]
 requires = ["setuptools>=77.0", "wheel", "setuptools-rust==1.13.0"]
 build-backend = "setuptools.build_meta"
@@ -33,40 +34,51 @@ classifiers = [
 keywords = ["animation", "mathematics", "manim", "visualization", "education"]
 requires-python = ">=3.11"
 dependencies = [
-    "audioop-lts>=0.2.1; python_version >= '3.13'",
     "numpy>=1.19.0",
     "pillow>=8.0.0",
-    "pydub>=0.25.1",
     "colour>=0.1.5",
     "pygments>=2.6.0",
     "PyYAML>=5.3.0",
     "addict>=2.4.0",
     "validators>=0.18.0",
     "appdirs>=1.4.0",
-    "mapbox-earcut>=1.0.0",
     "svgelements>=1.0.0",
     "isosurfaces>=0.1.0",
-    "manimpango>=0.4.0",
-    # manims uses the new websockets.asyncio implementation added in 13.0.
-    "websockets>=13.0",
     "fonttools>=4.0.0",
     # Runs the bundled MathJax renderer in-process, only for portable equations.
-    "quickjs-ng==0.18.0.2",
-    "wgpu>=0.32",
+    # Upstream has no WebAssembly wheel: browser Python installs without it
+    # and runs MathJax in its own engine (manims/mobject/svg/portable_math.py).
+    "quickjs-ng==0.18.0.2; sys_platform != 'emscripten'",
 ]
 
 [project.optional-dependencies]
-# Retain the old install extra as an alias; native WebGPU is now required.
-webgpu = []
+# Animation: scenes drawn, the viewer, the CLI's render modes, sound, Pango
+# text. The Python code is the base install's; this adds only dependencies.
+studio = [
+    "audioop-lts>=0.2.1; python_version >= '3.13'",
+    "pydub>=0.25.1",
+    "mapbox-earcut>=1.0.0",
+    # A newer ManimPango moved glyph paths and Write's intermediate frames:
+    # the app's locked version, which tests/check_wheel.py holds this to.
+    "manimpango==0.6.1",
+    # manims uses the new websockets.asyncio implementation added in 13.0.
+    "websockets>=13.0",
+    "wgpu>=0.32",
+]
+# The old name for the native WebGPU install.
+webgpu = ["manims[studio]"]
 # The reference GL camera (camera_class = NativeGLCamera) and the frozen GL
 # comparison references under tests/. Not the app's: its window is WebGPU.
 gl = [
+    "manims[studio]",
     "moderngl>=5.6.0",
     "PyOpenGL>=3.1.0",
 ]
 
 [dependency-groups]
 dev = [
+    # A plain `uv sync` in the checkout is the whole engine.
+    "manims[studio]",
     # scipy and matplotlib left the dependencies on 2026-09-30 (the trim);
     # the tests still hold manims's replacements to scipy's numbers, and
     # test_fill_paint's reference interpolates with it.
@@ -100,14 +112,6 @@ maniml = "manims.__main__:main"
 
 [tool.setuptools.packages.find]
 include = ["manims*", "maniml"]  # never ship tests/ or example_scenes/
-
-[[tool.setuptools-rust.ext-modules]]
-# A C ABI loaded through ctypes; no Python API or Python binding crate.
-target = "manims.web.manims_lyon_fill"
-path = "tools/lyon_fill/Cargo.toml"
-binding = "NoBinding"
-cargo-manifest-args = ["--locked"]
-debug = false
 
 [tool.setuptools.package-data]
 manims = [

@@ -216,7 +216,7 @@ class PortableMathTests(unittest.TestCase):
                 try:
                     cls("x")
                 except ImportError as exc:
-                    assert "quickjs-ng" in str(exc) and "Pyodide" in str(exc), str(exc)
+                    assert "quickjs-ng" in str(exc), str(exc)
                 else:
                     raise AssertionError("expected a missing binding hint")
             with patch("subprocess.Popen", side_effect=AssertionError("external tool")):

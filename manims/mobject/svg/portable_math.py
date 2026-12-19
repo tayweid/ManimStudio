@@ -10,15 +10,23 @@ import svgelements as se
 
 from manims.utils.color import int_to_hex
 
+# MathJax is a JavaScript program, so it needs an engine. Desktop Python
+# brings one, QuickJS. Browser Python (Pyodide) already runs inside one and
+# has no build of QuickJS, so there the same program runs in the page's own.
 try:
     from quickjs import Context, JSException
 except ModuleNotFoundError as exc:
     if exc.name not in {"quickjs", "_quickjs"}:
         raise
-    raise ImportError(
-        "Portable math requires QuickJS. Install quickjs-ng on desktop Python. "
-        "In Pyodide, reinstall manims with its matching QuickJS dependency."
-    ) from exc
+    try:
+        from pyodide.code import run_js
+        from pyodide.ffi import JsException as JSException
+    except ModuleNotFoundError:
+        raise ImportError(
+            "Equations drawn without TeX need QuickJS (the quickjs-ng "
+            "package). Reinstall manims to restore it."
+        ) from exc
+    Context = None
 
 
 # A QuickJS context belongs to its creating thread. Keep the interpreter out of
@@ -28,13 +36,17 @@ _thread = local()
 
 def _mathjax(content: str, display: bool) -> str:
     if not hasattr(_thread, "render"):
-        context = Context()
-        context.set_memory_limit(128 * 1024**2)
         bundle = files("manims").joinpath("fonts", "mathjax", "tex-svg.js")
-        _thread.render = context.eval(bundle.read_text(encoding="utf-8"))
+        program = bundle.read_text(encoding="utf-8")
+        if Context is None:
+            _thread.render = run_js(program)
+        else:
+            context = Context()
+            context.set_memory_limit(128 * 1024**2)
+            _thread.render = context.eval(program)
     # Only the packaged program is evaluated. TeX is always a string argument.
     try:
-        return _thread.render(content, display)
+        return str(_thread.render(content, display))
     except JSException as exc:
         reason = str(exc).splitlines()[0]
         raise ValueError(

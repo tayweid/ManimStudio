@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   notebook-text:
-    name: Notebook text and math without Studio dependencies
+    name: The basic install, without the studio extra or Rust
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -24,14 +24,14 @@ jobs:
       - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
         with:
           version: "0.12.5"
-      - name: Build the student package without Rust or Studio
+      - name: Build the universal wheel, which compiles nothing
         run: |
-          uv run --script tools/build_distributions.py --graphics-only
-          uv run --no-project --python 3.13 --with packaging python tests/check_wheel.py --graphics-only dist/packages
+          MANIMS_UNIVERSAL=1 uv build --wheel --out-dir dist/packages
+          uv run --no-project --python 3.13 --with packaging python tests/check_wheel.py --universal-only dist/packages
       - name: Install and test outside the source tree
         run: |
-          uv venv --python 3.13 --seed "$RUNNER_TEMP/student"
-          python="$RUNNER_TEMP/student/bin/python"
+          uv venv --python 3.13 --seed "$RUNNER_TEMP/basic"
+          python="$RUNNER_TEMP/basic/bin/python"
           "$python" -m pip install --only-binary=:all: dist/packages/manims-*-py3-none-any.whl
           cd "$RUNNER_TEMP"
           "$python" -m pip check
@@ -168,7 +168,8 @@ jobs:
 
       - name: Build and inspect distributions
         run: |
-          uv run --script tools/build_distributions.py
+          uv build --out-dir dist/packages
+          MANIMS_UNIVERSAL=1 uv build --wheel --out-dir dist/packages
           uv run --locked python -m twine check --strict dist/packages/*
           uv run --locked python tests/check_wheel.py --load-native dist/packages
 
@@ -176,13 +177,12 @@ jobs:
         run: |
           uv venv --python ${{ matrix.python }} --seed "$RUNNER_TEMP/studio"
           python="$RUNNER_TEMP/studio/bin/python"
-          base=(dist/packages/manims-*-py3-none-any.whl)
-          "$python" -m pip install --find-links dist/packages "${base[0]}[studio]"
+          # By name, as from PyPI: pip takes this platform's wheel, with the
+          # Lyon helper, over the universal one beside it.
+          "$python" -m pip install --find-links dist/packages --only-binary manims 'manims[studio]'
           cd "$RUNNER_TEMP"
           "$python" -m pip check
           "$python" -I "$GITHUB_WORKSPACE/tests/check_install.py" --studio
-          "$python" -m pip uninstall -y manims-studio
-          "$python" -I -c 'import manims as m; assert not hasattr(m, "Scene") and "<path" in m.MathTex("x").to_svg()'
 
       - name: Store release-candidate distributions
         if: matrix.python == '3.14'

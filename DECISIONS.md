@@ -13,11 +13,13 @@ The package resolves named imports on demand. `manims.animation` exposes
 the same scene classes and verbs a Studio scene already uses.
 
 Python binds every name in `__all__` during a star import. Existing files
-expect that to include `Scene`, even when imported outside the CLI. Studio
-keeps those names. The graphics-only layout omits them. Checking the
-package's own path prevents an unrelated editable checkout from supplying
-the runtime. Importing animation never changes the meaning of an earlier
-star import.
+expect that to include `Scene`, even when imported outside the CLI. Since
+2026-12-19 there is one distribution and the star import is the same
+everywhere: the whole package imports on the basic install's dependencies
+alone, and what the studio extra adds is asked for where it is used (the
+viewer, the renderer, Earcut). The layout that omitted the animation
+names, and its two companion projects, were built without Taylor's
+agreement and removed the same day.
 
 The [notebook graphics plan](docs/notebook_graphics_plan.md) puts
 portable text and a lightweight installation ahead of further regression

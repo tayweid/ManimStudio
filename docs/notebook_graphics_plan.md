@@ -64,10 +64,10 @@ bind the real `Scene` class. Existing scene modules use that class at import
 time, even outside the CLI. Preserve their full star import on the Studio
 install. Include `plot` and `lm` there too.
 
-The base wheel exports graphics through `from manims import *`.
-The Studio install adds the legacy animation names to that list. Decide
-availability from the packaged runtime, never from whether a GPU is present
-or which module happened to load first. Named graphics imports and
+`from manims import *` binds the same names on every install, the
+animation names included: the whole package imports on the basic
+dependencies. Never decide a name's availability from whether a GPU is
+present or which module happened to load first. Named graphics imports and
 `import manims as m` work identically in both environments. No
 `manims.static` or global mode switch. Use `import manims.animation as anim`
 for qualified calls, or import names directly from it.
@@ -152,8 +152,8 @@ resulting SVG becomes ordinary mobject paths. A notebook only needs to
 display the resulting SVG. There is no page script, font download or
 notebook-specific rendering code.
 
-The same `quickjs-ng` Python binding runs on CPython and Pyodide. The
-graphics wheel declares [which QuickJS build to install](../tools/mathjax/README.md#quickjs-for-pyodide).
+The same `quickjs-ng` Python binding serves every desktop Python.
+[Browser Python runs the bundle in its own engine](../tools/mathjax/README.md#browser-python).
 The renderer never needs to identify the notebook host.
 
 **Animating a term.** Use `isolate=` to label complete terms at construction.
@@ -173,9 +173,9 @@ Select a whole command and its arguments when they form one term, such as
 `\hat{\beta}_1`. The two renderers may draw individual paths in a different
 order, especially around limits on large operators.
 
-**Verification.** The notebook tests cover a runtime-free source tree and
-a separate environment without the native dependencies. The Linux CI job
-uses the latter. For cross-platform checks, run the same cells inside
+**Verification.** The notebook tests cover the package with the studio
+extra's dependencies hidden and a separate environment that never had
+them. The Linux CI job uses the latter. For cross-platform checks, run the same cells inside
 Knuth's Pyodide session and desktop Python with portable typography.
 Compare the SVG bytes, then rasterize both with the same renderer. Different
 rasterizers can antialias the same outline differently.
@@ -193,36 +193,28 @@ python -m tools.check_studio_text /tmp/studio-before
 
 ### Phase 3 status
 
-The [release build](../RELEASING.md#build-the-packages-locally) produces
-one universal graphics wheel and a separate Studio wheel. Only the
-QuickJS dependency needs WebAssembly builds. The candidates are local.
-Installing by name in a public notebook still depends on publication.
+One project, `manims`, with all of the Python code (2026-12-19; the two
+companion projects an earlier draft of this phase built were removed).
+The candidates are local; installing by name still depends on publication.
+[RELEASING.md](../RELEASING.md#what-gets-installed) has the files.
 
 | Install | What it provides |
 | --- | --- |
-| `pip install manims` or Colab `%pip install manims` | 2D graphics, plots, SVG, portable text and math. Python installs QuickJS as a dependency. |
-| `import manims as m` in Knuth with Pyodide 0.29.5 | Knuth can install the same graphics wheel on import. Its installer selects the WebAssembly build of QuickJS. |
-| `pip install 'manims[studio]'` | The same graphics package plus the matching `manims-studio` wheel with scenes, animation, cameras, CLI, viewer and native mesh helper. |
+| `pip install manims`, or `%pip install manims` in a notebook | Drawing objects, plots, models, SVG, portable text and math. Every name imports, `.animate` included; nothing is drawn by a GPU. |
+| The same in browser Python (Pyodide) | The same wheel and the same output. Equations run MathJax in the browser's own engine. |
+| `pip install 'manims[studio]'` | The same package plus the dependencies animation needs. On an Apple silicon Mac pip takes the wheel that also carries the mesh helper. |
 
-Each file belongs to one distribution. Removing the Studio companion
-leaves the drawing classes and plots installed. Restart Python after
-changing the install so it rebuilds the export list. The `gl` and `webgpu`
-extras still include Studio. The app and editable checkout keep using the
-complete source tree and locked environment.
+Availability is by dependency, where it is used: without ManimPango text
+is portable, without TeX math is portable, and the CLI, the viewer and
+mesh triangulation name the extra when it is missing. The Studio extra
+pins ManimPango to the app lock because a newer release changed glyph
+paths and intermediate animation frames in the comparison.
 
-The graphics package keeps `isosurfaces` for 2D implicit curves. Native
-mesh triangulation needs the Studio extra. A request for `.animate` in
-a graphics install reports how to add Studio before creating a target.
-The Studio wheel pins ManimPango to the app lock because a newer release
-changed glyph paths and intermediate animation frames in the comparison.
-
-Use a fresh environment for each install. The Linux job exercises the
-student wheel outside the repository. The macOS job checks both wheels
-together and removes the companion. The release workflow tests installation
-by name in Pyodide 0.29.5 and 314.0.8. During local browser validation the
-Knuth kernel resolved `manims` from a test index and all 33 equation SVGs
-matched desktop Python. Test the public package in Colab after the first
-release so the check uses the same one-line install students will use.
+Use a fresh environment for each install check. The Linux job installs
+the universal wheel outside the repository; the macOS job installs
+`manims[studio]` by name beside both wheels. The release workflow installs
+by name in Pyodide 0.29.5 and 314.0.8. Test the public package in Colab
+after the first release.
 
 ### Compatibility review
 

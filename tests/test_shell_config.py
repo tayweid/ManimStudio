@@ -44,7 +44,9 @@ class ShellConfigTests(unittest.TestCase):
         declared = tomllib.loads((ROOT / "pyproject.toml").read_text())
         pinned = {line.split("==")[0].lower() for line in exported.read_text().splitlines()
                   if "==" in line and not line.startswith("#")}
-        for requirement in declared["project"]["dependencies"]:
+        # The engine is the animation install: the base and the studio extra.
+        project = declared["project"]
+        for requirement in project["dependencies"] + project["optional-dependencies"]["studio"]:
             name = requirement.split(";")[0].split(">")[0].split("=")[0].strip().lower()
             self.assertIn(name, pinned, f"{name} is declared but not in the export")
         uv = shutil.which("uv")
@@ -52,7 +54,7 @@ class ShellConfigTests(unittest.TestCase):
             self.skipTest("uv is not on PATH; cannot check the export is current")
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "export.txt"
-            subprocess.run([uv, "export", "--no-dev", "--no-emit-project", "--no-hashes",
+            subprocess.run([uv, "export", "--no-dev", "--extra", "studio", "--no-emit-project", "--no-hashes",
                             "--frozen", "-q", "-o", str(out)], cwd=ROOT, check=True)
             self.assertEqual(
                 [l for l in out.read_text().splitlines() if not l.startswith("#")],

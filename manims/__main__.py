@@ -100,6 +100,14 @@ Examples:
 
 def main():
     """Run the manims command and its maniml alias."""
+    # The basic install draws stills and carries this command; running a
+    # scene needs what the studio extra adds. Say so before a traceback does.
+    missing = [name for name in ("websockets", "wgpu") if importlib.util.find_spec(name) is None]
+    if missing:
+        sys.exit(
+            f"manims: running scenes needs {' and '.join(missing)}. "
+            "Run pip install 'manims[studio]'."
+        )
     flags = {a for a in sys.argv[1:] if a.startswith("-")}
     args = [a for a in sys.argv[1:] if not a.startswith("-")]
 
