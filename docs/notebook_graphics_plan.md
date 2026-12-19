@@ -8,10 +8,10 @@ Make the graphics library usable by students before expanding the
 ## What a student writes
 
 ```python
-from manims import lm, plot
+import manims as m
 
-model = lm("wages ~ education", df)
-figure = plot(model)
+model = m.lm("wages ~ education", df)
+figure = m.plot(model)
 figure
 ```
 
@@ -24,15 +24,15 @@ An instructor can put those exact construction lines in a scene and add
 time. The explicit animation import also works alongside the graphics API.
 
 ```python
-from manims import lm, plot
-from manims.animation import Scene, add, play, Create
+import manims as m
+import manims.animation as anim
 
-@Scene
+@anim.Scene
 def Wages():
-    model = lm("wages ~ education", df)
-    figure = plot(model)
-    add(figure.axes, figure.labels, figure.points)
-    play(Create(figure.line))
+    model = m.lm("wages ~ education", df)
+    figure = m.plot(model)
+    anim.add(figure.axes, figure.labels, figure.points)
+    anim.play(anim.Create(figure.line))
 ```
 
 Both examples assume the same data frame `df`. The scene runs in ManimStudio.

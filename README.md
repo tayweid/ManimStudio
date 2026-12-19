@@ -95,16 +95,18 @@ is unaffected).
 
 ### Graphics in a notebook or script
 
-With the current development environment installed, named imports let you
-build and display 2D figures without loading the animation engine or GPU.
+With the current development environment installed, use `import manims as m`
+to build and display 2D figures without loading the animation engine or GPU.
+Manims loads names like `m.Circle` and `m.plot` as you use them.
 Leave a mobject as the last expression in a notebook that supports SVG.
 
 ```python
-from manims import lm, plot
+import manims as m
 
 data = {"education": [10, 12, 13, 14, 15, 16, 18, 20],
         "wage": [14, 17, 19, 18, 21, 20, 22, 28]}
-figure = plot(lm("wage ~ education", data))
+model = m.lm("wage ~ education", data)
+figure = m.plot(model)
 figure
 ```
 
