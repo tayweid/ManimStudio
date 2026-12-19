@@ -3,7 +3,55 @@
 ManimStudio doesn't publish automatically. The current release workflow builds a
 candidate artifact for manual inspection only. Add a PyPI publishing job after
 the package name, protected GitHub environment, and PyPI Trusted Publisher are
-configured and the initial release gate below is satisfied.
+configured for both `manims` and `manims-studio` and the initial release gate
+below is satisfied.
+
+## Build the packages locally
+
+Use an empty `dist/packages/` for each candidate. The checkout's
+`pyproject.toml` describes the full editable installation and desktop
+engine. A plain `uv build` at the root produces that full installation
+under the same name as the student package. Keep it out of release artifacts.
+
+```sh
+uv sync --locked --extra gl
+uv run --script tools/build_distributions.py
+# Follow tools/mathjax/README.md to add the browser wheel here.
+.venv/bin/python -m twine check --strict dist/packages/*
+.venv/bin/python tests/check_wheel.py --load-native --load-gl --load-wgpu dist/packages
+```
+
+The builder copies tracked sources into temporary directories. It reads
+the version, dependencies and package data from the checkout and pins
+ManimPango to the desktop lock. Each distribution gets a source archive.
+The universal graphics wheel needs no native helper. The matching
+`manims-studio` wheel contains the platform-specific helper and owns the
+console scripts. Use `--graphics-only` for a student build without Rust.
+The [browser build](tools/mathjax/README.md#pyodide-wheel) uses the same
+graphics package and version.
+
+Smoke-test the artifacts outside the checkout. Select the Python version
+that built the Studio wheel. These commands use a local package directory
+and let pip resolve the remaining dependencies.
+
+```sh
+repo="$PWD"
+work=$(mktemp -d)
+uv venv --seed --python 3.13 "$work/student"
+uv venv --seed --python .venv/bin/python "$work/studio"
+cd "$work"
+student/bin/python -m pip install --only-binary=:all: "$repo"/dist/packages/manims-*-py3-none-any.whl
+student/bin/python -I "$repo/tests/check_install.py"
+base=$(echo "$repo"/dist/packages/manims-*-py3-none-any.whl)
+studio/bin/python -m pip install --find-links "$repo/dist/packages" "${base}[studio]"
+studio/bin/python -I "$repo/tests/check_install.py" --studio
+```
+
+Check the student example in a fresh Colab CPU runtime. In Knuth, use a
+test index with both graphics wheels and verify that a plain import
+installs the WebAssembly build. Render a regression plot and an equation
+and compare the SVG output with the student install. Repeat the Studio
+text comparison in the [notebook graphics plan](docs/notebook_graphics_plan.md#phase-2-status).
 
 ## Initial public-release gate
 
@@ -17,10 +65,9 @@ configured and the initial release gate below is satisfied.
    address or document every known vulnerability.
 6. Update the version and `CHANGELOG.md`.
 7. Run the **Build release candidate** workflow.
-8. Download the artifact and inspect the wheel and source archive.
-9. Install the wheel in a clean Python 3.11 environment and a clean Python
-   3.14 environment; run one native, one browser, one render, and one export
-   smoke scene.
+8. Download the artifact and inspect all three wheels and both source archives.
+9. Test both install configurations in clean Python 3.11 and 3.14 environments.
+   Run one native, one browser, one render, and one export smoke scene.
 10. Publish the exact candidate to TestPyPI and repeat the clean installation
    smoke test from TestPyPI.
 11. Create an annotated release tag from the reviewed commit.

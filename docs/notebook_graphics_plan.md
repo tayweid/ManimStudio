@@ -64,7 +64,7 @@ bind the real `Scene` class. Existing scene modules use that class at import
 time, even outside the CLI. Preserve their full star import on the Studio
 install. Include `plot` and `lm` there too.
 
-The proposed base wheel exports graphics through `from manims import *`.
+The base wheel exports graphics through `from manims import *`.
 The Studio install adds the legacy animation names to that list. Decide
 availability from the packaged runtime, never from whether a GPU is present
 or which module happened to load first. Named graphics imports and
@@ -77,9 +77,8 @@ for qualified calls, or import names directly from it.
 The checkout still installs the full environment. Graphics imports load
 their providers on first access. The root checks for the `scene` package
 on its own path when building `__all__`. A test copies the package without
-the runtime and exercises the graphics star import. This tests the proposed
-layout. Building a lightweight wheel and testing its installation in Colab
-remain phase 3 work.
+the runtime and exercises the graphics star import. The installed wheel
+test also resolves every graphics name in a clean environment.
 
 The animation module reuses the root's export table. The source map
 recognizes explicit module imports such as `import manims.animation as anim`,
@@ -88,8 +87,8 @@ The loader resolves all advertised names for scenes with implicit imports.
 
 Notebook previews use the configured camera background without constructing
 a camera. SVG file output stays transparent by default. Knuth's Python
-session and IPython can consume the same SVG. The light page theme and
-browser installation checks remain ahead.
+session and IPython can consume the same SVG. The light page theme
+remains ahead.
 
 ### Phase 2 status
 
@@ -154,10 +153,8 @@ display the resulting SVG. There is no page script, font download or
 notebook-specific rendering code.
 
 The same `quickjs-ng` Python binding runs on CPython and Pyodide. The
-installer selects the binary wheel. For the browser build we tested a
-[cross-compiled wheel](../tools/mathjax/README.md#pyodide-wheel) with
-Pyodide 0.28.3. Include that wheel with the browser distribution in
-phase 3. The desktop package still installs the full Studio runtime.
+installer selects the [appropriate wheel](../tools/mathjax/README.md#pyodide-wheel).
+The renderer never needs to identify the notebook host.
 
 **Animating a term.** Use `isolate=` to label complete terms at construction.
 This works with both renderers and avoids a second lookup when animating.
@@ -193,6 +190,36 @@ including intermediate frames of `Write`.
 python -m tools.check_studio_text --record /tmp/studio-before
 python -m tools.check_studio_text /tmp/studio-before
 ```
+
+### Phase 3 status
+
+The [release build](../RELEASING.md#build-the-packages-locally) produces
+three wheels from the same checkout. The candidates are local. Installing
+by name in a public notebook still depends on publication.
+
+| Install | What it provides |
+| --- | --- |
+| `pip install manims` or Colab `%pip install manims` | 2D graphics, plots, SVG, portable text and math. Python installs QuickJS as a dependency. |
+| `import manims as m` in Knuth with Pyodide 0.29.5 | Knuth can install the browser wheel on import. It contains the same graphics files and the WebAssembly build of QuickJS. |
+| `pip install 'manims[studio]'` | The same graphics package plus the matching `manims-studio` wheel with scenes, animation, cameras, CLI, viewer and native mesh helper. |
+
+Each file belongs to one distribution. Removing the Studio companion
+leaves the drawing classes and plots installed. Restart Python after
+changing the install so it rebuilds the export list. The `gl` and `webgpu`
+extras still include Studio. The app and editable checkout keep using the
+complete source tree and locked environment.
+
+The graphics package keeps `isosurfaces` for 2D implicit curves. Native
+mesh triangulation needs the Studio extra. A request for `.animate` in
+a graphics install reports how to add Studio before creating a target.
+The Studio wheel pins ManimPango to the app lock because a newer release
+changed glyph paths and intermediate animation frames in the comparison.
+
+Use a fresh environment for each install. The Linux job exercises the
+student wheel outside the repository. The macOS job checks both wheels
+together and removes the companion. During local browser validation the
+Knuth kernel resolved `manims` from a test index and all 33 equation SVGs
+matched desktop Python. A live Colab install remains a release check.
 
 ### Compatibility review
 

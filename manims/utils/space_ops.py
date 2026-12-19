@@ -430,7 +430,14 @@ def earclip_triangulation(verts: Vect3Array | Vect2Array, ring_ends: list[int]) 
     the ends of new paths are
     """
 
-    from mapbox_earcut import triangulate_float32 as earcut
+    try:
+        from mapbox_earcut import triangulate_float32 as earcut
+    except ModuleNotFoundError as exc:
+        if exc.name != "mapbox_earcut":
+            raise
+        raise ImportError(
+            "Mesh triangulation needs mapbox-earcut. Run pip install 'manims[studio]'."
+        ) from exc
 
     rings = [
         list(range(e0, e1))

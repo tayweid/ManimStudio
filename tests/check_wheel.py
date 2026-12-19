@@ -1,20 +1,37 @@
-"""Validate the contents and core metadata of a built manims wheel."""
+"""Validate the graphics wheel, its Studio companion and optional Pyodide build."""
 
 from __future__ import annotations
 
-import sys
+import argparse
 import os
 import subprocess
-from email.parser import Parser
+import sys
+import tomllib
+from configparser import ConfigParser
+from email.message import Message
+from email.parser import BytesParser
 from glob import glob
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-# The frontend ships inside the wheel: that is what makes engine/UI skew
-# impossible, so a wheel missing any of it is broken rather than merely thin.
-REQUIRED_ASSETS = {
-    "maniml/__init__.py",
+from packaging.requirements import Requirement
+from packaging.utils import InvalidWheelFilename, canonicalize_name, parse_wheel_filename
+
+
+GRAPHICS_ASSETS = {
+    "manims/__init__.py",
+    "manims/default_config.yml",
+    "manims/tex_templates.yml",
+    "manims/event_constants.py",
+    "manims/event_handler/event_dispatcher.py",
+    "manims/mobject/mobject.py",
+    "manims/mobject/svg/portable_math.py",
+    "manims/mobject/svg/portable_text.py",
+    "manims/plotting/model.py",
+    "manims/plotting/plot.py",
+    "manims/stills.py",
+    "manims/utils/safe_text_cache.py",
     "manims/_compat.py",
     "manims/fonts/README.txt",
     "manims/fonts/STIXTwoMath-Regular.ttf",
@@ -32,6 +49,18 @@ REQUIRED_ASSETS = {
     "manims/fonts/GoMono-Regular-Italic.ttf",
     "manims/fonts/GoMono-Bold.ttf",
     "manims/fonts/GoMono-Bold-Italic.ttf",
+}
+
+# The frontend must ship with the matching engine, down to its shaders.
+STUDIO_ASSETS = {
+    "maniml/__init__.py",
+    "manims/__main__.py",
+    "manims/compatibility.py",
+    "manims/desktop.py",
+    "manims/environment.py",
+    "manims/animation/animation.py",
+    "manims/camera/camera.py",
+    "manims/scene/scene.py",
     "manims/web/static/app.html",
     "manims/web/static/shell.css",
     "manims/web/static/viewer.html",
@@ -64,14 +93,13 @@ REQUIRED_ASSETS = {
     "manims/web/static/sw.js",
     "manims/web/static/icons/manims-192.png",
     "manims/web/static/icons/manims-512.png",
-    "manims/utils/safe_text_cache.py",
 }
-REQUIRED_ASSETS.update(
+STUDIO_ASSETS.update(
     f"manims/web/static/winding_wgsl/{name}.wgsl"
     for name in ("common", "fill", "blit", "composite", "stroke",
                  "surface", "image", "texsurface", "dot")
 )
-REQUIRED_ASSETS.update(
+STUDIO_ASSETS.update(
     f"manims/rendering/shaders/{folder}/{stage}.glsl"
     for folder, stages in (
         ("image", ("vert", "frag")),
@@ -86,14 +114,22 @@ REQUIRED_ASSETS.update(
     )
     for stage in stages
 )
-REQUIRED_ASSETS.update(
+STUDIO_ASSETS.update(
     f"manims/rendering/shaders/{name}.glsl"
     for name in ("simple_vert", "inserts/get_xyz_to_uv", "inserts/get_unit_normal",
                  "inserts/finalize_color", "inserts/complex_functions",
                  "inserts/emit_gl_Position")
 )
-REQUIRED_LICENSES = {"LICENSE", "LICENSE.community", "THIRD_PARTY_LICENSES.txt",
-                     "RUST_STANDARD_LIBRARY_LICENSES.html"}
+STUDIO_PREFIXES = (
+    "maniml/", "manims/animation/", "manims/camera/", "manims/cli/",
+    "manims/rendering/", "manims/scene/", "manims/web/",
+)
+GRAPHICS_DEPS = {
+    "numpy", "pillow", "colour", "pygments", "pyyaml", "addict", "validators",
+    "appdirs", "svgelements", "fonttools", "isosurfaces",
+}
+STUDIO_DEPS = {"manims", "pydub", "websockets", "wgpu", "mapbox-earcut", "manimpango"}
+BROWSER_BINDING = {"quickjs/__init__.py", "_quickjs.abi3.so"}
 RETIRED_ASSETS = {
     "manims/web/static/gl.js",
     # The login agent and the installable page, retired 2026-10-01: a build/
@@ -104,97 +140,130 @@ RETIRED_ASSETS = {
 RETIRED_PREFIXES = ("manims/web/static/glsl/",)
 
 
-def check_wheel(path: Path) -> None:
-    if path.suffix != ".whl" or not path.is_file():
-        raise SystemExit(f"not a wheel: {path}")
+def check_dependencies(metadata: Message, kind: str) -> None:
+    """Check what installers would resolve, including extras and environment markers."""
+    extras = set(metadata.get_all("Provides-Extra", []))
+    if extras != (set() if kind == "studio" else {"gl", "studio", "webgpu"}):
+        raise SystemExit(f"{kind}: unexpected public extras {sorted(extras)}")
+    requirements = [Requirement(value) for value in metadata.get_all("Requires-Dist", [])]
+    for req in requirements:
+        if canonicalize_name(req.name) == "manimpango":
+            lock = tomllib.loads((Path(__file__).resolve().parents[1] / "uv.lock").read_text())
+            version, = [p["version"] for p in lock["package"] if p["name"] == "manimpango"]
+            if str(req.specifier) != "==" + version:
+                raise SystemExit(f"Studio must match the app's ManimPango {version}")
+        if canonicalize_name(req.name) in {"manims", "manims-studio"}:
+            if str(req.specifier) != "==" + metadata["Version"] or req.extras:
+                raise SystemExit(f"{kind}: expected an exact matching version for {req}")
+
+    def check(expected: set[str], extra: str = "", python: str = "3.13", platform: str = "linux") -> None:
+        environment = {"sys_platform": platform, "python_version": python, "extra": extra}
+        actual = {
+            canonicalize_name(req.name) for req in requirements
+            if req.marker is None or req.marker.evaluate(environment)
+        }
+        if expected != actual:
+            raise SystemExit(
+                f"{kind} {extra or 'default'} on Python {python}: "
+                f"missing dependencies {sorted(expected - actual)}, "
+                f"unexpected dependencies {sorted(actual - expected)}"
+            )
+
+    if kind == "studio":
+        check(STUDIO_DEPS, python="3.11")
+        check(STUDIO_DEPS | {"audioop-lts"})
+    else:
+        base = GRAPHICS_DEPS | {"quickjs-ng"}
+        check(base)
+        check(GRAPHICS_DEPS, platform="emscripten")
+        for extra in extras:
+            gl = {"moderngl", "pyopengl"} if extra == "gl" else set()
+            check(base | {"manims-studio"} | gl, extra)
+
+
+def check_wheel(path: Path) -> tuple[str, str, set[str]]:
+    try:
+        name, version, _, tags = parse_wheel_filename(path.name)
+    except InvalidWheelFilename as exc:
+        raise SystemExit(str(exc)) from exc
+    if name == "manims-studio" and all(tag.platform != "any" for tag in tags):
+        kind = "studio"
+    elif name == "manims" and {str(tag) for tag in tags} == {"py3-none-any"}:
+        kind = "graphics"
+    elif name == "manims" and {str(tag) for tag in tags} == {"cp310-abi3-pyemscripten_2025_0_wasm32"}:
+        kind = "browser"
+    else:
+        raise SystemExit(f"unexpected distribution or platform: {path}")
 
     with ZipFile(path) as wheel:
-        names = set(wheel.namelist())
-        missing = sorted(REQUIRED_ASSETS - names)
-        if missing:
-            raise SystemExit(f"wheel is missing packaged assets: {missing}")
-        native_helpers = [name for name in names
-                          if name.startswith("manims/web/manims_lyon_fill")
-                          and name.endswith((".so", ".pyd", ".dylib"))]
-        if len(native_helpers) != 1:
-            raise SystemExit("wheel must contain exactly one packaged Lyon helper")
-        retired = sorted(
-            name for name in names
-            if name in RETIRED_ASSETS or name.startswith(RETIRED_PREFIXES)
-        )
-        if retired:
-            raise SystemExit(f"wheel contains retired assets: {retired[:5]}")
-        leaked = sorted(
-            name for name in names if name.startswith(("tests/", "example_scenes/"))
-        )
-        if leaked:
-            raise SystemExit(f"wheel contains development files: {leaked[:5]}")
-        licenses = {Path(name).name for name in names if ".dist-info/licenses/" in name}
-        missing_licenses = sorted(REQUIRED_LICENSES - licenses)
-        if missing_licenses:
-            raise SystemExit(f"wheel is missing license notices: {missing_licenses}")
-        metadata_names = [
-            name for name in names if name.endswith(".dist-info/METADATA")
-        ]
-        if len(metadata_names) != 1:
-            raise SystemExit("wheel must contain exactly one METADATA file")
-        metadata = Parser().parsestr(wheel.read(metadata_names[0]).decode("utf-8"))
+        names = {n for n in wheel.namelist() if not n.endswith("/")}
+        records = [n for n in names if n.endswith(".dist-info/METADATA")]
+        if len(records) != 1:
+            raise SystemExit(f"{path}: expected exactly one METADATA")
+        info = records[0].removesuffix("METADATA")
+        metadata = BytesParser().parsebytes(wheel.read(records[0]))
+        wheel_info = BytesParser().parsebytes(wheel.read(info + "WHEEL"))
+        if canonicalize_name(metadata["Name"]) != name or metadata["Version"] != str(version):
+            raise SystemExit(f"{path}: filename and distribution metadata disagree")
+        if metadata["Requires-Python"] != ">=3.11":
+            raise SystemExit(f"{path}: unexpected Python requirement {metadata['Requires-Python']}")
+        if wheel_info["Root-Is-Purelib"] != ("true" if kind == "graphics" else "false"):
+            raise SystemExit(f"{path}: unexpected Root-Is-Purelib flag")
+        if set(wheel_info.get_all("Tag", [])) != {str(tag) for tag in tags}:
+            raise SystemExit(f"{path}: filename and platform tags disagree")
+        check_dependencies(metadata, kind)
+        entries = ConfigParser()
+        if info + "entry_points.txt" in names:
+            entries.read_string(wheel.read(info + "entry_points.txt").decode())
+        expected = {cmd: "manims.__main__:main" for cmd in ("maniml", "manims")}
+        scripts = dict(entries["console_scripts"]) if "console_scripts" in entries else {}
+        if scripts != (expected if kind == "studio" else {}):
+            raise SystemExit(f"{path}: unexpected console scripts")
+        if kind == "browser":
+            if not BROWSER_BINDING <= names or not wheel.read("_quickjs.abi3.so").startswith(b"\0asm"):
+                raise SystemExit(f"{path}: missing WebAssembly QuickJS binding")
 
-    if metadata["Name"] != "manims":
-        raise SystemExit(f"unexpected package name: {metadata['Name']}")
-    if metadata["Requires-Python"] != ">=3.11":
-        raise SystemExit(
-            f"unexpected Python requirement: {metadata['Requires-Python']}"
-        )
-    if sorted(metadata.get_all("Provides-Extra") or []) != ["gl", "webgpu"]:
-        raise SystemExit(
-            f"unexpected public extras: {metadata.get_all('Provides-Extra')}"
-        )
-
-    dependencies = [value.lower() for value in metadata.get_all("Requires-Dist", [])]
-    for required in ("audioop-lts", "pydub", "websockets", "wgpu", "fonttools", "quickjs-ng"):
-        if not any(value.startswith(required) for value in dependencies):
-            raise SystemExit(f"wheel is missing dependency metadata for {required}")
-    # The trim (2026-09-30): nothing the app's window never uses, and
-    # nothing that pulls in a package the size of the rest.
-    for gone in ("scipy", "matplotlib", "screeninfo", "rich", "tqdm", "ziamath"):
-        if any(value.startswith(gone) for value in dependencies):
-            raise SystemExit(f"wheel still depends on {gone}")
-    for extra in ("moderngl", "pyopengl"):
-        if not any(value.startswith(extra) and 'extra == "gl"' in value for value in dependencies):
-            raise SystemExit(f"wheel is missing {extra} under the gl extra")
-    if any(value.startswith("diskcache") for value in dependencies):
-        raise SystemExit("wheel still depends on unsafe pickle cache diskcache")
+    files = {n for n in names if not n.startswith(info)}
+    required = STUDIO_ASSETS if kind == "studio" else GRAPHICS_ASSETS
+    if required - files:
+        raise SystemExit(f"{path}: missing packaged assets {sorted(required - files)}")
+    binaries = {n for n in files if n.endswith((".so", ".pyd", ".dylib", ".dll", ".wasm"))}
+    licenses = {Path(n).name for n in names if n.startswith(info + "licenses/")}
+    required_licenses = {"LICENSE", "LICENSE.community"}
+    studio_files = {n for n in files if n in STUDIO_ASSETS or n.startswith(STUDIO_PREFIXES)}
+    if kind == "studio":
+        leaked = files - studio_files
+        required_licenses.update({"THIRD_PARTY_LICENSES.txt", "RUST_STANDARD_LIBRARY_LICENSES.html"})
+        if len(binaries) != 1 or not next(iter(binaries)).startswith("manims/web/manims_lyon_fill"):
+            raise SystemExit(f"{path}: expected exactly one packaged Lyon helper")
+    else:
+        leaked = studio_files | {n for n in files if not n.startswith("manims/")}
+        if kind == "browser":
+            leaked -= BROWSER_BINDING
+            binaries -= BROWSER_BINDING
+            required_licenses.update({"LICENSE.quickjs-ng", "LICENSE.quickjs-ng-python"})
+        if binaries:
+            raise SystemExit(f"{path}: unexpected libraries in graphics wheel {binaries}")
+    leaked.update(n for n in files if n in RETIRED_ASSETS or n.startswith(RETIRED_PREFIXES))
+    if leaked:
+        raise SystemExit(f"{path}: unexpected files {sorted(leaked)[:5]}")
+    if required_licenses - licenses:
+        raise SystemExit(f"{path}: missing license notices {sorted(required_licenses - licenses)}")
+    return kind, str(version), files
 
 
-def check_native_loader(path: Path) -> None:
-    """Run the extracted adapter/helper, never this checkout or an env override.
-
-    This optional smoke test requires a wheel built for the executing host and
-    NumPy in the interpreter's environment. It performs no install or rebuild.
-    """
-    with TemporaryDirectory(prefix="manims-wheel-native-") as directory:
-        with ZipFile(path) as wheel:
-            for name in wheel.namelist():
-                if name == "manims/web/triangle_geometry.py" or (
-                    name.startswith("manims/web/manims_lyon_fill")
-                    and name.endswith((".so", ".pyd", ".dylib"))
-                ):
-                    wheel.extract(name, directory)
-        module = Path(directory) / "manims/web/triangle_geometry.py"
-        # -I removes cwd/PYTHONPATH imports. Loading this single module by its
-        # extracted filename also avoids the installed manims package entirely.
-        program = r'''
+NATIVE_CHECK = r'''
 import importlib.util
 import pathlib
 import sys
 import numpy as np
-spec = importlib.util.spec_from_file_location("wheel_triangle_geometry", sys.argv[1])
+module_path = pathlib.Path(sys.argv[1]).resolve() / "manims/web/triangle_geometry.py"
+spec = importlib.util.spec_from_file_location("wheel_triangle_geometry", module_path)
 module = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = module
 spec.loader.exec_module(module)
 tessellator = module.LyonFillTessellator()
-assert pathlib.Path(tessellator.library_path).parent == pathlib.Path(sys.argv[1]).resolve().parent
+assert pathlib.Path(tessellator.library_path).parent == module_path.parent
 points = np.array([[0,0],[2,0],[4,0],[4,2],[4,4],[2,4],[0,4],[0,2],[0,0]], dtype=float)
 points.flags.writeable = False
 for width, expected in ((0,16), (1,24.5)):
@@ -206,18 +275,8 @@ for width, expected in ((0,16), (1,24.5)):
     assert abs(area - expected) < 1e-5, (area,expected)
 print("extracted packaged Lyon loader: fill and border OK")
 '''
-        environment = os.environ.copy()
-        environment.pop("MANIMS_LYON_LIBRARY", None)
-        subprocess.run([sys.executable, "-I", "-c", program, str(module)],
-                       cwd=directory, env=environment, check=True)
 
-
-def check_native_gl(path: Path) -> None:
-    """Capture with packaged GL from an extracted wheel, with tests unavailable."""
-    with TemporaryDirectory(prefix="manims-wheel-gl-") as directory:
-        with ZipFile(path) as wheel:
-            wheel.extractall(directory)
-        program = r'''
+GL_CHECK = r'''
 import importlib.abc
 import pathlib
 import sys
@@ -249,18 +308,8 @@ finally:
 assert not any(name == "tests" or name.startswith("tests.") for name in sys.modules)
 print("extracted packaged native GL: capture OK")
 '''
-        environment = os.environ.copy()
-        environment.pop("MANIMS_LYON_LIBRARY", None)
-        subprocess.run([sys.executable, "-I", "-c", program, directory],
-                       cwd=directory, env=environment, check=True)
 
-
-def check_native_wgpu(path: Path) -> None:
-    """Check default Phase B pixels and Phase A GPU/CPU border parity in the wheel."""
-    with TemporaryDirectory(prefix="manims-wheel-wgpu-") as directory:
-        with ZipFile(path) as wheel:
-            wheel.extractall(directory)
-        program = r'''
+WGPU_CHECK = r'''
 import importlib.abc
 import os
 import pathlib
@@ -351,30 +400,77 @@ assert not any(name.split(".")[0] in ("tests", "benchmarks") for name in sys.mod
 maximum = np.abs(pixels.astype(int) - reference.astype(int)).max()
 print(f"extracted packaged WebGPU (Phase A): GPU/CPU border max RGBA difference {maximum}")
 '''
-        # Test the shipped defaults even when a developer has set overrides
-        # under the current or legacy prefix (translated at import time).
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("paths", nargs="*", help="distribution directory, wheel path or glob (default dist/packages/)")
+    parser.add_argument("--graphics-only", action="store_true", help="allow the Studio wheel to be absent")
+    parser.add_argument("--load-native", action="store_true", help="exercise the packaged Lyon helper")
+    parser.add_argument("--load-gl", action="store_true", help="capture a native GL frame")
+    parser.add_argument("--load-wgpu", action="store_true", help="capture native WebGPU frames")
+    args = parser.parse_intermixed_args()
+    paths = set()
+    default = "dist/packages" if Path("dist/packages").is_dir() else "dist"
+    for pattern in args.paths or [default]:
+        matches = [Path(path) for path in glob(pattern)]
+        if not matches:
+            parser.error(f"No match for {pattern}")
+        for path in matches:
+            if path.is_dir():
+                paths.update(path.glob("manims-*.whl"))
+                paths.update(path.glob("manims_studio-*.whl"))
+            else:
+                paths.add(path)
+
+    wheels = {}
+    versions = set()
+    contents = {}
+    for path in sorted(paths):
+        kind, version, files = check_wheel(path)
+        if kind in wheels:
+            parser.error(f"multiple {kind} wheels: {wheels[kind]}, {path}")
+        wheels[kind] = path
+        contents[kind] = files
+        versions.add(version)
+    if "graphics" not in wheels:
+        parser.error("expected the universal manims wheel")
+    if "studio" not in wheels and not args.graphics_only:
+        parser.error("expected the manims-studio companion wheel")
+    if len(versions) != 1:
+        parser.error(f"wheel versions disagree: {sorted(versions)}")
+    graphics = contents["graphics"]
+    overlap = graphics & contents.get("studio", set())
+    if overlap:
+        parser.error(f"both distributions own {sorted(overlap)[:5]}")
+    if "browser" in contents:
+        if contents["browser"] != graphics | BROWSER_BINDING:
+            parser.error("Pyodide wheel must contain the same graphics files and bundled QuickJS")
+        with ZipFile(wheels["graphics"]) as base, ZipFile(wheels["browser"]) as browser:
+            for name in graphics:
+                if base.read(name) != browser.read(name):
+                    parser.error(f"Pyodide graphics file differs from universal wheel: {name}")
+
+    if args.load_native or args.load_gl or args.load_wgpu:
+        if "studio" not in wheels:
+            parser.error("native checks require both the graphics and Studio wheels")
+        # Merge both distributions exactly as pip would. Run outside the checkout,
+        # with no requested renderer or helper path inherited from the host.
         environment = {key: value for key, value in os.environ.items()
                        if not key.startswith(("MANIMS_", "MANIML_"))}
-        subprocess.run([sys.executable, "-I", "-c", program, directory],
-                       cwd=directory, env=environment, check=True)
+        with TemporaryDirectory(prefix="manims-wheels-") as directory:
+            for kind in ("graphics", "studio"):
+                with ZipFile(wheels[kind]) as wheel:
+                    wheel.extractall(directory)
+            for enabled, program in ((args.load_native, NATIVE_CHECK),
+                                     (args.load_gl, GL_CHECK),
+                                     (args.load_wgpu, WGPU_CHECK)):
+                if enabled:
+                    subprocess.run([sys.executable, "-I", "-c", program, directory],
+                                   cwd=directory, env=environment, check=True)
+
+    print("wheel contents OK:", *wheels.values())
 
 
 if __name__ == "__main__":
-    load_native = "--load-native" in sys.argv[1:]
-    load_gl = "--load-gl" in sys.argv[1:]
-    load_wgpu = "--load-wgpu" in sys.argv[1:]
-    patterns = [argument for argument in sys.argv[1:]
-                if argument not in ("--load-native", "--load-gl", "--load-wgpu")]
-    candidates = [Path(path) for pattern in patterns for path in glob(pattern)]
-    if not patterns:
-        candidates = list(Path("dist").glob("*.whl"))
-    if len(candidates) != 1:
-        raise SystemExit("expected exactly one wheel: check_wheel.py [--load-native] [--load-gl] [--load-wgpu] [PATH_TO_WHEEL]")
-    check_wheel(candidates[0])
-    if load_native:
-        check_native_loader(candidates[0])
-    if load_gl:
-        check_native_gl(candidates[0])
-    if load_wgpu:
-        check_native_wgpu(candidates[0])
-    print(f"wheel contents OK: {candidates[0]}")
+    main()

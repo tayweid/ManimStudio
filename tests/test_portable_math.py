@@ -212,6 +212,13 @@ class PortableMathTests(unittest.TestCase):
 
             cls = m.MathTex
             assert "quickjs" not in sys.modules
+            with patch.dict(sys.modules, {"quickjs": None}), m.portable_text():
+                try:
+                    cls("x")
+                except ImportError as exc:
+                    assert "quickjs-ng" in str(exc) and "Pyodide" in str(exc), str(exc)
+                else:
+                    raise AssertionError("expected a missing binding hint")
             with patch("subprocess.Popen", side_effect=AssertionError("external tool")):
                 with m.portable_text():
                     eq = cls(r"y_i=\beta_0 + \beta_1 x_i + \varepsilon_i")

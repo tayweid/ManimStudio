@@ -90,7 +90,7 @@ _GRAPHICS = _exports({
     "utils.space_ops": (
         "R3_to_complex angle_axis_from_quaternion angle_between_vectors angle_of_vector "
         "center_of_mass compass_directions complex_func_to_R3_func complex_to_R3 cross2d "
-        "earclip_triangulation find_intersection get_unit_normal get_winding_number "
+        "find_intersection get_unit_normal get_winding_number "
         "line_intersection midpoint normalize quaternion_conjugate "
         "quaternion_from_angle_axis quaternion_mult rotate_vector rotation_about_z "
         "rotation_matrix thick_diagonal z_to_vector"
@@ -147,6 +147,7 @@ _ANIMATION = _exports({
     "rendering.shader_wrapper": "ShaderWrapper",
     "camera.native_gl_camera": "NativeGLCamera NativeGLThreeDCamera",
     "scene.scene_file_writer": "SceneFileWriter",
+    "utils.space_ops": "earclip_triangulation",
     "utils.sounds": "get_full_sound_file_path",
     "animation.transform_matching_parts": (
         "TransformMatchingParts TransformMatchingShapes TransformMatchingStrings "
@@ -172,7 +173,9 @@ __all__ = [
 
 # Look only inside this package. A second, editable checkout can otherwise
 # supply a scene module even when the notebook package has no runtime.
-_HAS_STUDIO = _PathFinder.find_spec(__name__ + ".scene", __path__) is not None
+# An empty scene directory left by an uninstall is a namespace, not Studio.
+_scene_spec = _PathFinder.find_spec(__name__ + ".scene", __path__)
+_HAS_STUDIO = _scene_spec is not None and _scene_spec.loader is not None
 if _HAS_STUDIO:
     __all__.extend(_ANIMATION)
     _PROVIDERS.update(_ANIMATION)
@@ -190,6 +193,8 @@ def __getattr__(name):
         value = getattr(module, _ALIASES.get(name, name))
     elif name in _SUBMODULES:
         value = _import_module("." + name, __name__)
+    elif name in _ANIMATION:
+        raise AttributeError(f"{name} requires Studio. Run pip install 'manims[studio]'.")
     else:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
     globals()[name] = value

@@ -6,10 +6,19 @@ import re
 from threading import local
 from xml.etree import ElementTree as ET
 
-from quickjs import Context, JSException
 import svgelements as se
 
 from manims.utils.color import int_to_hex
+
+try:
+    from quickjs import Context, JSException
+except ModuleNotFoundError as exc:
+    if exc.name not in {"quickjs", "_quickjs"}:
+        raise
+    raise ImportError(
+        "Portable math requires QuickJS. Install quickjs-ng on desktop Python. "
+        "In a browser, use a Pyodide runtime that supports the manims WebAssembly wheel."
+    ) from exc
 
 
 # A QuickJS context belongs to its creating thread. Keep the interpreter out of

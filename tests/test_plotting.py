@@ -11,7 +11,7 @@ import unittest
 import numpy as np
 
 import manims
-from manims import RED, RIGHT, Scene, VGroup, VMobject
+from manims import RED, RIGHT, VGroup, VMobject
 from manims.plotting import lm, plot
 from manims.plotting.data import binned, variable
 from manims.plotting.formula import FormulaError, parse
@@ -508,8 +508,11 @@ class TestModels(unittest.TestCase):
             plot(lambda table: table["educ"], self.data)
 
 
+@unittest.skipUnless(manims._HAS_STUDIO, "requires the Studio runtime")
 class TestInAScene(unittest.TestCase):
     def test_a_part_animates_by_name_and_is_checkpointed(self):
+        from manims import Scene
+
         scene = Scene(window=None)
         scene.skip_animations = True
         try:

@@ -13,6 +13,32 @@ ManimStudio speeds up Manim's animation workflow by bringing hot reloading and i
 
 ## Installation
 
+### Graphics in Python and notebooks
+
+**Local preview.** The lightweight package is ready to test from a wheel.
+Installation by name requires a PyPI release. Once published, use
+`pip install manims` in a terminal or `%pip install manims` in Colab.
+In Knuth with Pyodide 0.29.5, `import manims as m` can trigger the install.
+Knuth also accepts a `# %pip install manims` line.
+
+To try it today, build the wheel from a checkout and install it in a fresh
+Python 3.11–3.14 environment. A student who receives the wheel can skip
+the build and install that file directly.
+
+```sh
+uv run --script tools/build_distributions.py --graphics-only
+python -m pip install dist/packages/manims-*-py3-none-any.whl
+```
+
+Try the [regression example](#graphics-in-a-notebook-or-script). The package
+contains the mobjects, plotting tools, fonts and SVG renderer. It needs no
+GPU, animation engine, Node or system TeX. For scenes and playback, use
+the desktop app or install `manims[studio]` once the matching Studio
+package is available. The [release guide](RELEASING.md) describes how to
+build and test both packages locally.
+
+### ManimStudio for animation
+
 Upgrading from ManimLive.app? Quit the old app and use the install line
 below once to install ManimStudio.app. Future updates use the new name.
 The download site stays at `maniml.tayweid.io`.
@@ -95,7 +121,7 @@ is unaffected).
 
 ### Graphics in a notebook or script
 
-With the current development environment installed, use `import manims as m`
+With either package installed, use `import manims as m`
 to build and display 2D figures without loading the animation engine or GPU.
 Manims loads names like `m.Circle` and `m.plot` as you use them.
 Leave a mobject as the last expression in a notebook that supports SVG.
@@ -134,7 +160,7 @@ equation
 For inline math, use `m.Tex(r"Hourly wage $w_i$")`. For literal prices,
 use `m.Text("$15")`. The [notebook graphics plan](docs/notebook_graphics_plan.md#phase-2-status)
 shows a fitted equation with its data and describes font coverage, the
-supported math subset and the upcoming lightweight install.
+supported math subset and the lightweight install.
 
 ## The app
 

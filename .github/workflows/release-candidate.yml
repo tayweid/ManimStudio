@@ -33,15 +33,24 @@ jobs:
       - name: Audit locked dependencies
         run: uv audit --locked
 
-      - name: Build and inspect distributions
+      - name: Build graphics and Studio distributions
+        run: uv run --script tools/build_distributions.py
+
+      - name: Cross-compile QuickJS for the Pyodide 2025.0 ABI
         run: |
-          uv build
-          uv run --locked python -m twine check dist/*
-          uv run --locked python tests/check_wheel.py
+          export PYODIDE_XBUILDENV_PATH="$RUNNER_TEMP/xbuild"
+          uvx --python 3.13 --from 'pyodide-build[resolve]==0.39.4' pyodide xbuildenv install 0.28.3
+          uvx --python 3.13 --from 'pyodide-build[resolve]==0.39.4' pyodide build 'quickjs-ng==0.18.0.2' -o "$RUNNER_TEMP/bindings"
+          uv run --script tools/build_pyodide.py dist/packages/manims-*-py3-none-any.whl "$RUNNER_TEMP"/bindings/quickjs_ng-*-pyemscripten_2025_0_wasm32.whl
+
+      - name: Inspect the matching candidates
+        run: |
+          uv run --locked python -m twine check --strict dist/packages/*
+          uv run --locked python tests/check_wheel.py --load-native dist/packages
 
       - name: Store distributions for manual review
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: manims-release-candidate
-          path: dist/
+          path: dist/packages/
           if-no-files-found: error

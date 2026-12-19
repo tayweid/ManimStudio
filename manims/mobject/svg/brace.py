@@ -8,6 +8,7 @@ import numpy as np
 from manims.constants import DEFAULT_MOBJECT_TO_MOBJECT_BUFF, SMALL_BUFF
 from manims.constants import DOWN, LEFT, ORIGIN, RIGHT, DL, DR, UL, UP
 from manims.constants import PI
+from manims.mobject.mobject import _require_animation
 from manims.mobject.svg.tex_mobject import MathTex as Tex
 from manims.mobject.svg.tex_mobject import TexText
 from manims.mobject.svg.text_backend import use_portable_math
@@ -144,6 +145,7 @@ class BraceLabel(VMobject):
         label_anim: type[Animation] | None = None,
         brace_anim: type[Animation] | None = None,
     ) -> AnimationGroup:
+        _require_animation()
         from manims.animation.composition import AnimationGroup
         from manims.animation.fading import FadeIn
         from manims.animation.growing import GrowFromCenter

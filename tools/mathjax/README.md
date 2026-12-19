@@ -27,20 +27,27 @@ browser distribution, build that same dependency for the target Pyodide
 ABI. This is a packaging step for maintainers. It needs no changes to the
 host's JavaScript, security policy or notebook cells.
 
-The following commands build the version pinned in `pyproject.toml` for
-Pyodide 0.28.3. Run them in a clean build directory. The first build
-downloads a cross-compiler.
+Start at the repository root with a [graphics wheel](../../RELEASING.md#build-the-packages-locally)
+in `dist/packages`. The following commands use the 0.28.3 compiler kit
+for the [2025.0 ABI](https://pyodide.org/en/stable/development/abi.html).
+The first build downloads a cross-compiler into a temporary directory.
 
 ```sh
-export PYODIDE_XBUILDENV_PATH="$PWD/xbuild"
+work=$(mktemp -d)
+export PYODIDE_XBUILDENV_PATH="$work/xbuild"
 uvx --python 3.13 --from 'pyodide-build[resolve]==0.39.4' pyodide xbuildenv install 0.28.3
-uvx --python 3.13 --from 'pyodide-build[resolve]==0.39.4' pyodide build 'quickjs-ng==0.18.0.2' -o dist
-uvx wheel tags --platform-tag +pyodide_2025_0_wasm32 dist/*pyemscripten_2025_0_wasm32.whl
+uvx --python 3.13 --from 'pyodide-build[resolve]==0.39.4' pyodide build 'quickjs-ng==0.18.0.2' -o "$work/bindings"
+uv run --script tools/build_pyodide.py dist/packages/manims-*-py3-none-any.whl "$work"/bindings/quickjs_ng-*-pyemscripten_2025_0_wasm32.whl
 ```
 
-Use the file with both platform tags. The additional tag lets the
-`micropip` shipped with Pyodide 0.28.3 recognize the same 2025.0 ABI.
-Serve that wheel alongside the other Python dependencies when testing a
-browser package. Verify with `m.MathTex` on a page without MathJax and
+The helper embeds the binding and its license notices in a second
+`manims` wheel with the standard `pyemscripten_2025_0_wasm32` tag.
+Keep the QuickJS version, wrapper and engine notices in sync when
+updating the pinned dependency. Only the resulting `manims` wheel
+belongs in the candidate directory.
+
+Test installation by name with the universal and browser wheels together.
+Pyodide 0.29.5 ships a `micropip` that selects this tag. The older
+0.28.3 installer misses it. Verify with `m.MathTex` on a page without MathJax and
 compare the resulting `_repr_svg_()` to the same equation constructed
 inside `m.portable_text()` on desktop Python.
