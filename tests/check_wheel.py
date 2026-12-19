@@ -1,4 +1,4 @@
-"""Validate the graphics wheel, its Studio companion and optional Pyodide build."""
+"""Validate the graphics wheel, its Studio companion and optional QuickJS builds."""
 
 from __future__ import annotations
 
@@ -130,6 +130,9 @@ GRAPHICS_DEPS = {
 }
 STUDIO_DEPS = {"manims", "pydub", "websockets", "wgpu", "mapbox-earcut", "manimpango"}
 BROWSER_BINDING = {"quickjs/__init__.py", "_quickjs.abi3.so"}
+BROWSER_TAGS = {f"cp310-abi3-pyemscripten_{year}_0_wasm32" for year in (2025, 2026)}
+LOCK = tomllib.loads((Path(__file__).resolve().parents[1] / "uv.lock").read_text())
+LOCKED = {p["name"]: p["version"] for p in LOCK["package"]}
 RETIRED_ASSETS = {
     "manims/web/static/gl.js",
     # The login agent and the installable page, retired 2026-10-01: a build/
@@ -147,12 +150,12 @@ def check_dependencies(metadata: Message, kind: str) -> None:
         raise SystemExit(f"{kind}: unexpected public extras {sorted(extras)}")
     requirements = [Requirement(value) for value in metadata.get_all("Requires-Dist", [])]
     for req in requirements:
-        if canonicalize_name(req.name) == "manimpango":
-            lock = tomllib.loads((Path(__file__).resolve().parents[1] / "uv.lock").read_text())
-            version, = [p["version"] for p in lock["package"] if p["name"] == "manimpango"]
-            if str(req.specifier) != "==" + version:
-                raise SystemExit(f"Studio must match the app's ManimPango {version}")
-        if canonicalize_name(req.name) in {"manims", "manims-studio"}:
+        name = canonicalize_name(req.name)
+        if name in {"quickjs-ng", "manims-quickjs", "manimpango"}:
+            version = LOCKED["manimpango" if name == "manimpango" else "quickjs-ng"]
+            if str(req.specifier) != "==" + version or req.extras:
+                raise SystemExit(f"{kind}: expected {name}=={version} to match the app lock")
+        if name in {"manims", "manims-studio"}:
             if str(req.specifier) != "==" + metadata["Version"] or req.extras:
                 raise SystemExit(f"{kind}: expected an exact matching version for {req}")
 
@@ -164,7 +167,7 @@ def check_dependencies(metadata: Message, kind: str) -> None:
         }
         if expected != actual:
             raise SystemExit(
-                f"{kind} {extra or 'default'} on Python {python}: "
+                f"{kind} {extra or 'default'} on {platform} Python {python}: "
                 f"missing dependencies {sorted(expected - actual)}, "
                 f"unexpected dependencies {sorted(actual - expected)}"
             )
@@ -175,7 +178,8 @@ def check_dependencies(metadata: Message, kind: str) -> None:
     else:
         base = GRAPHICS_DEPS | {"quickjs-ng"}
         check(base)
-        check(GRAPHICS_DEPS, platform="emscripten")
+        for python in ("3.13", "3.14"):
+            check(GRAPHICS_DEPS | {"manims-quickjs"}, python=python, platform="emscripten")
         for extra in extras:
             gl = {"moderngl", "pyopengl"} if extra == "gl" else set()
             check(base | {"manims-studio"} | gl, extra)
@@ -190,8 +194,8 @@ def check_wheel(path: Path) -> tuple[str, str, set[str]]:
         kind = "studio"
     elif name == "manims" and {str(tag) for tag in tags} == {"py3-none-any"}:
         kind = "graphics"
-    elif name == "manims" and {str(tag) for tag in tags} == {"cp310-abi3-pyemscripten_2025_0_wasm32"}:
-        kind = "browser"
+    elif name == "manims-quickjs" and len(tags) == 1 and str(next(iter(tags))) in BROWSER_TAGS:
+        kind = "binding"
     else:
         raise SystemExit(f"unexpected distribution or platform: {path}")
 
@@ -205,12 +209,27 @@ def check_wheel(path: Path) -> tuple[str, str, set[str]]:
         wheel_info = BytesParser().parsebytes(wheel.read(info + "WHEEL"))
         if canonicalize_name(metadata["Name"]) != name or metadata["Version"] != str(version):
             raise SystemExit(f"{path}: filename and distribution metadata disagree")
-        if metadata["Requires-Python"] != ">=3.11":
+        python = "<4.0,>=3.10" if kind == "binding" else ">=3.11"
+        if metadata["Requires-Python"] != python:
             raise SystemExit(f"{path}: unexpected Python requirement {metadata['Requires-Python']}")
         if wheel_info["Root-Is-Purelib"] != ("true" if kind == "graphics" else "false"):
             raise SystemExit(f"{path}: unexpected Root-Is-Purelib flag")
         if set(wheel_info.get_all("Tag", [])) != {str(tag) for tag in tags}:
             raise SystemExit(f"{path}: filename and platform tags disagree")
+        files = {n for n in names if not n.startswith(info)}
+        licenses = {Path(n).name for n in names if n.startswith(info + "licenses/")}
+        if kind == "binding":
+            if str(version) != LOCKED["quickjs-ng"]:
+                raise SystemExit(f"{path}: QuickJS version differs from the app lock")
+            if metadata["Requires-Dist"] or metadata["Provides-Extra"] or info + "entry_points.txt" in names:
+                raise SystemExit(f"{path}: unexpected dependencies, extras or entry points")
+            if files != BROWSER_BINDING or not wheel.read("_quickjs.abi3.so").startswith(b"\0asm"):
+                raise SystemExit(f"{path}: expected only the WebAssembly QuickJS binding")
+            if (licenses != {"LICENSE.quickjs-ng", "LICENSE.quickjs-ng-python"}
+                    or licenses != set(metadata.get_all("License-File", []))):
+                raise SystemExit(f"{path}: expected both QuickJS license notices")
+            return wheel_info["Tag"], str(version), files
+
         check_dependencies(metadata, kind)
         entries = ConfigParser()
         if info + "entry_points.txt" in names:
@@ -219,16 +238,11 @@ def check_wheel(path: Path) -> tuple[str, str, set[str]]:
         scripts = dict(entries["console_scripts"]) if "console_scripts" in entries else {}
         if scripts != (expected if kind == "studio" else {}):
             raise SystemExit(f"{path}: unexpected console scripts")
-        if kind == "browser":
-            if not BROWSER_BINDING <= names or not wheel.read("_quickjs.abi3.so").startswith(b"\0asm"):
-                raise SystemExit(f"{path}: missing WebAssembly QuickJS binding")
 
-    files = {n for n in names if not n.startswith(info)}
     required = STUDIO_ASSETS if kind == "studio" else GRAPHICS_ASSETS
     if required - files:
         raise SystemExit(f"{path}: missing packaged assets {sorted(required - files)}")
     binaries = {n for n in files if n.endswith((".so", ".pyd", ".dylib", ".dll", ".wasm"))}
-    licenses = {Path(n).name for n in names if n.startswith(info + "licenses/")}
     required_licenses = {"LICENSE", "LICENSE.community"}
     studio_files = {n for n in files if n in STUDIO_ASSETS or n.startswith(STUDIO_PREFIXES)}
     if kind == "studio":
@@ -238,10 +252,6 @@ def check_wheel(path: Path) -> tuple[str, str, set[str]]:
             raise SystemExit(f"{path}: expected exactly one packaged Lyon helper")
     else:
         leaked = studio_files | {n for n in files if not n.startswith("manims/")}
-        if kind == "browser":
-            leaked -= BROWSER_BINDING
-            binaries -= BROWSER_BINDING
-            required_licenses.update({"LICENSE.quickjs-ng", "LICENSE.quickjs-ng-python"})
         if binaries:
             raise SystemExit(f"{path}: unexpected libraries in graphics wheel {binaries}")
     leaked.update(n for n in files if n in RETIRED_ASSETS or n.startswith(RETIRED_PREFIXES))
@@ -406,6 +416,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("paths", nargs="*", help="distribution directory, wheel path or glob (default dist/packages/)")
     parser.add_argument("--graphics-only", action="store_true", help="allow the Studio wheel to be absent")
+    parser.add_argument("--require-pyodide", action="store_true", help="require both WebAssembly dependencies")
     parser.add_argument("--load-native", action="store_true", help="exercise the packaged Lyon helper")
     parser.add_argument("--load-gl", action="store_true", help="capture a native GL frame")
     parser.add_argument("--load-wgpu", action="store_true", help="capture native WebGPU frames")
@@ -418,8 +429,7 @@ def main() -> None:
             parser.error(f"No match for {pattern}")
         for path in matches:
             if path.is_dir():
-                paths.update(path.glob("manims-*.whl"))
-                paths.update(path.glob("manims_studio-*.whl"))
+                paths.update(path.glob("*.whl"))
             else:
                 paths.add(path)
 
@@ -432,7 +442,8 @@ def main() -> None:
             parser.error(f"multiple {kind} wheels: {wheels[kind]}, {path}")
         wheels[kind] = path
         contents[kind] = files
-        versions.add(version)
+        if kind not in BROWSER_TAGS:
+            versions.add(version)
     if "graphics" not in wheels:
         parser.error("expected the universal manims wheel")
     if "studio" not in wheels and not args.graphics_only:
@@ -443,13 +454,8 @@ def main() -> None:
     overlap = graphics & contents.get("studio", set())
     if overlap:
         parser.error(f"both distributions own {sorted(overlap)[:5]}")
-    if "browser" in contents:
-        if contents["browser"] != graphics | BROWSER_BINDING:
-            parser.error("Pyodide wheel must contain the same graphics files and bundled QuickJS")
-        with ZipFile(wheels["graphics"]) as base, ZipFile(wheels["browser"]) as browser:
-            for name in graphics:
-                if base.read(name) != browser.read(name):
-                    parser.error(f"Pyodide graphics file differs from universal wheel: {name}")
+    if args.require_pyodide and BROWSER_TAGS - wheels.keys():
+        parser.error(f"missing QuickJS wheels for {sorted(BROWSER_TAGS - wheels.keys())}")
 
     if args.load_native or args.load_gl or args.load_wgpu:
         if "studio" not in wheels:

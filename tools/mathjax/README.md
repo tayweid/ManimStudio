@@ -20,34 +20,52 @@ shipping a second set of outlines. When updating the versions in
 information in `manims/fonts/mathjax/`. The font terms are recorded in the
 font package’s `def/mathjax-tex.ts`.
 
-## Pyodide wheel
+## QuickJS for Pyodide
 
-Portable equations always use the Python `quickjs-ng` binding. For the
-browser distribution, build that same dependency for the target Pyodide
-ABI. This is a packaging step for maintainers. It needs no changes to the
-host's JavaScript, security policy or notebook cells.
+Desktop Python and Pyodide install the same universal `manims` wheel.
+The package metadata selects `quickjs-ng` on desktop Python and
+`manims-quickjs` on Emscripten. Both provide the same `quickjs.Context`
+API. No notebook code, host JavaScript or security policy changes are
+needed.
 
-Start at the repository root with a [graphics wheel](../../RELEASING.md#build-the-packages-locally)
-in `dist/packages`. The following commands use the 0.28.3 compiler kit
-for the [2025.0 ABI](https://pyodide.org/en/stable/development/abi.html).
-The first build downloads a cross-compiler into a temporary directory.
+Until [quickjs-ng](https://pypi.org/project/quickjs-ng/#files) ships
+[PyEmscripten wheels](https://pyodide.org/en/stable/development/abi.html),
+build its pinned source release for each supported runtime.
 
 ```sh
-work=$(mktemp -d)
-export PYODIDE_XBUILDENV_PATH="$work/xbuild"
-uvx --python 3.13 --from 'pyodide-build[resolve]==0.39.4' pyodide xbuildenv install 0.28.3
-uvx --python 3.13 --from 'pyodide-build[resolve]==0.39.4' pyodide build 'quickjs-ng==0.18.0.2' -o "$work/bindings"
-uv run --script tools/build_pyodide.py dist/packages/manims-*-py3-none-any.whl "$work"/bindings/quickjs_ng-*-pyemscripten_2025_0_wasm32.whl
+uv run --script tools/build_pyodide.py
 ```
 
-The helper embeds the binding and its license notices in a second
-`manims` wheel with the standard `pyemscripten_2025_0_wasm32` tag.
-Keep the QuickJS version, wrapper and engine notices in sync when
-updating the pinned dependency. Only the resulting `manims` wheel
-belongs in the candidate directory.
+The script downloads temporary compiler kits for Pyodide 0.29.5
+(Python 3.13, ABI 2025.0) and 314.0.8 (Python 3.14, ABI 2026.0).
+It copies the compiled extension and Python wrapper unchanged into
+`manims_quickjs` wheels in `dist/packages/` with both license notices.
+Check `tools/quickjs-ng-LICENSE.txt` against the engine sources when
+updating the pin in `pyproject.toml`.
 
-Test installation by name with the universal and browser wheels together.
-Pyodide 0.29.5 ships a `micropip` that selects this tag. The older
-0.28.3 installer misses it. Verify with `m.MathTex` on a page without MathJax and
-compare the resulting `_repr_svg_()` to the same equation constructed
-inside `m.portable_text()` on desktop Python.
+Once upstream supplies both wheels, keep the original `quickjs-ng`
+dependency in `tools/build_distributions.py` for every platform.
+Remove the temporary build step, update the wheel checks and run the
+install tests against the upstream packages. The renderer needs no edits.
+
+## Test the candidates
+
+After [building the packages](../../RELEASING.md#build-the-packages-locally),
+run from the repository root with Node 22 and npm. Node hosts the test
+runtimes only. Students need neither tool.
+
+```sh
+for runtime in 0.29.5 314.0.8; do
+  work=$(mktemp -d)
+  npm install --prefix "$work" --ignore-scripts --no-save --no-package-lock "pyodide@$runtime"
+  NODE_PATH="$work/node_modules" node tests/check_pyodide.cjs \
+    dist/packages/manims-*-py3-none-any.whl dist/packages/manims_quickjs-*.whl
+done
+```
+
+The test serves the three candidate files from a local index. Each
+runtime's own `micropip` installs `manims` by name and resolves the
+remaining dependencies from Pyodide and PyPI. The test checks the exact
+files downloaded, renders a regression plot and an equation, selects a
+term and verifies that the animation engine is absent. Pyodide 0.28.3's
+bundled installer missed the WebAssembly tag in testing.

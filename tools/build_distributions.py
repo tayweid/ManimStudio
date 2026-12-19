@@ -55,12 +55,15 @@ def metadata(studio: bool) -> dict:
         tools["setuptools-rust"] = config["tool"]["setuptools-rust"]
     else:
         project["description"] = "Mathematical graphics and statistical plots for notebooks and Python"
-        # Both wheels declare identical dependencies. The browser wheel
-        # carries the WebAssembly binding that PyPI lacks for quickjs-ng.
-        project["dependencies"] = [
-            dep + "; sys_platform != 'emscripten'" if dep.startswith("quickjs-ng") else dep
-            for dep in project["dependencies"]
-        ]
+        # Until upstream ships PyEmscripten wheels, select our build of the
+        # same binding at install time. All platforms get this one manims wheel.
+        deps = project["dependencies"]
+        binding, = [dep for dep in deps if dep.startswith("quickjs-ng==")]
+        deps.remove(binding)
+        deps.extend([
+            binding + "; sys_platform != 'emscripten'",
+            binding.replace("quickjs-ng", "manims-quickjs") + "; sys_platform == 'emscripten'",
+        ])
         project["license-files"] = ["LICENSE", "LICENSE.community"]
         del project["scripts"]
         extras = project["optional-dependencies"]

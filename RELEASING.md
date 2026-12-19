@@ -2,9 +2,9 @@
 
 ManimStudio doesn't publish automatically. The current release workflow builds a
 candidate artifact for manual inspection only. Add a PyPI publishing job after
-the package name, protected GitHub environment, and PyPI Trusted Publisher are
-configured for both `manims` and `manims-studio` and the initial release gate
-below is satisfied.
+the protected GitHub environment and PyPI Trusted Publisher are configured
+for `manims`, `manims-studio` and the temporary `manims-quickjs` dependency
+and the initial release gate below is satisfied.
 
 ## Build the packages locally
 
@@ -16,19 +16,26 @@ under the same name as the student package. Keep it out of release artifacts.
 ```sh
 uv sync --locked --extra gl
 uv run --script tools/build_distributions.py
-# Follow tools/mathjax/README.md to add the browser wheel here.
+uv run --script tools/build_pyodide.py
 .venv/bin/python -m twine check --strict dist/packages/*
-.venv/bin/python tests/check_wheel.py --load-native --load-gl --load-wgpu dist/packages
+.venv/bin/python tests/check_wheel.py --require-pyodide --load-native --load-gl --load-wgpu dist/packages
 ```
 
 The builder copies tracked sources into temporary directories. It reads
 the version, dependencies and package data from the checkout and pins
-ManimPango to the desktop lock. Each distribution gets a source archive.
-The universal graphics wheel needs no native helper. The matching
-`manims-studio` wheel contains the platform-specific helper and owns the
-console scripts. Use `--graphics-only` for a student build without Rust.
-The [browser build](tools/mathjax/README.md#pyodide-wheel) uses the same
-graphics package and version.
+ManimPango to the desktop lock. The graphics and Studio distributions
+each get a source archive. The universal graphics wheel needs no native
+mesh helper. The matching `manims-studio` wheel contains the helper and
+owns the console scripts. Use `--graphics-only` for a student build
+without Rust.
+
+The [QuickJS build](tools/mathjax/README.md#quickjs-for-pyodide) produces
+two WebAssembly wheels, one per supported Pyodide ABI. Their version tracks
+`quickjs-ng`. For the first release, make both available under
+`manims-quickjs` before publishing `manims`. For later releases, reuse
+already published wheels for the same binding version and ABI. Upload
+only new builds. Keep the original `quickjs_ng` distribution under
+upstream ownership.
 
 Smoke-test the artifacts outside the checkout. Select the Python version
 that built the Studio wheel. These commands use a local package directory
@@ -47,9 +54,11 @@ studio/bin/python -m pip install --find-links "$repo/dist/packages" "${base}[stu
 studio/bin/python -I "$repo/tests/check_install.py" --studio
 ```
 
-In Knuth, use a test index with both graphics wheels and verify that a plain import
-installs the WebAssembly build. Render a regression plot and an equation
-and compare the SVG output with the student install. Repeat the Studio
+Run the [Pyodide install checks](tools/mathjax/README.md#test-the-candidates).
+In Knuth, use a test index with the graphics wheel and both QuickJS builds.
+Verify that a plain import selects the compatible binding. Render a
+regression plot and an equation and compare the SVG output with the
+student install. Repeat the Studio
 text comparison in the [notebook graphics plan](docs/notebook_graphics_plan.md#phase-2-status).
 
 ## Initial public-release gate
@@ -64,7 +73,7 @@ text comparison in the [notebook graphics plan](docs/notebook_graphics_plan.md#p
    address or document every known vulnerability.
 6. Update the version and `CHANGELOG.md`.
 7. Run the **Build release candidate** workflow.
-8. Download the artifact and inspect all three wheels and both source archives.
+8. Download the artifact and inspect all four wheels and both source archives.
 9. Test both install configurations in clean Python 3.11 and 3.14 environments.
    Run one native, one browser, one render, and one export smoke scene.
 10. Publish the exact candidate to TestPyPI and repeat the clean installation

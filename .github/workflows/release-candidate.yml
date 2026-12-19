@@ -36,17 +36,27 @@ jobs:
       - name: Build graphics and Studio distributions
         run: uv run --script tools/build_distributions.py
 
-      - name: Cross-compile QuickJS for the Pyodide 2025.0 ABI
-        run: |
-          export PYODIDE_XBUILDENV_PATH="$RUNNER_TEMP/xbuild"
-          uvx --python 3.13 --from 'pyodide-build[resolve]==0.39.4' pyodide xbuildenv install 0.28.3
-          uvx --python 3.13 --from 'pyodide-build[resolve]==0.39.4' pyodide build 'quickjs-ng==0.18.0.2' -o "$RUNNER_TEMP/bindings"
-          uv run --script tools/build_pyodide.py dist/packages/manims-*-py3-none-any.whl "$RUNNER_TEMP"/bindings/quickjs_ng-*-pyemscripten_2025_0_wasm32.whl
+      - name: Cross-compile the QuickJS dependency for Pyodide
+        run: uv run --script tools/build_pyodide.py
 
       - name: Inspect the matching candidates
         run: |
           uv run --locked python -m twine check --strict dist/packages/*
-          uv run --locked python tests/check_wheel.py --load-native dist/packages
+          uv run --locked python tests/check_wheel.py --require-pyodide --load-native dist/packages
+
+      - name: Set up Node for Pyodide tests
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
+        with:
+          node-version: 22
+
+      - name: Install manims by name and render plots and equations in Pyodide
+        run: |
+          for runtime in 0.29.5 314.0.8; do
+            work="$RUNNER_TEMP/pyodide-$runtime"
+            npm install --prefix "$work" --ignore-scripts --no-save --no-package-lock "pyodide@$runtime"
+            NODE_PATH="$work/node_modules" node tests/check_pyodide.cjs \
+              dist/packages/manims-*-py3-none-any.whl dist/packages/manims_quickjs-*.whl
+          done
 
       - name: Store distributions for manual review
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1

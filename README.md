@@ -19,7 +19,9 @@ ManimStudio speeds up Manim's animation workflow by bringing hot reloading and i
 Installation by name requires a PyPI release. Once published, use
 `pip install manims` in a terminal or `%pip install manims` in Colab.
 In Knuth with Pyodide 0.29.5, `import manims as m` can trigger the install.
-Knuth also accepts a `# %pip install manims` line.
+Knuth also accepts a `# %pip install manims` line. Desktop Python and
+Pyodide use the same graphics wheel. The installer selects the right
+QuickJS dependency for portable equations.
 
 To try it from GitHub today, use a fresh Python 3.11–3.14 environment
 with Git and uv. Installing the repository root with `pip install git+…`

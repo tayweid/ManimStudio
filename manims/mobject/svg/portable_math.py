@@ -17,7 +17,7 @@ except ModuleNotFoundError as exc:
         raise
     raise ImportError(
         "Portable math requires QuickJS. Install quickjs-ng on desktop Python. "
-        "In a browser, use a Pyodide runtime that supports the manims WebAssembly wheel."
+        "In Pyodide, reinstall manims with its matching QuickJS dependency."
     ) from exc
 
 

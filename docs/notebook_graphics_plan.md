@@ -153,7 +153,7 @@ display the resulting SVG. There is no page script, font download or
 notebook-specific rendering code.
 
 The same `quickjs-ng` Python binding runs on CPython and Pyodide. The
-installer selects the [appropriate wheel](../tools/mathjax/README.md#pyodide-wheel).
+graphics wheel declares [which QuickJS build to install](../tools/mathjax/README.md#quickjs-for-pyodide).
 The renderer never needs to identify the notebook host.
 
 **Animating a term.** Use `isolate=` to label complete terms at construction.
@@ -194,13 +194,14 @@ python -m tools.check_studio_text /tmp/studio-before
 ### Phase 3 status
 
 The [release build](../RELEASING.md#build-the-packages-locally) produces
-three wheels from the same checkout. The candidates are local. Installing
-by name in a public notebook still depends on publication.
+one universal graphics wheel and a separate Studio wheel. Only the
+QuickJS dependency needs WebAssembly builds. The candidates are local.
+Installing by name in a public notebook still depends on publication.
 
 | Install | What it provides |
 | --- | --- |
 | `pip install manims` or Colab `%pip install manims` | 2D graphics, plots, SVG, portable text and math. Python installs QuickJS as a dependency. |
-| `import manims as m` in Knuth with Pyodide 0.29.5 | Knuth can install the browser wheel on import. It contains the same graphics files and the WebAssembly build of QuickJS. |
+| `import manims as m` in Knuth with Pyodide 0.29.5 | Knuth can install the same graphics wheel on import. Its installer selects the WebAssembly build of QuickJS. |
 | `pip install 'manims[studio]'` | The same graphics package plus the matching `manims-studio` wheel with scenes, animation, cameras, CLI, viewer and native mesh helper. |
 
 Each file belongs to one distribution. Removing the Studio companion
@@ -217,7 +218,8 @@ changed glyph paths and intermediate animation frames in the comparison.
 
 Use a fresh environment for each install. The Linux job exercises the
 student wheel outside the repository. The macOS job checks both wheels
-together and removes the companion. During local browser validation the
+together and removes the companion. The release workflow tests installation
+by name in Pyodide 0.29.5 and 314.0.8. During local browser validation the
 Knuth kernel resolved `manims` from a test index and all 33 equation SVGs
 matched desktop Python. Test the public package in Colab after the first
 release so the check uses the same one-line install students will use.
