@@ -5,7 +5,6 @@ import math
 import operator as op
 import platform
 
-from mapbox_earcut import triangulate_float32 as earcut
 import numpy as np
 from manims.utils.progress import ProgressDisplay
 from manims.utils.rotation import Rotation
@@ -430,6 +429,8 @@ def earclip_triangulation(verts: Vect3Array | Vect2Array, ring_ends: list[int]) 
     - ring_ends is a list of indices indicating where
     the ends of new paths are
     """
+
+    from mapbox_earcut import triangulate_float32 as earcut
 
     rings = [
         list(range(e0, e1))

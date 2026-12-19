@@ -3,13 +3,15 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 import itertools as it
 import re
-from manims.utils.assignment import linear_sum_assignment
+
+import numpy as np
 
 from manims.constants import DEFAULT_MOBJECT_COLOR
 from manims.logger import log
 from manims.mobject.svg.svg_mobject import SVGMobject
 from manims.mobject.types.vectorized_mobject import VMobject
 from manims.mobject.types.vectorized_mobject import VGroup
+from manims.utils.assignment import linear_sum_assignment
 from manims.utils.color import color_to_hex
 from manims.utils.color import hex_to_int
 from manims.utils.color import int_to_hex

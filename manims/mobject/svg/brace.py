@@ -8,9 +8,6 @@ import numpy as np
 from manims.constants import DEFAULT_MOBJECT_TO_MOBJECT_BUFF, SMALL_BUFF
 from manims.constants import DOWN, LEFT, ORIGIN, RIGHT, DL, DR, UL, UP
 from manims.constants import PI
-from manims.animation.composition import AnimationGroup
-from manims.animation.fading import FadeIn
-from manims.animation.growing import GrowFromCenter
 from manims.mobject.svg.tex_mobject import MathTex as Tex
 from manims.mobject.svg.tex_mobject import TexText
 from manims.mobject.svg.text_mobject import Text
@@ -25,6 +22,7 @@ if TYPE_CHECKING:
     from typing import Iterable
 
     from manims.animation.animation import Animation
+    from manims.animation.composition import AnimationGroup
     from manims.mobject.mobject import Mobject
     from manims.typing import Vect3
 
@@ -136,9 +134,17 @@ class BraceLabel(VMobject):
 
     def creation_anim(
         self,
-        label_anim: Animation = FadeIn,
-        brace_anim: Animation = GrowFromCenter
+        label_anim: type[Animation] | None = None,
+        brace_anim: type[Animation] | None = None,
     ) -> AnimationGroup:
+        from manims.animation.composition import AnimationGroup
+        from manims.animation.fading import FadeIn
+        from manims.animation.growing import GrowFromCenter
+
+        if label_anim is None:
+            label_anim = FadeIn
+        if brace_anim is None:
+            brace_anim = GrowFromCenter
         return AnimationGroup(brace_anim(self.brace), label_anim(self.label))
 
     def shift_brace(self, obj: VMobject | list[VMobject], **kwargs):

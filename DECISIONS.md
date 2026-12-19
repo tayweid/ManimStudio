@@ -5,6 +5,25 @@ deleted — with the reasoning, so none of it gets re-litigated by
 accident. The forward roadmap lives in `TODO.md`; the architecture as
 it stands lives in `CLAUDE.md`. Commit messages carry the finer grain.
 
+## Graphics and animation share one object library (2026-12-19)
+
+A notebook can construct a figure and a scene can animate the same object.
+`plot` and `lm` belong in the main imports alongside `Circle` and `Axes`.
+The package resolves named imports on demand. `manims.animation` exposes
+the same scene classes and verbs a Studio scene already uses.
+
+Python binds every name in `__all__` during a star import. Existing files
+expect that to include `Scene`, even when imported outside the CLI. Studio
+keeps those names. The graphics-only layout omits them. Checking the
+package's own path prevents an unrelated editable checkout from supplying
+the runtime. Importing animation never changes the meaning of an earlier
+star import.
+
+The [notebook graphics plan](docs/notebook_graphics_plan.md) puts
+portable text and a lightweight installation ahead of further regression
+features. Notebook previews include the authored background so white
+labels and observations remain visible on a white page.
+
 ## plot() follows flexplot, and draws any model that can predict (2026-11-28)
 
 Taylor, of the cases past `y ~ x`: "if there's an easy way to copy

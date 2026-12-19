@@ -449,6 +449,9 @@ with the orbit gesture (CHANGELOG, "The viewer"; the demo is
   mode that ignores saves and goes to a cell when the run number in its
   mark changes (`# %% [3]`, written by Knuth on a cell run). Use flat
   files in follow-saves first; it may not be needed.
+- **Notebook graphics** ([plan](docs/notebook_graphics_plan.md)). Named
+  graphics imports are independent of animation. Next come portable text
+  and a lightweight install for Colab and Knuth, before more model features.
 - **The rest of flexplot** (docs/plot_package_plan.md, "What of flexplot
   is not here"): a categorical outcome against a predictor, ghost lines,
   two models side by side, a model's band, residual plots. And for

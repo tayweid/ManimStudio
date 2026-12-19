@@ -106,6 +106,25 @@ class TestSourceMap(unittest.TestCase):
         ''')
         self.assertFalse(pause_anchored(src))
 
+    def test_qualified_animation_verbs_are_boundaries_only_for_the_imported_module(self):
+        for statement, name in [
+            ("import manims.animation as anim", "anim"),
+            ("import manims.animation", "manims.animation"),
+            ("from manims import animation", "animation"),
+        ]:
+            with self.subTest(statement=statement):
+                src = textwrap.dedent(f"""\
+                    {statement}
+                    @{name}.Scene
+                    def Intro():
+                        player.pause()
+                        {name}.play({name}.Create(Circle()))
+                        {name}.pause()
+                """)
+                self.assertTrue(pause_anchored(src))
+                self.assertEqual([u.is_pause for u in build_units(src)], [False, True])
+                self.assertFalse(pause_anchored(src.replace(statement, "import other as anim")))
+
     def test_the_named_scene_is_found_among_classes_and_functions(self):
         src = textwrap.dedent('''\
             class First(Scene):

@@ -278,7 +278,9 @@ class TestScatter(unittest.TestCase):
         self.assertIn("<title>wage ~ educ</title>", svg)
         self.assertIn("Scatter plot of wage against educ, 60 points, with the "
                       "least-squares line wage = ", svg)
-        self.assertEqual(self.plot._repr_svg_(), svg)
+        self.assertEqual(self.plot._repr_svg_(),
+                         self.plot.to_svg(background=manims.config.background_color))
+        self.assertEqual(self.plot.to_svg(), svg)
 
     def test_any_table_that_gives_a_column_by_name_serves(self):
         table = np.zeros(60, dtype=[("educ", float), ("wage", float)])

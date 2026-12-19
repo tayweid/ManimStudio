@@ -95,10 +95,33 @@ def _function_scenes(tree: ast.Module) -> list[ast.FunctionDef]:
     ]
 
 
+def _animation_modules(tree: ast.Module) -> set[str]:
+    """Names explicitly bound to the public animation module in this file."""
+    names = set()
+    for stmt in tree.body:
+        if isinstance(stmt, ast.Import):
+            for alias in stmt.names:
+                if alias.name in ("manims.animation", "maniml.animation", "manim.animation"):
+                    names.add(alias.asname or alias.name)
+        elif (isinstance(stmt, ast.ImportFrom) and not stmt.level
+              and stmt.module in ("manims", "maniml", "manim")):
+            for alias in stmt.names:
+                if alias.name == "animation":
+                    names.add(alias.asname or alias.name)
+    return names
+
+
+def _receiver_name(node: ast.expr) -> str | None:
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+        return f"{node.value.id}.{node.attr}"
+    return None
+
+
 def _scene_receivers(tree: ast.Module) -> frozenset:
-    """The names a pause may be spelled on: ``self``, and each function
-    scene's parameter, which is the scene under the name it was given."""
-    handles = set()
+    """A pause may use self, a scene parameter or an animation import."""
+    handles = _animation_modules(tree)
     for scene in _function_scenes(tree):
         parameters = scene.args.posonlyargs + scene.args.args
         if parameters:
@@ -154,10 +177,13 @@ def _flat_declaration(tree: ast.Module, filename: str = "<scene>") -> FlatScene 
             continue
         call, handle = match
         name = getattr(call.func, 'id', None)
+        if (isinstance(call.func, ast.Attribute)
+                and _receiver_name(call.func.value) in _animation_modules(tree)):
+            name = call.func.attr
         if name is None:
             raise SourceMapError(
                 f"{filename}:{stmt.lineno}: a flat scene names its class "
-                f"bare, as in ThreeDScene(), not through a module")
+                f"bare, as in ThreeDScene(), or through an explicit manims.animation import")
         if name in defined:
             continue
         found.append((stmt, call, name, handle))
@@ -235,8 +261,7 @@ def _calls_a_verb(node: ast.AST, receivers: frozenset) -> bool:
             if isinstance(func, ast.Name) and func.id in VERBS:
                 return True
             if (isinstance(func, ast.Attribute) and func.attr in VERBS
-                    and isinstance(func.value, ast.Name)
-                    and func.value.id in receivers):
+                    and _receiver_name(func.value) in receivers):
                 return True
         stack.extend(ast.iter_child_nodes(sub))
     return False
@@ -278,7 +303,7 @@ def _flat_source(lines: list[str], start_line: int, end_line: int,
 def _flat_units(source: str, tree: ast.Module, flat: FlatScene) -> list[AnimationUnit]:
     """A flat file's module body as animation units (the module docstring
     says what a cell is to them)."""
-    receivers = SCENE_RECEIVERS | ({flat.handle} if flat.handle else set())
+    receivers = _scene_receivers(tree) | ({flat.handle} if flat.handle else set())
     lines = _flat_lines(source, flat)
     starts = cell_starts(source)
 
@@ -364,8 +389,8 @@ def _is_pause_call(node: ast.AST, receivers: frozenset = SCENE_RECEIVERS) -> boo
     """Whether this node is a ``self.pause()`` / ``self.next_section()`` call,
     or a function scene's bare ``pause()`` / ``next_section()``.
 
-    Pauses must be spelled on the scene (``self``, or a function scene's
-    parameter) or bare, so that a scene about, say, a media player calling
+    Accept the scene, the explicitly imported animation module or a bare
+    verb, so that a scene about, say, a media player calling
     ``player.pause()`` cannot silently flip the whole file into
     pause-anchored mode.
     """
@@ -375,7 +400,7 @@ def _is_pause_call(node: ast.AST, receivers: frozenset = SCENE_RECEIVERS) -> boo
     if isinstance(func, ast.Name):
         return func.id in PAUSE_NAMES
     return (isinstance(func, ast.Attribute) and func.attr in PAUSE_NAMES
-            and isinstance(func.value, ast.Name) and func.value.id in receivers)
+            and _receiver_name(func.value) in receivers)
 
 
 def _is_stop_call(node: ast.AST, pause_mode: bool,

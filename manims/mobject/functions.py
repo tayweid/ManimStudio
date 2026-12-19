@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from isosurfaces import plot_isoline
 import numpy as np
 
 from manims.constants import FRAME_X_RADIUS, FRAME_Y_RADIUS
@@ -104,6 +103,8 @@ class ImplicitFunction(VMobject):
         joint_type: str = 'no_joint',
         **kwargs
     ):
+        from isosurfaces import plot_isoline
+
         super().__init__(joint_type=joint_type, **kwargs)
 
         p_min, p_max = (

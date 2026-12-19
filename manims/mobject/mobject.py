@@ -933,11 +933,13 @@ class Mobject(object):
 
     def _repr_svg_(self) -> str | None:
         """How a notebook shows a mobject left as a cell's last value.
-        None, for what a still cannot draw, leaves the notebook its repr."""
+        Use the configured canvas so white marks survive a white page.
+        File exports stay transparent unless given a background."""
+        from manims.config import manim_config
         from manims.stills import StillError
 
         try:
-            return self.to_svg()
+            return self.to_svg(background=manim_config.camera.background_color)
         except StillError:
             return None
 

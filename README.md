@@ -93,6 +93,30 @@ command, `from manim import *` resolves to manims (the alias is local
 to the manims process, so a real ManimCE install on the same machine
 is unaffected).
 
+### Graphics in a notebook or script
+
+With the current development environment installed, named imports let you
+build and display 2D figures without loading the animation engine or GPU.
+Leave a mobject as the last expression in a notebook that supports SVG.
+
+```python
+from manims import lm, plot
+
+data = {"education": [10, 12, 13, 14, 15, 16, 18, 20],
+        "wage": [14, 17, 19, 18, 21, 20, 22, 28]}
+figure = plot(lm("wage ~ education", data))
+figure
+```
+
+In a script, use `figure.save("wages.svg")`. The file is transparent by
+default. Notebook previews use the configured background. The same
+`figure.points` and `figure.line` can be animated in a scene.
+
+The full install keeps `from manims import *` for existing scenes. You can
+also use `import manims.animation as anim` for `@anim.Scene`, `anim.play`
+and `anim.pause`. The [notebook graphics plan](docs/notebook_graphics_plan.md)
+tracks portable text and the future lightweight installation.
+
 ## The app
 
 `manims app [dir]` starts a local server and opens a page listing the scene

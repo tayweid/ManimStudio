@@ -7,11 +7,6 @@ import re
 import tempfile
 from functools import lru_cache
 
-import manimpango
-import pygments
-import pygments.formatters
-import pygments.lexers
-
 from manims.config import manim_config
 from manims.constants import DEFAULT_PIXEL_WIDTH, FRAME_WIDTH
 from manims.constants import NORMAL
@@ -59,6 +54,8 @@ def markup_to_svg(
     alignment: str = "CENTER",
     line_width: float | None = None,
 ) -> str:
+    import manimpango
+
     validate_error = manimpango.MarkupUtils.validate(markup_str)
     if validate_error:
         raise ValueError(
@@ -331,6 +328,8 @@ class MarkupText(StringMobject):
     def get_content_prefix_and_suffix(
         self, is_labelled: bool
     ) -> tuple[str, str]:
+        import manimpango
+
         global_attr_dict = {
             "foreground": color_to_hex(self.base_color),
             "font_family": self.font,
@@ -435,6 +434,9 @@ class Code(MarkupText):
         code_style: str = "monokai",
         **kwargs
     ):
+        import pygments.formatters
+        import pygments.lexers
+
         lexer = pygments.lexers.get_lexer_by_name(language)
         formatter = pygments.formatters.PangoMarkupFormatter(
             style=code_style
@@ -483,6 +485,8 @@ def register_font(font_file: str | Path):
         This method is available for macOS for ``ManimPango>=v0.2.3``. Using this
         method with previous releases will raise an :class:`AttributeError` on macOS.
     """
+
+    import manimpango
 
     file_path = Path(font_file).resolve()
     if not file_path.exists():

@@ -247,6 +247,27 @@ class TestHeadlessRun(unittest.TestCase):
         for checkpoint in self.scene.animation_checkpoints:
             self.assertIs(checkpoint['namespace'].get('s', self.scene), self.scene)
 
+    def test_qualified_animation_import_uses_the_same_scene_and_cell_stops(self):
+        source = textwrap.dedent("""\
+            from manims import Circle, RIGHT
+            import manims.animation as anim
+            s = anim.Scene()
+            circle = Circle()
+            anim.add(circle)
+            # %%
+            anim.play(circle.animate.shift(RIGHT), run_time=0.05)
+            anim.pause()
+        """)
+        run = HeadlessScene(source, NAME)
+        self.addCleanup(run.close)
+        run.run_all()
+        scene = run.scene
+        self.assertIsNone(scene._unit_error)
+        self.assertIs(scene._live_namespace["s"], scene)
+        self.assertAlmostEqual(scene._live_namespace["circle"].get_center()[0], 1.0)
+        self.assertEqual([bool(cp.get("stop")) for cp in scene.animation_checkpoints],
+                         [False, True, False, True])
+
     def test_right_runs_a_cell_and_rests_at_its_end(self):
         stops = []
         for _ in range(3):

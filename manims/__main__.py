@@ -257,8 +257,11 @@ def load_scene_module(script_file):
     # even without an import line.
     import manims
 
+    # dir() includes lazy exports as well as historical non-star names
+    # such as np and TexText. A scene's namespace cannot depend on which
+    # objects a notebook or an earlier scene happened to import first.
     module.__dict__.update(
-        {k: v for k, v in manims.__dict__.items() if not k.startswith("_")}
+        {k: getattr(manims, k) for k in dir(manims) if not k.startswith("_")}
     )
 
     sys.modules[module_name] = module

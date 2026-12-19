@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -54,6 +55,115 @@ class HeadlessImportTests(unittest.TestCase):
             assert Scene.__module__ == "manims.scene.scene"
             """)
         self.assert_succeeded(self.run_without_display("-c", script))
+
+    def test_named_graphics_imports_and_stills_never_load_the_runtime(self):
+        script = textwrap.dedent("""
+            import sys
+            import manims as m
+            from manims import Circle, RIGHT, VGroup, lm, plot
+
+            assert "Scene" in dir(m) and "plot" in dir(m)
+            assert "manimpango" not in sys.modules
+            drawing = VGroup(Circle(), Circle().shift(RIGHT))
+            assert "<path" in drawing.to_svg()
+            figure = plot(lm("y ~ x", {"x": range(8), "y": range(8)}))
+            assert isinstance(figure, VGroup)
+            assert "<svg" in figure._repr_svg_()
+            assert plot is m.plotting.plot and lm is m.plotting.lm
+            for name in m._GRAPHICS:
+                getattr(m, name)
+            forbidden = (
+                "manims.animation", "manims.camera", "manims.scene", "manims.rendering",
+                "manims.web", "pydub", "wgpu", "websockets", "mapbox_earcut", "isosurfaces",
+            )
+            loaded = [n for n in sys.modules if n.startswith(forbidden)]
+            assert not loaded, loaded
+
+            # The very same mobject can enter a full scene after display.
+            from manims.animation import Scene, Create
+            scene = Scene(window=None)
+            try:
+                scene.skip_animations = True
+                scene.add(figure)
+                scene.play(figure.line.animate.set_color(m.RED), run_time=0.05)
+                assert any(obj is figure for obj in scene.mobjects)
+                assert Create(figure.line).mobject is figure.line
+            finally:
+                scene.camera.release()
+        """)
+        self.assert_succeeded(self.run_without_display("-c", script))
+
+    def test_graphics_star_import_when_the_runtime_is_absent(self):
+        # Exercise the base package layout independently of the developer
+        # checkout, even when an editable Studio install is on sys.path.
+        with tempfile.TemporaryDirectory() as tmp:
+            package = Path(tmp, "manims")
+            shutil.copytree(
+                REPO_ROOT / "manims", package,
+                ignore=shutil.ignore_patterns(
+                    "__pycache__", "scene", "camera", "animation", "rendering",
+                    "web", "compatibility.py",
+                ),
+            )
+            script = textwrap.dedent("""
+                import sys
+                from pathlib import Path
+                sys.path.insert(0, sys.argv[1])
+                import manims
+                from manims import *
+
+                assert Path(manims.__file__).parent == Path(sys.argv[1], "manims")
+                assert "Scene" not in dir(manims) and "play" not in globals()
+                assert "manimpango" not in sys.modules
+                assert "<path" in Circle().shift(UP).to_svg()
+                assert callable(lm) and callable(plot)
+                assert "<path" in Code("print(42)").to_svg()
+                p = plot("y ~ x", {"x": range(6), "y": range(6)})
+                p.save(Path(sys.argv[1], "figure.svg"))
+            """)
+            self.assert_succeeded(self.run_without_display("-c", script, tmp))
+            self.assertIn("<svg", Path(tmp, "figure.svg").read_text())
+
+    def test_animation_first_and_studio_star_import_share_real_exports(self):
+        script = textwrap.dedent("""
+            import manims.animation as anim
+            from manims.animation import *
+            import manims as m
+            from manims import *
+            from manims import compatibility, ce_config
+            from manims.config import manim_config
+            from manims.mobject.geometry import Circle as RealCircle
+
+            assert all(getattr(anim, name) is globals()[name] for name in anim.__all__)
+            assert Circle is RealCircle and Scene is MovingCameraScene
+            assert config is ce_config.config
+            assert plot is m.plot and lm is m.lm
+            assert Write is compatibility.Write and Rotate is compatibility.Rotate
+            assert Uncreate is compatibility.Uncreate and Unwrite is compatibility.Unwrite
+        """)
+        self.assert_succeeded(self.run_without_display("-c", script))
+
+    def test_scene_loader_resolves_implicit_names_before_any_star_import(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            probe = Path(tmp, "implicit.py")
+            probe.write_text(textwrap.dedent("""
+                class Implicit(Scene):
+                    def construct(self):
+                        play(Create(Circle()))
+
+                exports = (np, TexText, FlickerIn, ShowPassingFlashCreation, plot, lm)
+            """))
+            script = textwrap.dedent("""
+                import sys
+                from manims.__main__ import load_scene_module
+                scene = load_scene_module(sys.argv[1])
+                import manims, manim, maniml
+                assert scene.Implicit.__bases__ == (manims.Scene,)
+                assert scene.play is manim.play is maniml.play
+                assert scene.exports == (manims.np, manims.TexText, manims.FlickerIn,
+                                         manims.ShowPassingFlashCreation, manims.plot, manims.lm)
+            """)
+            self.assert_succeeded(self.run_without_display("-c", script, str(probe)))
 
     def test_the_renderer_loads_no_viewer(self):
         # A headless render, the checkpoint stills and native capture draw

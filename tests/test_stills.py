@@ -231,7 +231,10 @@ class TestMobjectMethods(unittest.TestCase):
     def test_a_mobject_saves_and_shows_itself(self):
         group = VGroup(Circle(), Square().shift(UP))
         self.assertEqual(group.to_svg(), to_svg(group))
-        self.assertEqual(group._repr_svg_(), to_svg(group))
+        from manims import config
+        self.assertEqual(group._repr_svg_(), to_svg(group, background=config.background_color))
+        self.assertIsNotNone(_parse(group._repr_svg_()).find(SVG + "rect"))
+        self.assertIsNone(_parse(group.to_svg()).find(SVG + "rect"))
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, "figure.svg")
             self.assertEqual(group.save(path), path)
