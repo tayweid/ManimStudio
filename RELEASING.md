@@ -47,8 +47,7 @@ studio/bin/python -m pip install --find-links "$repo/dist/packages" "${base}[stu
 studio/bin/python -I "$repo/tests/check_install.py" --studio
 ```
 
-Check the student example in a fresh Colab CPU runtime. In Knuth, use a
-test index with both graphics wheels and verify that a plain import
+In Knuth, use a test index with both graphics wheels and verify that a plain import
 installs the WebAssembly build. Render a regression plot and an equation
 and compare the SVG output with the student install. Repeat the Studio
 text comparison in the [notebook graphics plan](docs/notebook_graphics_plan.md#phase-2-status).
@@ -76,3 +75,9 @@ text comparison in the [notebook graphics plan](docs/notebook_graphics_plan.md#p
 
 Never publish from an unreviewed working tree, rebuild after approval, or use a
 long-lived PyPI API token.
+
+## After the first release
+
+In a fresh Colab CPU runtime, run `%pip install manims` and the
+[regression example](README.md#graphics-in-a-notebook-or-script). Check that
+the observations, fitted line and a `MathTex` equation display inline.

@@ -21,14 +21,19 @@ Installation by name requires a PyPI release. Once published, use
 In Knuth with Pyodide 0.29.5, `import manims as m` can trigger the install.
 Knuth also accepts a `# %pip install manims` line.
 
-To try it today, build the wheel from a checkout and install it in a fresh
-Python 3.11–3.14 environment. A student who receives the wheel can skip
-the build and install that file directly.
+To try it from GitHub today, use a fresh Python 3.11–3.14 environment
+with Git and uv. Installing the repository root with `pip install git+…`
+builds the full Studio engine. For graphics alone, run these commands
+in a terminal. Skip the first line if you already have a checkout.
 
 ```sh
-uv run --script tools/build_distributions.py --graphics-only
-python -m pip install dist/packages/manims-*-py3-none-any.whl
+git clone --depth 1 https://github.com/tayweid/ManimStudio.git
+uv run --script ManimStudio/tools/build_distributions.py --graphics-only
+python -m pip install ManimStudio/dist/packages/manims-*-py3-none-any.whl
 ```
+
+Students who already have the wheel can install that file directly.
+In the notebook, use `import manims as m`.
 
 Try the [regression example](#graphics-in-a-notebook-or-script). The package
 contains the mobjects, plotting tools, fonts and SVG renderer. It needs no

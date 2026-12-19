@@ -219,7 +219,8 @@ Use a fresh environment for each install. The Linux job exercises the
 student wheel outside the repository. The macOS job checks both wheels
 together and removes the companion. During local browser validation the
 Knuth kernel resolved `manims` from a test index and all 33 equation SVGs
-matched desktop Python. A live Colab install remains a release check.
+matched desktop Python. Test the public package in Colab after the first
+release so the check uses the same one-line install students will use.
 
 ### Compatibility review
 
