@@ -106,15 +106,22 @@ These are repository conventions. PyPI does not require a conduct contact.
 5. Run `uv audit --locked` against the resolved development environment and
    address or document every known vulnerability.
 6. Update the version and `CHANGELOG.md`.
-7. Run **Build release candidate** on `main` with **publish** checked.
-8. Download the artifact and inspect both wheels and the source archive.
+7. Run **Build release candidate** on `main` with **publish** unchecked: it
+   builds and inspects, and uploads nothing.
+8. Download the artifact and inspect the wheel and the source archive.
 9. Test both install configurations in clean Python 3.11 and 3.14 environments.
    Run one native, one browser, one render, and one export smoke scene.
-10. Approve TestPyPI and check the verification job. The upload is the
-    two wheels and the source archive.
-11. Create an annotated release tag from the reviewed commit.
-12. Approve production publishing through a protected `pypi` GitHub
-    environment using PyPI Trusted Publishing.
+10. Publish by pushing an annotated tag of the reviewed commit, named for
+    the version: `git tag -a v0.0.1 -m "manimcanvas 0.0.1"` and
+    `git push origin v0.0.1` (that one tag: the checkout also holds
+    upstream Manim's `v0.x` tags, which are not this project's and must
+    never be pushed). The workflow refuses a tag that does not match
+    `pyproject.toml`'s version or is not on `main`, uploads to TestPyPI,
+    installs from there, and then uploads to PyPI through the `pypi`
+    GitHub environment using PyPI Trusted Publishing. A manual run with
+    **publish** checked does the same from `main` without a tag.
+11. If the `pypi` environment has required reviewers, approve the upload
+    when the run pauses for it.
 
 Never publish from an unreviewed working tree, rebuild after approval, or use a
 long-lived PyPI API token.
