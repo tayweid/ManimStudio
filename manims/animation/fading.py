@@ -118,6 +118,13 @@ class FadeTransform(Transform):
         start, end = self.starting_mobject, self.ending_mobject
         for m0, m1 in ((start[1], start[0]), (end[0], end[1])):
             self.ghost_to(m0, m1)
+        # The two ends are a program's sources (Transform.interpolate_submobject
+        # blends them), made here and not in Transform.begin, and the ghosts
+        # were moved after Animation.begin: ready them as Transform.begin
+        # readies its own, or the blend draws from joint angles and normals
+        # of rows that have since been stretched (no stroke at all).
+        self.program_sources = programs.begin(start, end)
+        programs.stamp(self)
 
     def ghost_to(self, source: Mobject, target: Mobject) -> None:
         source.replace(target, stretch=self.stretch, dim_to_match=self.dim_to_match)

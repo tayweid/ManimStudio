@@ -90,16 +90,29 @@ class LyonFillTessellator:
     Nothing is cached using mutable source-array identity.
     """
 
-    def __init__(self, library_path: str | os.PathLike | None = None):
-        selected = library_path or os.environ.get("MANIMS_LYON_LIBRARY") or _packaged_library()
-        if not selected:
+    def __init__(self, library_path: str | os.PathLike | None = None, *, lazy: bool = False):
+        """``lazy`` puts the load off to the first mesh asked for. The
+        serializer's is lazy: the default renderer fills on the GPU and
+        asks for none, so it runs where no helper was built."""
+        # Named now, loaded later: the path is part of what a geometry cache
+        # keys its meshes by, so it must not change when the load happens.
+        selected = (library_path or os.environ.get("MANIMS_LYON_LIBRARY")
+                    or _packaged_library())
+        self.library_path = str(Path(selected).resolve()) if selected else None
+        self._library = None
+        if not lazy:
+            self._load()
+
+    def _load(self) -> None:
+        if not self.library_path:
             raise TessellationError(
-                "The Lyon mesh helper is missing: this install is the universal "
-                "wheel, which draws stills and carries no compiled code. Install "
-                "manims from a wheel built for this platform, or build "
+                "A fill mesh needs the Lyon helper, which this install does not "
+                "carry (the universal wheel has no compiled code). The default "
+                "renderer needs none: this is Phase A or MANIMS_FILL=meshes. "
+                "Install manims from a wheel built for this platform, or build "
                 "tools/lyon_fill and pass library_path or set MANIMS_LYON_LIBRARY."
             )
-        self.library_path = str(Path(selected).resolve(strict=True))
+        self.library_path = str(Path(self.library_path).resolve(strict=True))
         self._library = ctypes.CDLL(self.library_path)
         self._library.ml_lyon_abi_version.argtypes = []
         self._library.ml_lyon_abi_version.restype = ctypes.c_uint32
@@ -248,6 +261,8 @@ class LyonFillTessellator:
         attrs = (np.concatenate(attribute_arrays) if attribute_arrays
                  else np.empty((len(xy), attribute_count), dtype="f4"))
         contour_ends = np.asarray(ends, dtype="u4")
+        if self._library is None:
+            self._load()
         result = _MeshResult()
         try:
             args = [

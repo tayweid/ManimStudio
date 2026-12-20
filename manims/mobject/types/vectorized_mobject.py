@@ -1352,8 +1352,34 @@ class VMobject(Mobject):
     def get_shader_data(self) -> np.ndarray:
         # Do we want this elsewhere? Say whenever points are refreshed or something?
         self.get_joint_angles()
-        self.data["base_normal"][0::2] = self.data["point"][0]
+        self.write_base_points()
         return super().get_shader_data()
+
+    def write_base_points(self, data: Optional[np.ndarray] = None) -> None:
+        """Write the fill's fan base into the even base_normal rows of
+        ``data`` (this path's rows, or a copy of them): each row's own
+        subpath's first point. A closed subpath counts the same from any
+        base; an open one closes through its base, so the base must be its
+        own start, the chord a fill closes it with, and not the path's
+        first point (a later subpath left open mid Write or Create was
+        closed to the first subpath's start). The subpaths are read from
+        the rows' own points, by get_subpath_end_indices_from_points' rule,
+        and not from the cache, which a write that bypasses set_points
+        leaves stale; nothing else is set."""
+        if data is None:
+            data = self.data
+        count = len(data)
+        if count == 0:
+            return
+        points = data["point"]
+        a0, h, a1 = points[0:-1:2], points[1::2], points[2::2]
+        ends = 2 * np.flatnonzero((a0 == h).all(1) & (abs(h - a1) > 1e-4).any(1))
+        if len(ends) == 0:
+            data["base_normal"][0::2] = points[0]
+            return
+        starts = np.concatenate(([0], ends + 2))
+        rows = np.diff(np.concatenate((starts, [count + 1]))) // 2
+        data["base_normal"][0::2] = np.repeat(points[starts], rows, axis=0)
 
     def get_shader_vert_indices(self) -> Optional[np.ndarray]:
         return self.get_outer_vert_indices()

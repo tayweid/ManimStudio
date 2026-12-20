@@ -495,7 +495,7 @@ class RowsSource:
             mobject.get_unit_normal()
         mobject.get_joint_angles()
         data = mobject.data
-        data["base_normal"][0::2] = data["point"][0]
+        mobject.write_base_points(data)
         raw = _readonly(data)
         rows = raw.view(np.float32).reshape(len(raw), ROW_FLOATS)
         if not np.isfinite(rows).all():

@@ -154,4 +154,4 @@ def _freshen_member(member) -> None:
         member.get_joint_angles()
         member.get_unit_normal()
         # The base point rows, as get_shader_data sets them on a read.
-        member.data["base_normal"][0::2] = member.data["point"][0]
+        member.write_base_points()

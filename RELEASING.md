@@ -44,11 +44,14 @@ A release is three files:
 | `manims-X-py3-none-macosx_11_0_arm64.whl` | pip on an Apple silicon Mac. The same package plus the Lyon mesh helper, built in CI, so nobody installing needs Rust. |
 | `manims-X.tar.gz` | The source. Building it compiles the helper and needs Rust. |
 
-The helper is a C library the animation renderer loads through ctypes;
-stills never touch it. The first release builds it for Apple silicon,
-where the app runs. Elsewhere `manims[studio]` installs the universal
-wheel and the renderer names the missing helper; add a platform's wheel
-by building on it (below).
+The helper is a C library that makes Phase A's fill meshes, loaded
+through ctypes when the first mesh is asked for. Stills never touch it,
+and neither does the default renderer, which fills on the GPU: with the
+helper hidden a 2D and a 3D scene render pixel for pixel the same. So
+`manims[studio]` from the universal wheel animates on any platform
+`wgpu` supports, and only Phase A and `MANIMS_FILL=meshes` name the
+missing helper. The release builds it for Apple silicon, where the app
+runs; add a platform's wheel by building on it (below).
 
 [Browser Python](https://micropip.pyodide.org/en/stable/project/api.html)
 installs the universal wheel. `quickjs-ng`, which runs the bundled MathJax

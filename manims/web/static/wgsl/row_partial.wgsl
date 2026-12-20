@@ -19,6 +19,11 @@ struct PartialParams {
 @group(1) @binding(0) var<storage, read> partial_in: array<f32>;
 @group(1) @binding(1) var<storage, read_write> partial_out: array<f32>;
 
+fn base_at(row: u32) -> vec3f {
+    let base = row * 17u;
+    return vec3f(partial_in[base + 13u], partial_in[base + 14u], partial_in[base + 15u]);
+}
+
 fn point_at(row: u32) -> vec3f {
     let base = row * 17u;
     return vec3f(partial_in[base], partial_in[base + 1u], partial_in[base + 2u]);
@@ -90,9 +95,18 @@ fn cs_main(@builtin(global_invocation_id) id: vec3u) {
         partial_out[base + 8u] = 0.0;
     }
     if (row % 2u == 0u) {
-        // The base point rows: the path's new first point, which is the
-        // lower curve's cut start (h0 does not depend on the upper bound).
-        let first = partial_point(i1, lower_residue, 1.0, 0u);
+        // The base point rows: each row's own subpath's first point, as
+        // VMobject.write_base_points leaves the cut path's. The source's
+        // rows carry their subpaths' starts. The subpath the lower curve
+        // is in, and everything before it, now starts at the cut start
+        // (h0 does not depend on the upper bound); a later subpath keeps
+        // its start; and the rows past the upper curve, drawn onto the cut
+        // end, have joined the upper curve's subpath.
+        let held = base_at(min(row, i3));
+        var first = held;
+        if (row < i2 || all(held == base_at(i1))) {
+            first = partial_point(i1, lower_residue, 1.0, 0u);
+        }
         partial_out[base + 13u] = first.x;
         partial_out[base + 14u] = first.y;
         partial_out[base + 15u] = first.z;

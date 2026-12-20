@@ -13,13 +13,13 @@ import numpy as np
 
 from manims.animation.composition import LaggedStart
 from manims.animation.creation import DrawBorderThenFill, ShowCreation, Uncreate, Write
-from manims.animation.fading import FadeIn, FadeOut, VFadeIn, VFadeOut
+from manims.animation.fading import FadeIn, FadeOut, FadeTransform, VFadeIn, VFadeOut
 from manims.animation.indication import ShowPassingFlash
 from manims.animation.rotation import Rotate, Rotating
 from manims.animation.transform import Transform
 from manims.constants import BLUE, DOWN, GREEN, GREY, PINK, RED, RIGHT, UP, YELLOW
 from manims.mobject.functions import FunctionGraph
-from manims.mobject.geometry import Circle, DashedLine, Dot, Line, Square
+from manims.mobject.geometry import Annulus, Circle, DashedLine, Dot, Line, Square
 from manims.mobject.mobject import Mobject
 from manims.mobject.svg.text_mobject import Text
 from manims.mobject.types.vectorized_mobject import VGroup, partial_points
@@ -263,6 +263,57 @@ class RowPrograms(unittest.TestCase):
                     {**good, "kind": "affine"}, {"kind": "paint", "sources": ["0" * 32], "scalars": [1], "rows": 3, "channels": 17}):
             with self.assertRaises(ValueError, msg=str(bad)):
                 programs_geometry.validate_program(bad)
+
+
+class ProgramSources(unittest.TestCase):
+    """What a program's draws are decided from: its sources' rows."""
+
+    def rows(self, mobject):
+        mobject.get_shader_data()
+        return programs_geometry.pack_rows(mobject)
+
+    def test_a_stroke_is_one_source_s_width_and_another_s_opacity(self):
+        # The piece Transform adds to match a longer target: width 4 and
+        # opacity 0 at the start, width 0 and opacity 1 at the end, a
+        # stroke at every alpha between.
+        start = Square(stroke_color=BLUE, stroke_width=4, fill_opacity=.5).set_stroke(opacity=0)
+        end = Square(stroke_color=BLUE, stroke_width=0, fill_opacity=.5)
+        self.assertTrue(programs_geometry.ProgramRecipe([self.rows(start), self.rows(end)]).has_stroke)
+        self.assertFalse(programs_geometry.ProgramRecipe([self.rows(end), self.rows(end)]).has_stroke)
+        self.assertFalse(programs_geometry.ProgramRecipe([self.rows(start), self.rows(start)]).has_stroke)
+
+    def test_a_blend_s_endpoints_are_based_on_the_blend_s_own_subpaths(self):
+        # Two contours against one of as many rows: the blended path has
+        # one subpath, so every row fans from its first point, which the
+        # lerp of the endpoints' base rows must then be.
+        ring = Annulus(inner_radius=1, outer_radius=2, fill_opacity=1)
+        disc = Circle(radius=2, fill_opacity=1)
+        disc.insert_n_curves(ring.get_num_curves() - disc.get_num_curves())   # split, no null curves
+        first, second = self.rows(ring), self.rows(disc)
+        self.assertEqual(first.shape, second.shape)
+        self.assertFalse((first[0::2, 13:16] == first[0, :3]).all())      # the ring's own: two subpaths
+        based = programs_geometry.blend_sources(first, second)
+        for rows in based:
+            np.testing.assert_array_equal(rows[0::2, 13:16], np.broadcast_to(rows[0, :3], (len(rows[0::2]), 3)))
+            np.testing.assert_array_equal(rows[1::2], (first if rows is based[0] else second)[1::2])
+        # Endpoints that break at the same curves are returned as they are.
+        other = ring.copy().shift(RIGHT)
+        same = programs_geometry.blend_sources(first, self.rows(other))
+        self.assertIs(same[0], first)
+
+    def test_fade_transform_readies_its_ends_as_sources(self):
+        # Its ghosts are stretched after Animation.begin; under gpu the
+        # blend draws from the ends' joint angles and unit normals.
+        with patch.dict(os.environ, {"MANIMS_PROGRAMS": "gpu"}):
+            animation = FadeTransform(Square(fill_opacity=1, color=BLUE).shift(3 * RIGHT),
+                                      Circle(fill_opacity=1, color=RED).scale(2))
+            animation.begin()
+        for end in (animation.starting_mobject, animation.ending_mobject):
+            for member in end.family_members_with_points():
+                self.assertFalse(member.needs_new_joint_angles)
+                self.assertFalse(member.needs_new_unit_normal)
+                np.testing.assert_array_equal(member._data["base_normal"][0::2],
+                                              np.broadcast_to(member._data["point"][0], (len(member._data[0::2]), 3)))
 
 
 class LibraryAnimations(unittest.TestCase):

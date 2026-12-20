@@ -22,6 +22,15 @@ interfaces may still change before the first public release.
   commands and imports still work. The engine reads `MANIML_*` settings
   when the corresponding `MANIMS_*` setting is absent.
 
+### Drawing fixes
+
+- A filled shape with several outlines no longer shows a stray sliver while
+  it is being written or created (the dot of an "i", a ring's hole).
+- `FadeTransform` draws its outlines while it plays.
+- A `Transform` into something with more pieces draws the outlines of the
+  pieces it adds, and a morph between different letters fills without
+  slivers.
+
 ### Scenes and plots
 
 - **A scene can be a flat file.** A file that calls `Scene()` (or

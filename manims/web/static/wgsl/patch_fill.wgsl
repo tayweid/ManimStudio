@@ -67,9 +67,10 @@ fn object_vec3(index: u32) -> vec3f {
 
 // Corner 0..2 is the fan triangle (base, p0, p2); 3..5 the patch triangle
 // (p0, p1, p2) with the curve's own coordinates. The base is the curve's
-// own record's base point (its path's first point, as the rows carry it):
-// a closed subpath counts the same from any base, and an open one then
-// closes through its start, the chord Phase A's fill closes it with.
+// own record's base point (its subpath's first point, as the rows carry
+// it): a closed subpath counts the same from any base, and an open one
+// then closes through its own start, the chord Phase A's fill closes it
+// with.
 fn curve_vertex(object: u32, curve: u32, corner: u32) -> CurveVertex {
     var out: CurveVertex;
     out.valid = false;

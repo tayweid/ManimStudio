@@ -318,7 +318,7 @@ def compare_rows(sm, entry):
             return SAME
         if entry.shaded and len(live) and live.flags.writeable:
             based = live.copy()
-            _write_base_points(based)
+            sm.write_base_points(based)
             if based.tobytes() == held:
                 return BASED
         return None
@@ -337,15 +337,10 @@ def compare_rows(sm, entry):
     return REFRESHED
 
 
-def _write_base_points(data):
-    # VMobject.get_shader_data's own write, made on every read.
-    data["base_normal"][0::2] = data["point"][0]
-
-
 def base_as_read(sm):
     """Leave ``sm`` as the read of its shader data would, for a leaf
     compare_rows found BASED: its base points written, nothing else."""
-    _write_base_points(sm._data)
+    sm.write_base_points(sm._data)  # VMobject.get_shader_data's own write
 
 
 def refresh_as_read(sm, entry):

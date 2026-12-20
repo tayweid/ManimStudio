@@ -349,7 +349,7 @@ def _serialize_triangle_scene(scene, cache, *, renderer: str = "triangles"):
         if state.triangle_meshes is not None:
             state.triangle_meshes.gpu_border_cache.clear()
     if state.triangle_tessellator is None:
-        state.triangle_tessellator = LyonFillTessellator()
+        state.triangle_tessellator = LyonFillTessellator(lazy=True)
         state.triangle_meshes = TriangleMeshCache()
     # The retained frame (docs/phase_b4_plan.md, tier 1) writes the same
     # bytes. Only one that saw every frame of this cache's history can

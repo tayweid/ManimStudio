@@ -56,6 +56,28 @@ class OptionalLyonLoading(unittest.TestCase):
             with self.assertRaisesRegex(TessellationError, "MANIMS_LYON_LIBRARY"):
                 LyonFillTessellator()
 
+    def test_the_default_renderer_draws_fills_with_no_helper(self):
+        """The serializer's tessellator loads the helper for the first mesh
+        asked for, and the default stack (patch fills) asks for none: a
+        platform no helper was built for still draws. Meshes name it."""
+        from manims import Circle, Scene, Square
+        from manims.web.geometry import GeometryCache, serialize_scene
+
+        with patch.dict(os.environ, {}, clear=True), patch(
+                "manims.web.triangle_geometry._packaged_library", return_value=None):
+            lazy = LyonFillTessellator(lazy=True)
+            with self.assertRaisesRegex(TessellationError, "MANIMS_FILL=meshes"):
+                lazy.tessellate([np.array([[0, 0], [1, 0], [0, 1]], dtype="f4")])
+            scene = Scene(window=None)
+            try:
+                scene.add(Circle(fill_opacity=1), Square(fill_opacity=0.5))
+                message = serialize_scene(scene, cache=GeometryCache(), renderer="triangles")
+                self.assertIn(b'"patch"', bytes(message))
+                with self.assertRaisesRegex(TessellationError, "Lyon helper"):
+                    serialize_scene(scene, cache=GeometryCache(), renderer="phase_a")
+            finally:
+                scene.camera.release()
+
     def test_packaged_abi_suffix_discovery_and_ambiguity(self):
         with TemporaryDirectory() as folder:
             module = Path(folder) / "triangle_geometry.py"

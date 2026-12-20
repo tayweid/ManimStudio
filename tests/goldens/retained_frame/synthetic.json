@@ -107,115 +107,115 @@
    "frames": {
     "00 cold": {
      "phase_a": "f21c43fbf48a71bc098f829a3c26609f",
-     "phase_b": "b7e21b07528714cc6b1f06ef9695dcff"
+     "phase_b": "bd10d3979e41e5f2fef4ad13069dfaee"
     },
     "01 still": {
      "phase_a": "3a24a9802ef60da8f56a8938b97eaa54",
-     "phase_b": "e698523414ed42863fbb702bd2d110e2"
+     "phase_b": "b6300ede9a4d959eed785cc904e0a681"
     },
     "02 still": {
      "phase_a": "3a24a9802ef60da8f56a8938b97eaa54",
-     "phase_b": "e698523414ed42863fbb702bd2d110e2"
+     "phase_b": "b6300ede9a4d959eed785cc904e0a681"
     },
     "03 still": {
      "phase_a": "3a24a9802ef60da8f56a8938b97eaa54",
-     "phase_b": "e698523414ed42863fbb702bd2d110e2"
+     "phase_b": "b6300ede9a4d959eed785cc904e0a681"
     },
     "04 add a square": {
      "phase_a": "54e83f1772bd41e10d28bc1f30526178",
-     "phase_b": "ac7b509174c646284d14fb317fc50201"
+     "phase_b": "be8418acbe4dd275dbcf4f3c28d78fef"
     },
     "05 remove the path": {
      "phase_a": "d1ea494f91c6a0e94641ce52c2913ec2",
-     "phase_b": "9d5be47f4365656c00175c630d40d757"
+     "phase_b": "e3c3af258e4d0cd31295a2064ef15bd4"
     },
     "06 child z_index 5": {
      "phase_a": "0ab07a346af8a925a4e340cafcc46e08",
-     "phase_b": "2d0eb848d757a4d79013436db0d32ad4"
+     "phase_b": "63e3a4c31c40106383509b132d6f916e"
     },
     "07 child z_index 0": {
      "phase_a": "d1ea494f91c6a0e94641ce52c2913ec2",
-     "phase_b": "90bdedc01cc78bc57cb9c3cf5c405c58"
+     "phase_b": "628f876b32365466786c551e1c5a1ef8"
     },
     "08 shift the family": {
      "phase_a": "b75240c6a1ec32d859118946a7021cb7",
-     "phase_b": "93aa1a005e2104fba9426942216fa9ea"
+     "phase_b": "baba4166b0de557419f1c564e0bad1fc"
     },
     "09 stroke behind": {
      "phase_a": "6d22b9c486e2e3031c51cf86255707e3",
-     "phase_b": "c5b38f68ce5decfb7fcb4e2c329c731c"
+     "phase_b": "f17806202988bf9a6f3299b66f388c43"
     },
     "10 still": {
      "phase_a": "6d22b9c486e2e3031c51cf86255707e3",
-     "phase_b": "16d4861ae616d6e4bcb2d4d43cefc59c"
+     "phase_b": "d9fea02bae55b87ad395160c67e47d82"
     },
     "11 stroke in front": {
      "phase_a": "05c61392424563109bd74fd941b21ce9",
-     "phase_b": "78f25877493be380731765a311e6a375"
+     "phase_b": "3eb8e2a9e26713ca76152961f8feef3c"
     },
     "12 still": {
      "phase_a": "05c61392424563109bd74fd941b21ce9",
-     "phase_b": "179c40001cf3aa7d85a5251af930819e"
+     "phase_b": "de0c33d0d18c2b27c55d562878542297"
     },
     "13 pan": {
      "phase_a": "a1bc018f2e7642488637930960a78dee",
-     "phase_b": "a202fb197c967f2042500402feb1cd3b"
+     "phase_b": "79432a90e8461308618696ec19d10193"
     },
     "14 zoom out": {
      "phase_a": "51d5db3859ca9708327f1da57855a63c",
-     "phase_b": "29abecfc44018e8acb2ac1d1e81a7bde"
+     "phase_b": "6ce9a8af081b84f83fbd08581f0853dd"
     },
     "15 zoom back": {
      "phase_a": "a1bc018f2e7642488637930960a78dee",
-     "phase_b": "a202fb197c967f2042500402feb1cd3b"
+     "phase_b": "79432a90e8461308618696ec19d10193"
     },
     "16 after a cache reset": {
      "phase_a": "7754655053564e1ae077fcc2a1f62419",
-     "phase_b": "ed260a9d8258216629741b1debc961a5"
+     "phase_b": "2941e8d80ba23c9a3512db1c41638b67"
     },
     "17 still": {
      "phase_a": "a1bc018f2e7642488637930960a78dee",
-     "phase_b": "a202fb197c967f2042500402feb1cd3b"
+     "phase_b": "79432a90e8461308618696ec19d10193"
     },
     "18 re-add the path": {
      "phase_a": "a4db39258489d185038bc10c8239820a",
-     "phase_b": "4a1bd3a8553b693560febf44a3dee5a3"
+     "phase_b": "92e5dec6bf586156a390d6621a30fcbb"
     },
     "19 empty the cloud": {
      "phase_a": "1637c1a3fd3e1b97a2bf65bca84d953d",
-     "phase_b": "810c481cb9ab1a0b4f839a64a635e709"
+     "phase_b": "9fdeff23ba946743322c59091970d26d"
     },
     "20 refill the cloud": {
      "phase_a": "bcacbe56e65394a7837f26ce0de985c1",
-     "phase_b": "7bfed1217f2be5a587517414fcb490f6"
+     "phase_b": "c96857358e1f5a273391a2d775d01fe4"
     },
     "21 zoom in 6x": {
      "phase_a": "43cd16fb3f07f1f640a9088d07a137de",
-     "phase_b": "18a18d67c1008b78ae7a5f1b9027a0d7"
+     "phase_b": "89f75d78365ecf196c8b1e68867dea5d"
     },
     "22 zoom back": {
      "phase_a": "371a25dd5476949c4d6e42a6ba9d3b1b",
-     "phase_b": "1203d724179936557500cad5438d49d2"
+     "phase_b": "2069ed3524a242ffb80493b3234726ff"
     },
     "23 a uniforms-only play begins": {
      "phase_a": "371a25dd5476949c4d6e42a6ba9d3b1b",
-     "phase_b": "1203d724179936557500cad5438d49d2"
+     "phase_b": "2069ed3524a242ffb80493b3234726ff"
     },
     "24 a uniforms-only play at 0.25": {
      "phase_a": "d0e1d4b0d9f385ac1f6091fe71eacb74",
-     "phase_b": "b1bef2804c201089ba08f42d62fb9758"
+     "phase_b": "401016b3840f723939c41c42c60f8aa3"
     },
     "25 a uniforms-only play at 0.5": {
      "phase_a": "daeba61ce65c18098421556eaa79c8b5",
-     "phase_b": "aaa229f9766b6abb492a053d272f20e8"
+     "phase_b": "ba99519141c7c7179cc413c21f71f903"
     },
     "26 a uniforms-only play at 0.75": {
      "phase_a": "dfb2013208c7ddea8a4ef5b6fd62015c",
-     "phase_b": "c7d91f29bc70394683ee6caa17b5bb13"
+     "phase_b": "c4fce3dcdbbd56d5d7ebe23cf55e7816"
     },
     "27 a uniforms-only play lands": {
      "phase_a": "459bd7bb133374028cf22c9ca97e4f0e",
-     "phase_b": "0a11002091a5c0a7d6e5a66ff9296e23"
+     "phase_b": "51c3e3e480809f8ed5e20f176bb52481"
     }
    },
    "input": {

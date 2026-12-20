@@ -32,7 +32,7 @@ _HASH = re.compile(r"[0-9a-f]{32}")
 def pack_rows(mobject):
     """A mobject's data as an immutable float32 (rows, channels) array.
 
-    A VMobject's base point rows are its first point, as
+    A VMobject's base point rows are its subpaths' first points, as
     VMobject.get_shader_data writes them on every read of the CPU path:
     each row kernel takes them from its sources so (a blend lerps them,
     an affine map moves them with the points), and the patch fill fans
@@ -42,12 +42,49 @@ def pack_rows(mobject):
     holds whatever the rows it copied held."""
     data = np.array(mobject.data)
     if "base_normal" in (data.dtype.names or ()) and len(data):
-        data["base_normal"][0::2] = data["point"][0]
+        mobject.write_base_points(data)
     channels = data.dtype.itemsize // 4
     rows = data.view(np.float32).reshape(len(data), channels)
     if not np.isfinite(rows).all():
         raise ValueError("program source rows must be finite")
     return readonly(rows)
+
+
+def _subpath_marks(rows):
+    """Per curve of VMobject rows: whether its handle sits on its anchor,
+    and whether its next anchor is elsewhere. Both make a subpath's end
+    (VMobject.get_subpath_end_indices_from_points)."""
+    points = rows[:, :3]
+    anchors, handles, after = points[0:-1:2], points[1::2], points[2::2]
+    return (anchors == handles).all(1), (abs(handles - after) > 1e-4).any(1)
+
+
+def blend_sources(first, second):
+    """The two endpoints of a blend with their base point rows on the
+    blend's own subpaths. The kernel lerps the base points, and the fan
+    needs each row's to be its own subpath's first point in the blended
+    path. Where the endpoints break into subpaths at the same curves that
+    is what the lerp of their own gives, and they are returned as they
+    are. Where they do not (glyphs of different letters), the blended path
+    ends a subpath only where both endpoints rest a handle on its anchor,
+    so both are given base points by those subpaths; the lerp is then the
+    blended subpath's first point, as VMobject.write_base_points reads it
+    from the blended rows."""
+    if (first.shape != second.shape or first.shape[1] != ROW_FLOATS or len(first) < 3
+            or len(first) % 2 == 0):
+        return first, second
+    (rest0, apart0), (rest1, apart1) = _subpath_marks(first), _subpath_marks(second)
+    joint = rest0 & rest1 & (apart0 | apart1)
+    if np.array_equal(joint, rest0 & apart0) and np.array_equal(joint, rest1 & apart1):
+        return first, second
+    starts = np.concatenate(([0], 2 * np.flatnonzero(joint) + 2))
+    counts = np.diff(np.concatenate((starts, [len(first) + 1]))) // 2
+    based = []
+    for rows in (first, second):
+        rows = np.array(rows)
+        rows[0::2, 13:16] = np.repeat(rows[starts, :3], counts, axis=0)
+        based.append(readonly(rows))
+    return tuple(based)
 
 
 def rows_hash(rows):
@@ -234,7 +271,12 @@ class ProgramRecipe:
         if not self.aligned:
             return
         self.has_fill = any(bool(np.any(s[:, 12] != 0)) for s in self.sources)
-        self.has_stroke = any(bool(np.any(s[:, 7] != 0) and np.any(s[:, 6] != 0)) for s in self.sources)
+        # A width from one source and an opacity from another make a stroke
+        # between them: a blend from rows of width 4 and opacity 0 (a piece
+        # Transform added to match a longer target) to rows of width 0 and
+        # opacity 1 is drawn at every alpha strictly inside the play.
+        self.has_stroke = (any(bool(np.any(s[:, 7] != 0)) for s in self.sources)
+                           and any(bool(np.any(s[:, 6] != 0)) for s in self.sources))
         self.bordered = int(any(bool(np.any(s[:, 16] != 0)) for s in self.sources))
         self.uniform_fill = all(bool(np.all(s[:, 9:13] == s[0, 9:13])) for s in self.sources)
         densities = [_border_density(_curve_points(s)) for s in self.sources]

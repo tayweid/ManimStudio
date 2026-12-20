@@ -1338,6 +1338,18 @@ def _program_rows(cache, mobject):
     return rows
 
 
+def _blend_sources(cache, sm, sources):
+    """A blend's endpoints based on the blend's own subpaths
+    (gpu_program_geometry.blend_sources), made once per pair of arrays."""
+    key = ("blend", id(sm))
+    held = cache.get(key)
+    if held is not None and held[0]() is sm and all(a is b for a, b in zip(held[1], sources)):
+        return held[2]
+    based = list(gpu_program_geometry.blend_sources(*sources))
+    cache[key] = (weakref.ref(sm), sources, based)
+    return based
+
+
 def _program_recipe(cache, sm, sources):
     """The recipe of a program over ``sm``'s rows, summarized once per
     set of source arrays (which are held per endpoint revision)."""
@@ -1358,6 +1370,8 @@ def _program_draws(into, sm, pending, uniforms, depth_suffix, ctx):
     supply), so the caller draws its rows."""
     cache = ctx.program_cache
     sources = [_program_rows(cache, endpoint) for endpoint in pending["sources"]]
+    if pending["kind"] == "blend":
+        sources = _blend_sources(cache, sm, sources)
     # Counts and dtypes only: reading the rows would materialize the program.
     rows, dtype = sm.get_num_points(), sm._data.dtype
     recipe = _program_recipe(cache, sm, sources)

@@ -10,7 +10,7 @@ from unittest.mock import Mock, patch
 import numpy as np
 
 from manims.constants import BLUE, GREEN, RED
-from manims.mobject.geometry import Circle, Square
+from manims.mobject.geometry import Annulus, Circle, Square
 from manims.mobject.types.vectorized_mobject import VMobject
 from manims.web.generated_geometry import serialize_generated_frame
 from manims.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
@@ -33,6 +33,13 @@ def _squares(opacity=1, border=4, depth=False):
     for shape in shapes:
         shape.depth_test = depth
     return build_scene(*shapes, resolution=(960, 540))
+
+
+def _open_ring():
+    ring = Annulus(inner_radius=1, outer_radius=2.5, fill_color=GREEN, fill_opacity=1, stroke_width=0)
+    part = ring.copy()
+    part.pointwise_become_partial(ring, 0, .8)
+    return part
 
 
 def _prepare(scene, cache, **kwargs):
@@ -79,6 +86,22 @@ class PatchFillPreparation(unittest.TestCase):
         np.testing.assert_array_equal(run.fill_objects[:, 5], 1)
         self.assertEqual(run.count, patch_draw_count(run.patch_layout, run.border_capacity))
         self.assertEqual(together.mesh_cache_stats["retained_fill_cache_bytes"], 0)
+
+    def test_each_row_fans_from_its_own_subpath(self):
+        part = _open_ring()
+        part.get_shader_data()
+        points, bases = part.data["point"], part.data["base_normal"][0::2]
+        subpaths = part.get_subpaths()
+        self.assertEqual(len(subpaths), 2)
+        self.assertFalse(np.allclose(subpaths[1][0], subpaths[1][-1]))   # the later one is open
+        second = len(subpaths[0]) + 1                                     # its first row
+        np.testing.assert_array_equal(bases[:second // 2], np.broadcast_to(points[0], (second // 2, 3)))
+        np.testing.assert_array_equal(bases[second // 2:], np.broadcast_to(points[second], (len(bases) - second // 2, 3)))
+        # One subpath: the path's first point, as before.
+        square = Square()
+        square.get_shader_data()
+        np.testing.assert_array_equal(square.data["base_normal"][0::2],
+                                      np.broadcast_to(square.data["point"][0], (len(square.data[0::2]), 3)))
 
     def test_every_curve_is_packed_even_without_a_border(self):
         plain = Square(side_length=1, fill_color=RED, fill_opacity=1, stroke_width=0, fill_border_width=0)
@@ -391,6 +414,17 @@ class PatchFillPixels(unittest.TestCase):
                 mesh, _ = self.render(self.drivers[0], case.build(), TriangleMeshCache())
                 patch, _ = self.render(self.drivers[1], case.build(), TriangleMeshCache(), patch_fills=True)
                 self.assert_within_gate(mesh, patch, case.name)
+
+    def test_an_open_later_subpath_closes_to_its_own_start(self):
+        # A ring whose inner contour is partly drawn, as mid Write or
+        # Create: fanned from the path's first point, the open contour was
+        # closed across the ring (475 pixels of this frame; 24 at its edges
+        # once each row fans from its own subpath's start).
+        def build():
+            return build_scene(_open_ring(), resolution=(480, 270))
+        mesh, _ = self.render(self.drivers[0], build(), TriangleMeshCache())
+        patch, _ = self.render(self.drivers[1], build(), TriangleMeshCache(), patch_fills=True)
+        self.assertLess(int((np.abs(mesh - patch).max(axis=2) > 24).sum()), 80)
 
     def test_quality_fixtures_match_within_every_region(self):
         from tests.renderer_quality_fixtures import build_quality_frame

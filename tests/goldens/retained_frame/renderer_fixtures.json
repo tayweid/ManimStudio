@@ -4,23 +4,23 @@
    "frames": {
     "00 cold": {
      "phase_a": "d879873ffb03a3c4a87e4fe4146a6a77",
-     "phase_b": "1cc2f5c77b35f97520a7fcd42ca606c7"
+     "phase_b": "c7c58acc0b1b799d2d5abf9a48279b5e"
     },
     "01 still": {
      "phase_a": "be35177b57d05f4d33c36276e17b8f32",
-     "phase_b": "2d34c208401d08fda563821b4b7c8ab7"
+     "phase_b": "0929b9dda67139174c9ec3007fcf14cc"
     },
     "02 pan": {
      "phase_a": "2ac04f0be015ed75bc4e00fc413380c2",
-     "phase_b": "8800c49174a2b6fa6fc6bbf2132c0cea"
+     "phase_b": "1884b3cb59593af03291a2f07ae6b36b"
     },
     "03 zoom out": {
      "phase_a": "5e11f46813651513f0cd83fb97609c17",
-     "phase_b": "66ba26e2229b4b4139c54f4d6fafc8d3"
+     "phase_b": "25b144e3033e819d9961046cb5c82c64"
     },
     "04 zoom back": {
      "phase_a": "2ac04f0be015ed75bc4e00fc413380c2",
-     "phase_b": "8800c49174a2b6fa6fc6bbf2132c0cea"
+     "phase_b": "1884b3cb59593af03291a2f07ae6b36b"
     }
    },
    "input": {
@@ -128,23 +128,23 @@
    "frames": {
     "00 cold": {
      "phase_a": "2eaa85cc6c3adec6bba99a1916cc9566",
-     "phase_b": "0a645480f9e9e7462fc8958e0aa92779"
+     "phase_b": "12a018b8ae7ed5a4db5010675c884cbd"
     },
     "01 still": {
      "phase_a": "c14123275c90ffdc1caaade4e3600ed4",
-     "phase_b": "d0edd7df2212bd0f44d068ef08d4b331"
+     "phase_b": "6aba2dc12bdc94ce51cfc6f8414348fb"
     },
     "02 pan": {
      "phase_a": "325dfd034b7c8fa6a597d3600110d9c1",
-     "phase_b": "2ed95fc55bf7c2cf3791fa7198e00fba"
+     "phase_b": "7d4637041801677ea0ffe80485d6e994"
     },
     "03 zoom out": {
      "phase_a": "b43d5f232f0ec3a123681a2f370b3cd8",
-     "phase_b": "154ca90210d7311cd3bcaf3c50b38eb6"
+     "phase_b": "1ea499244ac4444cf43cfb6ff020f729"
     },
     "04 zoom back": {
      "phase_a": "325dfd034b7c8fa6a597d3600110d9c1",
-     "phase_b": "2ed95fc55bf7c2cf3791fa7198e00fba"
+     "phase_b": "7d4637041801677ea0ffe80485d6e994"
     }
    },
    "input": {
@@ -190,23 +190,23 @@
    "frames": {
     "00 cold": {
      "phase_a": "0998b01c95344f23f46530c8fcea51bc",
-     "phase_b": "b97c86060cd4eacecec649b5cef8c610"
+     "phase_b": "fcabeadb26f29d604636be35d940f4e3"
     },
     "01 still": {
      "phase_a": "ad3e9470f2aeea3b1dd61f6bc21c4543",
-     "phase_b": "8ef4f87ed5c8518f273d6455e4d6fc13"
+     "phase_b": "9c8080362331ececf6143cac11138607"
     },
     "02 pan": {
      "phase_a": "00cb567db4abfd626eff7040bea2924b",
-     "phase_b": "62c0587845ee04da1c9b3c2ec1a46b71"
+     "phase_b": "b2e20b625ff0d0005e0553d7f74691e0"
     },
     "03 zoom out": {
      "phase_a": "8a95eac35c97d6c1ebf2a8268672a372",
-     "phase_b": "ec9eeea753b4d154ea2b007720a0e96b"
+     "phase_b": "895cb438adeb2c48ca4bb402caf8049f"
     },
     "04 zoom back": {
      "phase_a": "00cb567db4abfd626eff7040bea2924b",
-     "phase_b": "62c0587845ee04da1c9b3c2ec1a46b71"
+     "phase_b": "b2e20b625ff0d0005e0553d7f74691e0"
     }
    },
    "input": {
