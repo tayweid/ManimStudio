@@ -66,11 +66,11 @@ Use an empty `dist/packages/` for each candidate. `setup.py` declares the
 helper; `MANIMS_UNIVERSAL=1` leaves it out.
 
 ```sh
-uv sync --locked --extra gl
+uv sync --locked
 uv build --out-dir dist/packages                              # source and this platform's wheel
 MANIMS_UNIVERSAL=1 uv build --wheel --out-dir dist/packages   # the universal wheel
 .venv/bin/python -m twine check --strict dist/packages/*
-.venv/bin/python tests/check_wheel.py --load-native --load-gl --load-wgpu dist/packages
+.venv/bin/python tests/check_wheel.py --load-native --load-wgpu dist/packages
 ```
 
 The wheel check holds the two wheels to the same files but for the

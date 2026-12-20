@@ -87,7 +87,7 @@ class RendererOrdering(unittest.TestCase):
 @unittest.skipUnless(os.environ.get("MANIMS_TEST_GPU") == "1", "real GPU check not requested")
 class RendererOrderingPixels(unittest.TestCase):
     def test_fixed_overlay_policy_matches_native_gl_and_preserves_original_browser(self):
-        from manims import NativeGLCamera
+        from tests.gl_reference_camera import Camera as NativeGLCamera
         from tests.winding_reference_renderer import WgpuRenderer as OriginalRenderer
 
         scene = Scene(window=None, camera_config={"resolution": (96, 54)})

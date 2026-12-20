@@ -77,8 +77,6 @@ Modes:
 
 Renderer comparisons:
   The viewer offers Phase A (default) and Original 2D.
-  For native GL reference output, set camera_class = NativeGLCamera
-  on the scene class and run with --render or --export-checkpoints.
 
 Interactive controls (in the browser viewer):
   RIGHT arrow      Run the next animation (re-executed from source)

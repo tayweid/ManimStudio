@@ -25,7 +25,7 @@ retains the frame and prepares only what changed (tier 1), and a page that
 negotiates format 8 is sent only what changed (tier 2): a frame that changes
 nothing sends nothing and the page draws nothing. Source points, updaters
 and general fill generation remain on the CPU; fill-border expansion runs on
-the GPU. Native GL is the explicit `NativeGLCamera` reference. See the
+the GPU. Native GL is a frozen reference under `tests/` only. See the
 [cutover record](docs/unified_triangle_renderer_phase_a.md) for Phase A's
 validation and limits.
 

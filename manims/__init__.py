@@ -144,8 +144,6 @@ _ANIMATION = _exports({
     "animation.changing": "AnimatedBoundary TracedPath",
     "animation.update": "UpdateFromFunc UpdateFromAlphaFunc MaintainPositionRelativeTo",
     "camera.camera": "Camera ThreeDCamera",
-    "rendering.shader_wrapper": "ShaderWrapper",
-    "camera.native_gl_camera": "NativeGLCamera NativeGLThreeDCamera",
     "scene.scene_file_writer": "SceneFileWriter",
     "utils.space_ops": "earclip_triangulation",
     "utils.sounds": "get_full_sound_file_path",
@@ -176,7 +174,7 @@ _PROVIDERS.update(
     FlickerIn="animation.fading", ShowPassingFlashCreation="animation.creation"
 )
 _SUBMODULES.update((
-    "animation", "camera", "compatibility", "event_constants", "rendering", "scene",
+    "animation", "camera", "compatibility", "event_constants", "scene",
 ))
 
 

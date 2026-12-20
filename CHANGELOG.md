@@ -22,6 +22,13 @@ interfaces may still change before the first public release.
   commands and imports still work. The engine reads `MANIML_*` settings
   when the corresponding `MANIMS_*` setting is absent.
 
+### Removed
+
+- The OpenGL reference renderer is gone from the package: `NativeGLCamera`,
+  `NativeGLThreeDCamera`, `ShaderWrapper`, the GLSL shaders and the `gl`
+  extra. Everything draws with WebGPU. Install with `uv sync` (no
+  `--extra gl`).
+
 ### Drawing fixes
 
 - A filled shape with several outlines no longer shows a stray sliver while

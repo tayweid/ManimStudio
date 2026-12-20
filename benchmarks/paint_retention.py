@@ -144,7 +144,7 @@ def affine_interior_probe(pictures, scene):
 
 
 def gpu_control(kind, count, warmups, stages, output):
-    from manims.camera.native_gl_camera import NativeGLCamera
+    from tests.gl_reference_camera import Camera as NativeGLCamera
     from manims.web.wgpu_renderer import WgpuRenderer
     from tests.winding_reference_renderer import WgpuRenderer as WindingRenderer
 
@@ -237,8 +237,8 @@ def main():
     stages = StageObserver()
     paths = ["benchmarks/paint_retention.py", "manims/web/generated_geometry.py",
              "manims/web/triangle_scene.py", "manims/web/fill_paint.py", "manims/web/wgpu_renderer.py",
-             "manims/web/winding_geometry.py", "manims/camera/native_gl_camera.py",
-             "manims/rendering/shader_wrapper.py", "tests/winding_reference_renderer.py",
+             "manims/web/winding_geometry.py", "tests/gl_reference_camera.py",
+             "tests/gl_reference_shader_wrapper.py", "tests/winding_reference_renderer.py",
              "manims/web/static/wgsl/paint.wgsl"]
     hashes = {name: sha256(Path(name).read_bytes()).hexdigest() for name in paths}
     report = {"recorded_utc": datetime.now(timezone.utc).isoformat(), "platform": platform.platform(),

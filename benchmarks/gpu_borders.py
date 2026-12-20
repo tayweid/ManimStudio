@@ -323,7 +323,7 @@ def run_case(name, count, warmups, stages, output, *, cpu_only=False, transport=
     """``variants`` selects which renderers alternate per frame. Rotating all
     four puts each renderer's readbacks after three others' work; two alone
     is the comparison to trust when one renderer's completion looks slow."""
-    from manims.camera.native_gl_camera import NativeGLCamera
+    from tests.gl_reference_camera import Camera as NativeGLCamera
     from manims.web.wgpu_renderer import WgpuRenderer
     from tests.winding_reference_renderer import WgpuRenderer as WindingRenderer
 
@@ -480,10 +480,10 @@ def main():
         os.environ["MANIMS_GPU_TIMESTAMPS"] = "1"
     args.output.mkdir(parents=True, exist_ok=True)
     paths = [Path(__file__), *Path("manims/web").glob("*.py"), *Path("manims/web/static/wgsl").glob("*.wgsl"),
-             *Path("manims/rendering").rglob("*.py"), *Path("manims/rendering/shaders").rglob("*.glsl"),
+             *Path("tests").glob("gl_reference_*.py"), *Path("tests/gl_reference_glsl").rglob("*.glsl"),
              *Path("tests/winding_reference_wgsl").glob("*.wgsl"),
              *[Path(name) for name in (
-                 "manims/camera/native_gl_camera.py", "tests/winding_reference_renderer.py",
+                 "tests/winding_reference_renderer.py",
                  "tests/winding_reference_geometry.py", "tests/renderer_fixtures.py",
                  "tests/renderer_quality_fixtures.py", "tests/test_fill_bounds.py",
                  "benchmarks/generated_output.py", "benchmarks/paint_retention.py",

@@ -93,14 +93,14 @@ From a checkout, for development:
 ```bash
 git clone https://github.com/tayweid/ManimStudio.git
 cd ManimStudio
-uv sync --extra gl
+uv sync
 ```
 
 `uv sync` creates `.venv` with a Python uv manages, builds the helper, and
 installs ManimStudio editable with its development group, so an edit takes
-effect the next time you run a scene (`uv run manims scene.py Demo`). The `gl` extra adds moderngl and PyOpenGL for the reference GL
-camera and the frozen GL references under `tests/`; the app never needs
-them. To try ManimStudio in some other environment, `uv pip install
+effect the next time you run a scene (`uv run manims scene.py Demo`). The
+development group includes moderngl and PyOpenGL for the frozen GL
+references under `tests/`; the package itself has no GL. To try ManimStudio in some other environment, `uv pip install
 "manims @ git+https://github.com/tayweid/ManimStudio.git"` into it.
 
 ## Usage

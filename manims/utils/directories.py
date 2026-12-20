@@ -6,7 +6,6 @@ import appdirs
 
 
 from manims.config import manim_config
-from manims.config import get_manim_dir
 from manims.utils.file_ops import guarantee_existence
 
 
@@ -42,5 +41,3 @@ def get_sound_dir() -> str:
     return get_directories()["sounds"]
 
 
-def get_shader_dir() -> str:
-    return os.path.join(get_manim_dir(), "rendering", "shaders")

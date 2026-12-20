@@ -73,7 +73,7 @@ class HeadlessImportTests(unittest.TestCase):
             for name in m._GRAPHICS:
                 getattr(m, name)
             forbidden = (
-                "manims.animation", "manims.camera", "manims.scene", "manims.rendering",
+                "manims.animation", "manims.camera", "manims.scene",
                 "manims.web", "pydub", "wgpu", "websockets", "mapbox_earcut", "isosurfaces",
             )
             loaded = [n for n in sys.modules if n.startswith(forbidden)]

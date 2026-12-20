@@ -1227,16 +1227,6 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
-gl = [
-    { name = "audioop-lts", marker = "python_full_version >= '3.13'" },
-    { name = "manimpango" },
-    { name = "mapbox-earcut" },
-    { name = "moderngl" },
-    { name = "pydub" },
-    { name = "pyopengl" },
-    { name = "websockets" },
-    { name = "wgpu" },
-]
 studio = [
     { name = "audioop-lts", marker = "python_full_version >= '3.13'" },
     { name = "manimpango" },
@@ -1261,7 +1251,9 @@ dev = [
     { name = "isort" },
     { name = "manims", extra = ["studio"] },
     { name = "matplotlib" },
+    { name = "moderngl" },
     { name = "mypy" },
+    { name = "pyopengl" },
     { name = "pytest" },
     { name = "pytest-cov" },
     { name = "resvg-py" },
@@ -1279,15 +1271,12 @@ requires-dist = [
     { name = "fonttools", specifier = ">=4.0.0" },
     { name = "isosurfaces", specifier = ">=0.1.0" },
     { name = "manimpango", marker = "extra == 'studio'", specifier = "==0.6.1" },
-    { name = "manims", extras = ["studio"], marker = "extra == 'gl'" },
     { name = "manims", extras = ["studio"], marker = "extra == 'webgpu'" },
     { name = "mapbox-earcut", marker = "extra == 'studio'", specifier = ">=1.0.0" },
-    { name = "moderngl", marker = "extra == 'gl'", specifier = ">=5.6.0" },
     { name = "numpy", specifier = ">=1.19.0" },
     { name = "pillow", specifier = ">=8.0.0" },
     { name = "pydub", marker = "extra == 'studio'", specifier = ">=0.25.1" },
     { name = "pygments", specifier = ">=2.6.0" },
-    { name = "pyopengl", marker = "extra == 'gl'", specifier = ">=3.1.0" },
     { name = "pyyaml", specifier = ">=5.3.0" },
     { name = "quickjs-ng", marker = "sys_platform != 'emscripten'", specifier = "==0.18.0.2" },
     { name = "svgelements", specifier = ">=1.0.0" },
@@ -1295,7 +1284,7 @@ requires-dist = [
     { name = "websockets", marker = "extra == 'studio'", specifier = ">=13.0" },
     { name = "wgpu", marker = "extra == 'studio'", specifier = ">=0.32" },
 ]
-provides-extras = ["studio", "webgpu", "gl"]
+provides-extras = ["studio", "webgpu"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -1304,7 +1293,9 @@ dev = [
     { name = "isort", specifier = ">=5.10.0" },
     { name = "manims", extras = ["studio"] },
     { name = "matplotlib", specifier = ">=3.0.0" },
+    { name = "moderngl", specifier = ">=5.6.0" },
     { name = "mypy", specifier = ">=1.10.0" },
+    { name = "pyopengl", specifier = ">=3.1.0" },
     { name = "pytest", specifier = ">=8.0.0" },
     { name = "pytest-cov", specifier = ">=5.0.0" },
     { name = "resvg-py", specifier = ">=0.5.0" },

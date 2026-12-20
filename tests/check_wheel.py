@@ -83,9 +83,6 @@ STUDIO_ASSETS = {
     "manims/web/triangle_scene.py",
     "manims/web/triangle_geometry.py",
     "manims/web/wgpu_renderer.py",
-    "manims/camera/native_gl_camera.py",
-    "manims/rendering/shader_wrapper.py",
-    "manims/rendering/gl_shaders.py",
     # sw.js is the kill switch for the worker the engine served until
     # 2026-10-01: a browser that installed it keeps running it until a
     # worker at the same URL retires it, so the file must ship. The icons
@@ -98,27 +95,6 @@ STUDIO_ASSETS.update(
     f"manims/web/static/winding_wgsl/{name}.wgsl"
     for name in ("common", "fill", "blit", "composite", "stroke",
                  "surface", "image", "texsurface", "dot")
-)
-STUDIO_ASSETS.update(
-    f"manims/rendering/shaders/{folder}/{stage}.glsl"
-    for folder, stages in (
-        ("image", ("vert", "frag")),
-        ("surface", ("vert", "frag")),
-        ("textured_surface", ("vert", "frag")),
-        ("true_dot", ("vert", "geom", "frag")),
-        ("mandelbrot_fractal", ("vert", "frag")),
-        ("newton_fractal", ("vert", "frag")),
-        ("quadratic_bezier/fill", ("vert", "geom", "frag")),
-        ("quadratic_bezier/stroke", ("vert", "geom", "frag")),
-        ("quadratic_bezier/depth", ("vert", "geom", "frag")),
-    )
-    for stage in stages
-)
-STUDIO_ASSETS.update(
-    f"manims/rendering/shaders/{name}.glsl"
-    for name in ("simple_vert", "inserts/get_xyz_to_uv", "inserts/get_unit_normal",
-                 "inserts/finalize_color", "inserts/complex_functions",
-                 "inserts/emit_gl_Position")
 )
 GRAPHICS_DEPS = {
     "numpy", "pillow", "colour", "pygments", "pyyaml", "addict", "validators",
@@ -140,7 +116,7 @@ RETIRED_PREFIXES = ("manims/web/static/glsl/",)
 def check_dependencies(metadata: Message, kind: str) -> None:
     """Check what installers would resolve, including extras and environment markers."""
     extras = set(metadata.get_all("Provides-Extra", []))
-    if extras != {"gl", "studio", "webgpu"}:
+    if extras != {"studio", "webgpu"}:
         raise SystemExit(f"{kind}: unexpected public extras {sorted(extras)}")
     requirements = [Requirement(value) for value in metadata.get_all("Requires-Dist", [])]
     for req in requirements:
@@ -173,7 +149,6 @@ def check_dependencies(metadata: Message, kind: str) -> None:
     check(base | STUDIO_DEPS, "studio", python="3.11")
     check(base | STUDIO_DEPS | {"audioop-lts"}, "studio")
     check(base | {"manims"}, "webgpu")
-    check(base | {"manims", "moderngl", "pyopengl"}, "gl")
 
 
 def check_wheel(path: Path) -> tuple[str, str, set[str]]:
@@ -258,39 +233,6 @@ for width, expected in ((0,16), (1,24.5)):
     area = np.abs(ab[:,0] * ac[:,1] - ab[:,1] * ac[:,0]).sum() / 2
     assert abs(area - expected) < 1e-5, (area,expected)
 print("extracted packaged Lyon loader: fill and border OK")
-'''
-
-GL_CHECK = r'''
-import importlib.abc
-import pathlib
-import sys
-import numpy as np
-root = pathlib.Path(sys.argv[1]).resolve()
-class RejectTests(importlib.abc.MetaPathFinder):
-    def find_spec(self, fullname, path=None, target=None):
-        if fullname == "tests" or fullname.startswith("tests."):
-            raise AssertionError("packaged GL must not import tests: " + fullname)
-sys.meta_path.insert(0, RejectTests())
-sys.path.insert(0, str(root))
-import maniml
-import manims
-assert maniml is manims
-from manims import Camera, NativeGLCamera, Scene, ShaderWrapper, Square
-from manims.rendering.shader_wrapper import ShaderWrapper as RealShaderWrapper
-assert pathlib.Path(manims.__file__).resolve().is_relative_to(root)
-assert ShaderWrapper is RealShaderWrapper
-assert Scene.camera_class is Camera
-camera = NativeGLCamera(resolution=(96, 64))
-try:
-    camera.capture(Square(fill_color="#FF0000", fill_opacity=1, stroke_width=0))
-    image = np.asarray(camera.get_image())
-    assert image.shape == (64, 96, 4), image.shape
-    np.testing.assert_allclose(image[32, 48], [255, 0, 0, 255], atol=1)
-    np.testing.assert_array_equal(image[0, 0], [0, 0, 0, 255])
-finally:
-    camera.release()
-assert not any(name == "tests" or name.startswith("tests.") for name in sys.modules)
-print("extracted packaged native GL: capture OK")
 '''
 
 WGPU_CHECK = r'''
@@ -391,7 +333,6 @@ def main() -> None:
     parser.add_argument("paths", nargs="*", help="distribution directory, wheel path or glob (default dist/packages/)")
     parser.add_argument("--universal-only", action="store_true", help="allow the platform wheel to be absent")
     parser.add_argument("--load-native", action="store_true", help="exercise the packaged Lyon helper")
-    parser.add_argument("--load-gl", action="store_true", help="capture a native GL frame")
     parser.add_argument("--load-wgpu", action="store_true", help="capture native WebGPU frames")
     args = parser.parse_intermixed_args()
     paths = set()
@@ -432,7 +373,7 @@ def main() -> None:
         if differing:
             parser.error(f"{platform} and the universal wheel differ in {sorted(differing)[:5]}")
 
-    if args.load_native or args.load_gl or args.load_wgpu:
+    if args.load_native or args.load_wgpu:
         if not platforms:
             parser.error("native checks need a wheel carrying the Lyon helper")
         # Run outside the checkout, with no requested renderer or helper path
@@ -443,7 +384,6 @@ def main() -> None:
             with ZipFile(wheels[platforms[0]]) as wheel:
                 wheel.extractall(directory)
             for enabled, program in ((args.load_native, NATIVE_CHECK),
-                                     (args.load_gl, GL_CHECK),
                                      (args.load_wgpu, WGPU_CHECK)):
                 if enabled:
                     subprocess.run([sys.executable, "-I", "-c", program, directory],

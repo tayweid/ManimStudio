@@ -67,13 +67,6 @@ studio = [
 ]
 # The old name for the native WebGPU install.
 webgpu = ["manims[studio]"]
-# The reference GL camera (camera_class = NativeGLCamera) and the frozen GL
-# comparison references under tests/. Not the app's: its window is WebGPU.
-gl = [
-    "manims[studio]",
-    "moderngl>=5.6.0",
-    "PyOpenGL>=3.1.0",
-]
 
 [dependency-groups]
 dev = [
@@ -94,6 +87,11 @@ dev = [
     "isort>=5.10.0",
     "twine>=5.1.0",
     "resvg-py>=0.5.0",
+    # The frozen GL reference under tests/ (gl_reference_*.py), which the
+    # renderer is still compared against. The package itself has no GL
+    # since 2026-12-19, so these are the tests' alone.
+    "moderngl>=5.6.0",
+    "PyOpenGL>=3.1.0",
 ]
 
 [tool.uv]
@@ -120,8 +118,6 @@ manims = [
     "fonts/*.txt",
     "fonts/mathjax/*.js",
     "fonts/mathjax/*.txt",
-    "rendering/shaders/**/*.glsl",
-    "rendering/shaders/*.glsl",
     "web/static/*.html",
     "web/static/*.css",
     "web/static/*.js",

@@ -5,6 +5,28 @@ deleted — with the reasoning, so none of it gets re-litigated by
 accident. The forward roadmap lives in `TODO.md`; the architecture as
 it stands lives in `CLAUDE.md`. Commit messages carry the finer grain.
 
+## The package has no GL (2026-12-19)
+
+`NativeGLCamera`, `ShaderWrapper`/`VShaderWrapper`, `gl_shaders.py`, the 28
+GLSL files and the `gl` extra are removed. They were the ManimGL renderer
+kept as a selectable reference (`camera_class = NativeGLCamera`); nothing
+selected it, the course never did, and WebGPU draws the viewer, movies and
+stills. What a reference is for, comparing, is done by the frozen copy
+under `tests/` (`gl_reference_*.py`, `gl_reference_glsl/`), which does not
+ship; moderngl and PyOpenGL moved to the dev group for it. A pixel sweep
+the same day found four Phase B faults against Phase A, which is the
+argument for keeping references and for keeping them out of the package.
+
+Nothing is left in its place: `manims/rendering` is gone.
+`econ0100/Part_B/Sim/scene_layers.py` still imports
+`maniml.rendering.shader_wrapper.VShaderWrapper` and patches its
+`render_fill` at import (a repair for the GL fill compositor), so the six
+episodes that import that helper (B3, B4, C1 to C4) do not load until the
+import and the patch are deleted there. Taylor: "remove the VShaderWrapper,
+i'll handle that stray import later."
+
+Taylor: "ok i think dropping gl is fine maybe".
+
 ## Graphics and animation share one object library (2026-12-19)
 
 A notebook can construct a figure and a scene can animate the same object.
