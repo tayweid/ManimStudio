@@ -265,8 +265,12 @@ def differences(recorded, fresh):
 # macOS versions, with the same Rust and the same sources (Phase B's digests
 # of the same frames agree everywhere, so the points are the same). The
 # recording is CI's (macOS 15). Elsewhere these cases' Phase A digests are
-# not compared, and a local --record keeps CI's.
-MACHINE_DEPENDENT = {"annulus_hole", "gradient_curve", "rotated_plane", "run_cap", "scripted_sequence"}
+# not compared, and a local --record keeps CI's. The gradient's paint moves
+# with the machine too, so its Phase B digests are held the same way.
+MACHINE_DEPENDENT = {
+    "annulus_hole": ("phase_a",), "gradient_curve": ("phase_a", "phase_b"), "rotated_plane": ("phase_a",),
+    "run_cap": ("phase_a",), "scripted_sequence": ("phase_a",),
+}
 
 
 def on_recording_platform():
@@ -297,7 +301,8 @@ class GoldenFile:
         moved = differences(recorded["frames"], pin.frames)
         local = case in MACHINE_DEPENDENT and not on_recording_platform()
         if local:
-            moved = [line for line in moved if " phase_a: recorded " not in line]
+            moved = [line for line in moved
+                     if not any(f" {renderer}: recorded " in line for renderer in MACHINE_DEPENDENT[case])]
         if moved and os.environ.get("GITHUB_ACTIONS"):
             # The run's annotations carry what this platform produced, so a
             # machine-dependent case can be recorded from a CI run.
@@ -309,11 +314,11 @@ class GoldenFile:
         # GoldenFile read when it began.
         self.cases = json.loads(self.path.read_text())["cases"] if self.path.exists() else {}
         if case in MACHINE_DEPENDENT and not on_recording_platform():
-            # Keep the recording platform's Phase A digests (above).
+            # Keep the recording platform's digests (above).
             kept = self.cases.get(case, {}).get("frames", {})
             entry = {**entry, "frames": {
-                label: ({**digests, "phase_a": kept[label]["phase_a"]}
-                        if "phase_a" in kept.get(label, {}) else digests)
+                label: {**digests, **{renderer: kept[label][renderer] for renderer in MACHINE_DEPENDENT[case]
+                                      if renderer in kept.get(label, {})}}
                 for label, digests in entry["frames"].items()}}
         self.cases[case] = entry
         self.path.parent.mkdir(parents=True, exist_ok=True)
