@@ -7,7 +7,6 @@ A fills and Node runs the driver, as tests.test_generated_webgpu_commands
 needs them."""
 
 import gzip
-import importlib.util
 import json
 import os
 import shutil
@@ -44,7 +43,7 @@ SCENE = textwrap.dedent('''\
 
 
 def _lyon():
-    return bool(os.environ.get("MANIMS_LYON_LIBRARY")) or importlib.util.find_spec("manims.web.manims_lyon_fill")
+    return bool(os.environ.get("MANIMS_LYON_LIBRARY"))
 
 
 def messages_of(stream):

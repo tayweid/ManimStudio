@@ -155,9 +155,8 @@ def delta_equals_full(test, sent):
 
 
 def _lyon():
-    import importlib.util
     import os
-    return bool(os.environ.get("MANIMS_LYON_LIBRARY")) or importlib.util.find_spec("manims.web.manims_lyon_fill")
+    return bool(os.environ.get("MANIMS_LYON_LIBRARY"))
 
 
 @unittest.skipIf(shutil.which("node") is None, "node not available")

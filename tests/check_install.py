@@ -89,7 +89,7 @@ def studio():
     for module in STUDIO_MODULES:
         assert util.find_spec(module) is not None, module
     everything_resolves()
-    LyonFillTessellator()  # the helper this platform's wheel carries
+    assert LyonFillTessellator(lazy=True).library_path is None  # none ships
     assert len(m.Circle().get_triangulation())
     with m.portable_text():
         figure = drawing()

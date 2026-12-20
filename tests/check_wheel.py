@@ -1,4 +1,4 @@
-"""Validate the manims wheels: the universal one and any that carry the Lyon helper."""
+"""Validate the manims wheel: one, for every platform, with no compiled code."""
 
 from __future__ import annotations
 
@@ -151,7 +151,7 @@ def check_dependencies(metadata: Message, kind: str) -> None:
     check(base | {"manims"}, "webgpu")
 
 
-def check_wheel(path: Path) -> tuple[str, str, set[str]]:
+def check_wheel(path: Path) -> None:
     try:
         name, version, _, tags = parse_wheel_filename(path.name)
     except InvalidWheelFilename as exc:
@@ -160,9 +160,9 @@ def check_wheel(path: Path) -> tuple[str, str, set[str]]:
     platforms = {tag.platform for tag in tags}
     if name != "manims" or kinds != {("py3", "none")}:
         raise SystemExit(f"unexpected distribution or tags: {path}")
-    kind = "universal" if platforms == {"any"} else "platform"
-    if kind == "platform" and "any" in platforms:
-        raise SystemExit(f"unexpected platform tags: {path}")
+    if platforms != {"any"}:
+        raise SystemExit(f"{path}: manims ships one universal wheel, not a platform's")
+    kind = "universal"
 
     with ZipFile(path) as wheel:
         names = {n for n in wheel.namelist() if not n.endswith("/")}
@@ -176,7 +176,7 @@ def check_wheel(path: Path) -> tuple[str, str, set[str]]:
             raise SystemExit(f"{path}: filename and distribution metadata disagree")
         if metadata["Requires-Python"] != ">=3.11":
             raise SystemExit(f"{path}: unexpected Python requirement {metadata['Requires-Python']}")
-        if wheel_info["Root-Is-Purelib"] != ("true" if kind == "universal" else "false"):
+        if wheel_info["Root-Is-Purelib"] != "true":
             raise SystemExit(f"{path}: unexpected Root-Is-Purelib flag")
         if set(wheel_info.get_all("Tag", [])) != {str(tag) for tag in tags}:
             raise SystemExit(f"{path}: filename and platform tags disagree")
@@ -195,45 +195,16 @@ def check_wheel(path: Path) -> tuple[str, str, set[str]]:
     if required - files:
         raise SystemExit(f"{path}: missing packaged assets {sorted(required - files)}")
     binaries = {n for n in files if n.endswith((".so", ".pyd", ".dylib", ".dll", ".wasm"))}
-    required_licenses = {"LICENSE", "LICENSE.community",
-                         "THIRD_PARTY_LICENSES.txt", "RUST_STANDARD_LIBRARY_LICENSES.html"}
+    required_licenses = {"LICENSE", "LICENSE.community"}
     leaked = {n for n in files if not n.startswith(("manims/", "maniml/"))}
-    if kind == "platform":
-        if len(binaries) != 1 or not next(iter(binaries)).startswith("manims/web/manims_lyon_fill"):
-            raise SystemExit(f"{path}: expected exactly one packaged Lyon helper")
-    elif binaries:
-        raise SystemExit(f"{path}: unexpected libraries in the universal wheel {binaries}")
+    if binaries:
+        raise SystemExit(f"{path}: the wheel carries no compiled code, found {sorted(binaries)}")
     leaked.update(n for n in files if n in RETIRED_ASSETS or n.startswith(RETIRED_PREFIXES))
     if leaked:
         raise SystemExit(f"{path}: unexpected files {sorted(leaked)[:5]}")
     if required_licenses - licenses:
         raise SystemExit(f"{path}: missing license notices {sorted(required_licenses - licenses)}")
-    return kind, str(version), files
 
-
-NATIVE_CHECK = r'''
-import importlib.util
-import pathlib
-import sys
-import numpy as np
-module_path = pathlib.Path(sys.argv[1]).resolve() / "manims/web/triangle_geometry.py"
-spec = importlib.util.spec_from_file_location("wheel_triangle_geometry", module_path)
-module = importlib.util.module_from_spec(spec)
-sys.modules[spec.name] = module
-spec.loader.exec_module(module)
-tessellator = module.LyonFillTessellator()
-assert pathlib.Path(tessellator.library_path).parent == module_path.parent
-points = np.array([[0,0],[2,0],[4,0],[4,2],[4,4],[2,4],[0,4],[0,2],[0,0]], dtype=float)
-points.flags.writeable = False
-for width, expected in ((0,16), (1,24.5)):
-    mesh = tessellator.tessellate([points], border_width=width)
-    triangles = mesh.positions[mesh.indices.reshape(-1,3)].astype(float)
-    ab = triangles[:,1] - triangles[:,0]
-    ac = triangles[:,2] - triangles[:,0]
-    area = np.abs(ab[:,0] * ac[:,1] - ab[:,1] * ac[:,0]).sum() / 2
-    assert abs(area - expected) < 1e-5, (area,expected)
-print("extracted packaged Lyon loader: fill and border OK")
-'''
 
 WGPU_CHECK = r'''
 import importlib.abc
@@ -262,77 +233,48 @@ shape = Circle(radius=.9, fill_color="#FF0000", fill_opacity=.5,
 fields = ("point", "fill_rgba", "fill_border_width", "stroke_rgba", "stroke_width")
 source = [shape.data[name].tobytes() for name in fields]
 phase_b = ("patches", "nets", "gpu")
-phase_a = ("meshes", "grids", "off")
 
-
-def check_stack(camera, expected):
-    cache = camera._geometry_cache
-    actual = (cache.fill_generator, cache.surface_generator, cache.program_mode)
-    assert actual == expected, (actual, expected)
-
-
-def check_gpu(expected):
-    gpu = Camera(resolution=(256, 144), background_opacity=0)
-    try:
-        gpu.capture(shape)
-        check_stack(gpu, expected)
-        assert gpu._geometry_cache.border_generator == "gpu"
-        # Phase B can generate borders directly from path rows. Only the
-        # mesh path needs a separate border source buffer and Lyon helper.
-        if expected == phase_a:
-            assert gpu._renderer._border_sources and gpu._renderer._border_outputs
-            assert "border_compute" in gpu._renderer._modules
-            helper = pathlib.Path(gpu._geometry_cache.triangle_tessellator.library_path).resolve()
-            assert helper.parent == root / "manims/web", helper
-
-        pixels = np.array(gpu.get_image())
-        assert pixels.shape == (144, 256, 4), pixels.shape
-        np.testing.assert_allclose(pixels[72, 128], [255, 0, 0, 128], rtol=0, atol=1)
-        np.testing.assert_array_equal(pixels[0, 0], [0, 0, 0, 0])
-
-        # Both paths must produce visible border coverage.
-        gpu.capture(shape.copy().set_fill(border_width=0))
-        interior = np.asarray(gpu.get_image())
-        added_coverage = pixels[..., 3].astype(int) - interior[..., 3].astype(int)
-        assert np.count_nonzero(added_coverage > 16) > 20, added_coverage.max()
-        if expected == phase_a:
-            assert not gpu._renderer._border_sources and not gpu._renderer._border_outputs
-        assert [shape.data[name].tobytes() for name in fields] == source
-        return pixels
-    finally:
-        gpu.release()
-
-
-check_gpu(phase_b)
-print("extracted packaged default WebGPU (Phase B): borders, straight alpha and source retention OK")
-
-# Native capture reads the stack switches directly. Use the same mesh fill
-# for both captures so only the border generator differs.
-os.environ["MANIMS_FILL"], os.environ["MANIMS_SURFACE"], os.environ["MANIMS_PROGRAMS"] = phase_a
-pixels = check_gpu(phase_a)
-os.environ["MANIMS_BORDER_GENERATOR"] = "cpu"
-cpu = Camera(resolution=(256, 144), background_opacity=0)
+gpu = Camera(resolution=(256, 144), background_opacity=0)
 try:
-    cpu.capture(shape)
-    check_stack(cpu, phase_a)
-    reference = np.asarray(cpu.get_image())
-    assert cpu._geometry_cache.border_generator == "cpu"
-    assert not cpu._renderer._border_sources and not cpu._renderer._border_outputs
-    np.testing.assert_allclose(pixels, reference, rtol=0, atol=1)
+    gpu.capture(shape)
+    cache = gpu._geometry_cache
+    actual = (cache.fill_generator, cache.surface_generator, cache.program_mode)
+    assert actual == phase_b, actual
+    assert cache.border_generator == "gpu"
+    assert cache.triangle_tessellator.library_path is None
+    pixels = np.array(gpu.get_image())
+    assert pixels.shape == (144, 256, 4), pixels.shape
+    np.testing.assert_allclose(pixels[72, 128], [255, 0, 0, 128], rtol=0, atol=1)
+    np.testing.assert_array_equal(pixels[0, 0], [0, 0, 0, 0])
+    gpu.capture(shape.copy().set_fill(border_width=0))
+    interior = np.asarray(gpu.get_image())
+    added_coverage = pixels[..., 3].astype(int) - interior[..., 3].astype(int)
+    assert np.count_nonzero(added_coverage > 16) > 20, added_coverage.max()
     assert [shape.data[name].tobytes() for name in fields] == source
 finally:
-    cpu.release()
+    gpu.release()
+print("extracted wheel, default WebGPU (Phase B): borders, straight alpha and source retention OK")
+
+# The wheel carries no Lyon helper: a mesh fill says so instead of drawing.
+from manims.web.triangle_geometry import TessellationError
+os.environ["MANIMS_FILL"] = "meshes"
+meshes = Camera(resolution=(256, 144), background_opacity=0)
+try:
+    meshes.capture(shape)
+except TessellationError as error:
+    assert "tools/lyon_fill/build.py" in str(error), error
+else:
+    raise AssertionError("a mesh fill drew with no Lyon helper")
+finally:
+    meshes.release()
 assert not any(name.split(".")[0] in ("tests", "benchmarks") for name in sys.modules)
-maximum = np.abs(pixels.astype(int) - reference.astype(int)).max()
-print(f"extracted packaged WebGPU (Phase A): GPU/CPU border max RGBA difference {maximum}")
+print("extracted wheel: a mesh fill names the helper it lacks")
 '''
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("paths", nargs="*", help="distribution directory, wheel path or glob (default dist/packages/)")
-    parser.add_argument("--universal-only", action="store_true", help="allow the platform wheel to be absent")
-    parser.add_argument("--load-native", action="store_true", help="exercise the packaged Lyon helper")
     parser.add_argument("--load-wgpu", action="store_true", help="capture native WebGPU frames")
     args = parser.parse_intermixed_args()
     paths = set()
@@ -347,49 +289,23 @@ def main() -> None:
             else:
                 paths.add(path)
 
-    wheels = {}
-    versions = set()
-    contents = {}
-    for path in sorted(paths):
-        kind, version, files = check_wheel(path)
-        if kind == "platform":
-            kind = path.name.removesuffix(".whl").split("-")[-1]
-        if kind in wheels:
-            parser.error(f"multiple {kind} wheels: {wheels[kind]}, {path}")
-        wheels[kind] = path
-        contents[kind] = files
-        versions.add(version)
-    if "universal" not in wheels:
-        parser.error("expected the universal manims wheel")
-    platforms = sorted(wheels.keys() - {"universal"})
-    if not platforms and not args.universal_only:
-        parser.error("expected a wheel carrying the Lyon helper")
-    if len(versions) != 1:
-        parser.error(f"wheel versions disagree: {sorted(versions)}")
-    # One project: every wheel is the same package, and only the helper differs.
-    for platform in platforms:
-        differing = {n for n in contents[platform] ^ contents["universal"]
-                     if not n.startswith("manims/web/manims_lyon_fill")}
-        if differing:
-            parser.error(f"{platform} and the universal wheel differ in {sorted(differing)[:5]}")
+    if len(paths) != 1:
+        parser.error(f"expected exactly one manims wheel, found {sorted(map(str, paths))}")
+    wheel_path = next(iter(paths))
+    check_wheel(wheel_path)
 
-    if args.load_native or args.load_wgpu:
-        if not platforms:
-            parser.error("native checks need a wheel carrying the Lyon helper")
+    if args.load_wgpu:
         # Run outside the checkout, with no requested renderer or helper path
-        # inherited from the host. Only this machine's wheel can load here.
+        # inherited from the host.
         environment = {key: value for key, value in os.environ.items()
                        if not key.startswith(("MANIMS_", "MANIML_"))}
         with TemporaryDirectory(prefix="manims-wheels-") as directory:
-            with ZipFile(wheels[platforms[0]]) as wheel:
+            with ZipFile(wheel_path) as wheel:
                 wheel.extractall(directory)
-            for enabled, program in ((args.load_native, NATIVE_CHECK),
-                                     (args.load_wgpu, WGPU_CHECK)):
-                if enabled:
-                    subprocess.run([sys.executable, "-I", "-c", program, directory],
-                                   cwd=directory, env=environment, check=True)
+            subprocess.run([sys.executable, "-I", "-c", WGPU_CHECK, directory],
+                           cwd=directory, env=environment, check=True)
 
-    print("wheel contents OK:", *wheels.values())
+    print("wheel contents OK:", wheel_path)
 
 
 if __name__ == "__main__":

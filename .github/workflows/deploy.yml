@@ -46,16 +46,9 @@ jobs:
         with:
           version: "0.12.5"
           enable-cache: true
-      - name: Set up the pinned native-helper toolchain
-        run: |
-          rustup toolchain install 1.97.0 --profile minimal
-          rustup default 1.97.0
-      # The package the bundle carries, with the Lyon helper compiled in
-      # place (manims/web/manims_lyon_fill.*.so): uv cannot build it on a
-      # user's machine, so it ships built. The engine's dependencies are
-      # not needed here; the app installs them on its first launch.
-      - name: Build the Lyon helper into the package
-        run: uv sync --locked --no-dev
+      # The bundle carries the manims package as it is in the checkout:
+      # nothing in it is compiled, and the app installs the engine's
+      # dependencies on its first launch.
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7
         with:
           node-version: 22

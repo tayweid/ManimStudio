@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   notebook-text:
-    name: The basic install, without the studio extra or Rust
+    name: The basic install, without the studio extra
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -24,10 +24,10 @@ jobs:
       - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7 # v10.2.0
         with:
           version: "0.12.5"
-      - name: Build the universal wheel, which compiles nothing
+      - name: Build the wheel, which compiles nothing
         run: |
-          MANIMS_UNIVERSAL=1 uv build --wheel --out-dir dist/packages
-          uv run --no-project --python 3.13 --with packaging python tests/check_wheel.py --universal-only dist/packages
+          uv build --wheel --out-dir dist/packages
+          uv run --no-project --python 3.13 --with packaging python tests/check_wheel.py dist/packages
       - name: Install and test outside the source tree
         run: |
           uv venv --python 3.13 --seed "$RUNNER_TEMP/basic"
@@ -64,13 +64,18 @@ jobs:
           version: "0.12.5"
           enable-cache: true
 
-      - name: Set up the pinned native-helper toolchain
+      - name: Set up the pinned toolchain for the tests' Lyon helper
         run: |
           rustup toolchain install 1.97.0 --profile minimal
           rustup default 1.97.0
 
       - name: Install locked development environment
         run: uv sync --locked
+
+      # The package ships no compiled code; Phase A, the tests' reference,
+      # needs this helper, which tests/__init__.py then finds.
+      - name: Build the tests' Lyon helper
+        run: uv run --locked python tools/lyon_fill/build.py
 
       - name: Compile Python sources
         run: uv run --locked python -m compileall -q manims tests
@@ -168,16 +173,14 @@ jobs:
       - name: Build and inspect distributions
         run: |
           uv build --out-dir dist/packages
-          MANIMS_UNIVERSAL=1 uv build --wheel --out-dir dist/packages
           uv run --locked python -m twine check --strict dist/packages/*
-          uv run --locked python tests/check_wheel.py --load-native dist/packages
+          uv run --locked python tests/check_wheel.py dist/packages
 
       - name: Install the Studio extra in a fresh environment
         run: |
           uv venv --python ${{ matrix.python }} --seed "$RUNNER_TEMP/studio"
           python="$RUNNER_TEMP/studio/bin/python"
-          # By name, as from PyPI: pip takes this platform's wheel, with the
-          # Lyon helper, over the universal one beside it.
+          # By name, as from PyPI.
           "$python" -m pip install --find-links dist/packages --only-binary manims 'manims[studio]'
           cd "$RUNNER_TEMP"
           "$python" -m pip check
@@ -216,13 +219,16 @@ jobs:
           version: "0.12.5"
           enable-cache: true
 
-      - name: Set up the pinned native-helper toolchain
+      - name: Set up the pinned toolchain for the tests' Lyon helper
         run: |
           rustup toolchain install 1.97.0 --profile minimal
           rustup default 1.97.0
 
       - name: Install manims
         run: uv sync --locked --no-dev --extra studio
+
+      - name: Build the tests' Lyon helper
+        run: uv run --locked --no-dev python tools/lyon_fill/build.py
 
       - name: Run logic and headless integration tests
         run: >-

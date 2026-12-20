@@ -104,8 +104,7 @@ class WebExportE2E(unittest.TestCase):
 
 
 def _require_lyon():
-    from manims.web.triangle_geometry import _packaged_library
-    if not os.environ.get("MANIMS_LYON_LIBRARY") and _packaged_library() is None:
+    if not os.environ.get("MANIMS_LYON_LIBRARY"):
         raise unittest.SkipTest("build or install the Lyon helper for triangle export")
 
 

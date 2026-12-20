@@ -15,7 +15,6 @@ import numpy as np
 
 from manims.web.triangle_geometry import (
     LyonFillTessellator, TessellationError, TessellationLimitError,
-    _packaged_library,
 )
 
 
@@ -51,8 +50,7 @@ def strict_coverage(mesh, samples, *, epsilon=1e-7):
 
 class OptionalLyonLoading(unittest.TestCase):
     def test_missing_library_has_explicit_opt_in_message(self):
-        with patch.dict(os.environ, {}, clear=True), patch(
-                "manims.web.triangle_geometry._packaged_library", return_value=None):
+        with patch.dict(os.environ, {}, clear=True):
             with self.assertRaisesRegex(TessellationError, "MANIMS_LYON_LIBRARY"):
                 LyonFillTessellator()
 
@@ -63,8 +61,7 @@ class OptionalLyonLoading(unittest.TestCase):
         from manims import Circle, Scene, Square
         from manims.web.geometry import GeometryCache, serialize_scene
 
-        with patch.dict(os.environ, {}, clear=True), patch(
-                "manims.web.triangle_geometry._packaged_library", return_value=None):
+        with patch.dict(os.environ, {}, clear=True):
             lazy = LyonFillTessellator(lazy=True)
             with self.assertRaisesRegex(TessellationError, "MANIMS_FILL=meshes"):
                 lazy.tessellate([np.array([[0, 0], [1, 0], [0, 1]], dtype="f4")])
@@ -78,21 +75,18 @@ class OptionalLyonLoading(unittest.TestCase):
             finally:
                 scene.camera.release()
 
-    def test_packaged_abi_suffix_discovery_and_ambiguity(self):
+    def test_nothing_in_the_package_is_looked_for(self):
+        """The package ships no helper and finds none on its own: a file
+        beside the module is not loaded, only one that is named."""
         with TemporaryDirectory() as folder:
-            module = Path(folder) / "triangle_geometry.py"
-            with patch("manims.web.triangle_geometry.__file__", str(module)):
-                self.assertIsNone(_packaged_library())
-                binary = Path(folder) / "manims_lyon_fill.abi3.so"
-                binary.touch()
-                self.assertEqual(_packaged_library(), binary)
-                (Path(folder) / "manims_lyon_fill.dylib").touch()
-                with self.assertRaisesRegex(TessellationError, "Multiple packaged"):
-                    _packaged_library()
+            (Path(folder) / "manims_lyon_fill.abi3.so").touch()
+            with patch("manims.web.triangle_geometry.__file__", str(Path(folder) / "triangle_geometry.py")), \
+                    patch.dict(os.environ, {}, clear=True):
+                self.assertIsNone(LyonFillTessellator(lazy=True).library_path)
 
 
-@unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY") or _packaged_library(),
-                     "Lyon helper is neither packaged nor explicitly built")
+@unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY"),
+                     "the Lyon helper is not built (python tools/lyon_fill/build.py)")
 class LyonFillGeometry(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

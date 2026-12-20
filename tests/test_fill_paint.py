@@ -8,7 +8,7 @@ import numpy as np
 from scipy.interpolate import RBFInterpolator
 
 from manims.web.fill_paint import build_paint, evaluate_paint, PAINT_EPSILON
-from manims.web.triangle_geometry import TessellationError, TessellationLimitError, _packaged_library
+from manims.web.triangle_geometry import TessellationError, TessellationLimitError
 
 # Writes into public arrays directly to prove the byte comparison sees it:
 # the MANIMS_RENDER_CACHE=bytes policy (see tests/test_render_cache_revision.py).
@@ -94,7 +94,7 @@ class FillPaint(unittest.TestCase):
             build_paint(points, colors)
 
 
-@unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY") or _packaged_library(), "Lyon helper unavailable")
+@unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY"), "Lyon helper unavailable")
 class FillPaintScene(unittest.TestCase):
     @bytes_policy
     def test_paint_refresh_reuses_connectivity_and_refinement_preserves_field(self):

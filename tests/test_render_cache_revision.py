@@ -19,7 +19,7 @@ from manims.web import border_geometry, triangle_scene
 from manims.web.border_geometry import BorderSource, RenderCacheStale, render_cache_policy
 from manims.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
 from manims.web.gpu_border_geometry import BorderRecipeCache
-from manims.web.triangle_geometry import LyonFillTessellator, _packaged_library
+from manims.web.triangle_geometry import LyonFillTessellator
 from manims.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
 from tests.renderer_fixtures import build_scene
 from tests.test_border_geometry import UNIFORMS
@@ -109,8 +109,8 @@ class BorderSourceRevision(unittest.TestCase):
         self.assertIsNot(BorderSource.read(custom, UNIFORMS, previous=first, trusted=True), first)
 
 
-@unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY") or _packaged_library(),
-                     "Lyon helper is neither packaged nor explicitly built")
+@unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY"),
+                     "the Lyon helper is not built (python tools/lyon_fill/build.py)")
 class MeshCacheRevision(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -273,8 +273,8 @@ class ZoomStepLeftovers(unittest.TestCase):
         self.assertEqual(cache.source_updates, 1)
 
 
-@unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY") or _packaged_library(),
-                     "Lyon helper is neither packaged nor explicitly built")
+@unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY"),
+                     "the Lyon helper is not built (python tools/lyon_fill/build.py)")
 class BatchedProjectionBounds(unittest.TestCase):
     def test_batched_bounds_equal_the_per_entry_bounds(self):
         from manims.web.triangle_scene import _batched_projection_errors, _projection_state

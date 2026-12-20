@@ -40,17 +40,15 @@ jobs:
       - name: Audit locked dependencies
         run: uv audit --locked
 
-      # One project, three files: the source, this Mac's wheel with the
-      # Lyon helper compiled in, and the universal wheel without it.
+      # One project, two files: the source and the one wheel, which every
+      # platform installs and which carries no compiled code.
       - name: Build the manims distributions
-        run: |
-          uv build --out-dir dist/packages
-          MANIMS_UNIVERSAL=1 uv build --wheel --out-dir dist/packages
+        run: uv build --out-dir dist/packages
 
       - name: Inspect the candidates
         run: |
           uv run --locked python -m twine check --strict dist/packages/*
-          uv run --locked python tests/check_wheel.py --load-native dist/packages
+          uv run --locked python tests/check_wheel.py dist/packages
 
       - name: Set up Node for Pyodide tests
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7

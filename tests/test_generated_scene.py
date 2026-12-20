@@ -20,7 +20,7 @@ from manims.mobject.types.image_mobject import ImageMobject
 from manims.mobject.types.surface import Surface, TexturedSurface
 from manims.web.generated_geometry import serialize_generated_frame
 from manims.web.geometry import GeometryCache, _jsonable, parse_geometry_message, serialize_scene
-from manims.web.triangle_geometry import LyonFillTessellator, _packaged_library
+from manims.web.triangle_geometry import LyonFillTessellator
 from manims.web.triangle_scene import (
     LeafContext, TriangleFrame, TriangleMeshCache, UnsupportedPrototype, _border_hull, draw_order,
     mesh_mobject, planar_coordinates, prepare_leaf, prepare_triangle_frame, projection_scale_bound,
@@ -45,8 +45,8 @@ def draw_bounds(draw):
                      draw.vertices["point"][:, :2].max(axis=0)])
 
 
-@unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY") or _packaged_library(),
-                     "Lyon helper is neither packaged nor explicitly built")
+@unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY"),
+                     "the Lyon helper is not built (python tools/lyon_fill/build.py)")
 class GeneratedSceneGeometry(unittest.TestCase):
     def setUp(self):
         self.tessellator = LyonFillTessellator()

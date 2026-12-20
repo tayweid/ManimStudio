@@ -86,7 +86,7 @@ from manims.web.geometry import (
     FULL_FRAME_FORMAT_VERSION, POLYLINE_FACTOR, GeometryCache, _jsonable, _stroke_sqrt_area, _stroke_verts,
     _stroke_verts_at, expand_delta, parse_geometry_message, serialize_scene,
 )
-from manims.web.triangle_geometry import LyonFillTessellator, _packaged_library
+from manims.web.triangle_geometry import LyonFillTessellator
 from tests.renderer_fixtures import build_scene, renderer_cases
 from tests.renderer_quality_fixtures import QualityFixtureUnavailable, quality_cases
 
@@ -122,8 +122,8 @@ def play_frames(count):
     the first, the landing state is the last."""
     return sorted({round(k * (count - 1) / 9) for k in range(10)})
 
-requires_lyon = unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY") or _packaged_library(),
-                                    "Lyon helper is neither packaged nor explicitly built")
+requires_lyon = unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY"),
+                                    "the Lyon helper is not built (python tools/lyon_fill/build.py)")
 
 
 def recording():

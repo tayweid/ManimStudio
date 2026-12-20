@@ -36,22 +36,20 @@ and equations, displayed as SVG, with no GPU, Rust, TeX or Node.
 `manims[studio]` adds the dependencies animation needs (the WebGPU
 renderer, the viewer's socket, sound, Pango, Earcut); it adds no code.
 
-A release is three files:
+A release is two files:
 
 | File | Who gets it |
 | --- | --- |
-| `manims-X-py3-none-any.whl` | Every Python no platform wheel matches, and browser Python. No compiled code. |
-| `manims-X-py3-none-macosx_11_0_arm64.whl` | pip on an Apple silicon Mac. The same package plus the Lyon mesh helper, built in CI, so nobody installing needs Rust. |
-| `manims-X.tar.gz` | The source. Building it compiles the helper and needs Rust. |
+| `manims-X-py3-none-any.whl` | Every installer, on every platform, and browser Python. No compiled code. |
+| `manims-X.tar.gz` | The source. Building it compiles nothing. |
 
-The helper is a C library that makes Phase A's fill meshes, loaded
-through ctypes when the first mesh is asked for. Stills never touch it,
-and neither does the default renderer, which fills on the GPU: with the
-helper hidden a 2D and a 3D scene render pixel for pixel the same. So
-`manims[studio]` from the universal wheel animates on any platform
-`wgpu` supports, and only Phase A and `MANIMS_FILL=meshes` name the
-missing helper. The release builds it for Apple silicon, where the app
-runs; add a platform's wheel by building on it (below).
+The default renderer fills on the GPU, so `manims[studio]` animates on any
+platform `wgpu` supports. Phase A's fill meshes and the CPU border
+generator, the references the tests compare it with, need the Lyon helper,
+a C library loaded through ctypes. It is not shipped (2026-12-19):
+`python tools/lyon_fill/build.py` builds it into `tests/lyon/` for a
+checkout's tests and benchmarks, and an installed copy asked for a mesh
+(`MANIMS_FILL=meshes`, the Phase A selection) says so and draws nothing.
 
 [Browser Python](https://micropip.pyodide.org/en/stable/project/api.html)
 installs the universal wheel. `quickjs-ng`, which runs the bundled MathJax
@@ -62,24 +60,22 @@ the same.
 
 ## Build the packages locally
 
-Use an empty `dist/packages/` for each candidate. `setup.py` declares the
-helper; `MANIMS_UNIVERSAL=1` leaves it out.
+Use an empty `dist/packages/` for each candidate.
 
 ```sh
 uv sync --locked
-uv build --out-dir dist/packages                              # source and this platform's wheel
-MANIMS_UNIVERSAL=1 uv build --wheel --out-dir dist/packages   # the universal wheel
+uv build --out-dir dist/packages          # the source and the wheel
 .venv/bin/python -m twine check --strict dist/packages/*
-.venv/bin/python tests/check_wheel.py --load-native --load-wgpu dist/packages
+.venv/bin/python tests/check_wheel.py --load-wgpu dist/packages
 ```
 
-The wheel check holds the two wheels to the same files but for the
-helper, the dependencies and extras to what installers will resolve, and
-ManimPango and QuickJS to the app's lock.
+The wheel check holds the wheel to its files and to carrying nothing
+compiled, the dependencies and extras to what installers will resolve, and
+ManimPango and QuickJS to the app's lock; `--load-wgpu` draws from the
+extracted wheel and has a mesh fill name the helper it lacks.
 
 Smoke-test the artifacts outside the checkout. pip resolves the
-remaining dependencies, and by name takes the platform wheel where one
-matches.
+remaining dependencies.
 
 ```sh
 repo="$PWD"

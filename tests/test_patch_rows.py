@@ -31,7 +31,7 @@ from manims.web.triangle_geometry import LyonFillTessellator
 from manims.web.triangle_scene import TriangleMeshCache, UnsupportedPrototype, prepare_triangle_frame
 from tests.renderer_fixtures import build_scene, closed_contours, renderer_cases
 
-HAVE_LYON = bool(os.environ.get("MANIMS_LYON_LIBRARY")) or importlib.util.find_spec("manims.web.manims_lyon_fill")
+HAVE_LYON = bool(os.environ.get("MANIMS_LYON_LIBRARY"))
 no_mesh = patch("manims.web.triangle_scene._generate_mesh",
                 side_effect=AssertionError("the patch fill generated a mesh"))
 # The words of a curve record the border stage and the patch fill read. The

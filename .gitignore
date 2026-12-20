@@ -144,3 +144,7 @@ app/build/
 
 # The Claerbout shell, pinned in package.json
 node_modules/
+
+# The Lyon helper the tests build for their Phase A reference
+# (tools/lyon_fill/build.py); the package ships no compiled code.
+tests/lyon/

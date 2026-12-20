@@ -24,6 +24,11 @@ interfaces may still change before the first public release.
 
 ### Removed
 
+- The Lyon mesh helper is no longer shipped, and with it the platform
+  wheel and the Rust build: `manims` is one wheel for every platform and
+  installs from source with no toolchain. Phase A (`MANIMS_FILL=meshes`,
+  `MANIMS_BORDER_GENERATOR=cpu`) is now the test suite's reference only;
+  `python tools/lyon_fill/build.py` builds its helper in a checkout.
 - The OpenGL reference renderer is gone from the package: `NativeGLCamera`,
   `NativeGLThreeDCamera`, `ShaderWrapper`, the GLSL shaders and the `gl`
   extra. Everything draws with WebGPU. Install with `uv sync` (no

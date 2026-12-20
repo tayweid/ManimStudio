@@ -5,6 +5,33 @@ deleted — with the reasoning, so none of it gets re-litigated by
 accident. The forward roadmap lives in `TODO.md`; the architecture as
 it stands lives in `CLAUDE.md`. Commit messages carry the finer grain.
 
+## The Lyon helper is the tests' (2026-12-19)
+
+The package ships no compiled code. The Lyon helper (Rust, a C ABI through
+ctypes) made Phase A's fill meshes and the CPU border generator; it was
+the one thing that made a build need Rust, a release need a wheel per
+platform, and the app's deploy compile on its runner. Phase B, the default
+since 2026-10-07, needs none of it, and Taylor has used nothing else since
+("ive used Phase B heavily this fall. it's all i've used since it was
+built"); the course's 25 episodes draw through it within 0.0008% of Phase
+A's pixels. So Phase A stays as what it is good for, an independent
+reference (a sweep against it found four Phase B faults this same day),
+and stops being something an installed copy can select.
+
+Stage 1, done here: `setup.py`, `MANIFEST.in`, setuptools-rust and the
+platform wheel are gone; `tools/lyon_fill/build.py` builds the helper into
+`tests/lyon/` (ignored), `tests/__init__.py` names it for a test run, and
+the loader takes only a named helper (`library_path`,
+`MANIMS_LYON_LIBRARY`), never one it finds beside itself. An installed
+copy asked for a mesh raises `TessellationError` saying so. Stage 2,
+carving the mesh branches out of the serializer and the retained frame
+into `tests/` (about 170 places, 57 test and benchmark files), is not
+done and may not be worth it: it removes inert Python from the wheel and
+nothing a user sees.
+
+Taylor: "moving Phase A to tests and not shipped is the right move", and
+"ok go ahead with stage 1, if you think its safe".
+
 ## The package has no GL (2026-12-19)
 
 `NativeGLCamera`, `ShaderWrapper`/`VShaderWrapper`, `gl_shaders.py`, the 28

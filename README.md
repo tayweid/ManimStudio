@@ -37,18 +37,13 @@ covers packaging and browser Python.
 
 ### Trying an unpublished version
 
-To install from GitHub without a Rust toolchain, use a fresh Python
-3.11–3.14 environment with Git and uv, and build the universal wheel.
-Skip the first line if you already have a checkout.
+To install from GitHub, use a fresh Python 3.11–3.14 environment with Git:
 
 ```sh
-git clone --depth 1 https://github.com/tayweid/ManimStudio.git
-MANIMS_UNIVERSAL=1 uv build --wheel --out-dir wheels ManimStudio
-python -m pip install wheels/manims-*-py3-none-any.whl
+python -m pip install "git+https://github.com/tayweid/ManimStudio.git"
 ```
 
-Installing the repository root with `pip install git+…` also compiles
-the mesh helper animation uses, which needs Rust.
+Nothing is compiled: the package is Python and its assets.
 
 ### ManimStudio for animation
 
@@ -74,13 +69,11 @@ installs a Python of its own with [uv](https://docs.astral.sh/uv/) on first
 launch and never touches a Python already on the machine. Everything here
 goes through uv; there is no pip step and nothing from Homebrew.
 
-Installing from source builds a small Rust helper for vector-fill meshes.
-Install the Rust toolchain through [rustup](https://rustup.rs/) and Apple's
-Command Line Tools (`xcode-select --install`) first. The tested toolchain is
-Rust 1.97.0; `cargo` must be on your `PATH`. The build uses the checked-in
-Cargo lockfile and may download its pinned dependencies. The app's bundle
-carries this helper prebuilt, so the app needs no Rust toolchain; importing
-ManimStudio or rendering a scene never compiles it.
+Nothing in ManimStudio is compiled, so installing from source needs no
+toolchain. The test suite compares the renderer with an older one whose
+fill meshes come from a small Rust helper; `python tools/lyon_fill/build.py`
+builds it for the tests (Rust 1.97.0 through [rustup](https://rustup.rs/)),
+and nothing else uses it.
 
 Phase A is the default for the browser, movie rendering and checkpoint
 images. The viewer's **Scene renderer** menu also offers **Original 2D**, so

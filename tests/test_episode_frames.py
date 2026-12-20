@@ -17,10 +17,9 @@ from PIL import Image
 from benchmarks import episode_frames, gpu_borders
 from benchmarks.generated_output import StageObserver
 from benchmarks.gpu_borders import gpu_columns
-from manims.web.triangle_geometry import _packaged_library
 
-requires_lyon = unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY") or _packaged_library(),
-                                    "Lyon helper is neither packaged nor explicitly built")
+requires_lyon = unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY"),
+                                    "the Lyon helper is not built (python tools/lyon_fill/build.py)")
 
 
 def checkpoints(count, stops=(), run_time=None):

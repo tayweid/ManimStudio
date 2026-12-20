@@ -14,10 +14,9 @@ from unittest.mock import patch
 
 from benchmarks import episode_frames, play_frames
 from benchmarks.browser_frames import replay_rounds
-from manims.web.triangle_geometry import _packaged_library
 
-requires_lyon = unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY") or _packaged_library(),
-                                    "Lyon helper is neither packaged nor explicitly built")
+requires_lyon = unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY"),
+                                    "the Lyon helper is not built (python tools/lyon_fill/build.py)")
 
 # A path without fill created while a filled square moves: under strokes
 # the ring is a program (docs/phase_b4_plan.md, B5.3), the square the CPU's.

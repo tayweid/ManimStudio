@@ -71,17 +71,6 @@ def _limit(value: int, maximum: int, name: str) -> int:
     return int(value)
 
 
-def _packaged_library() -> Path | None:
-    """Locate setuptools-rust's NoBinding artifact, including ABI suffixes."""
-    folder = Path(__file__).parent
-    candidates = sorted({candidate for extension in ("so", "pyd", "dylib")
-                         for candidate in folder.glob(f"manims_lyon_fill*.{extension}")
-                         if candidate.is_file()})
-    if len(candidates) > 1:
-        raise TessellationError("Multiple packaged Lyon helpers; select MANIMS_LYON_LIBRARY explicitly")
-    return candidates[0] if candidates else None
-
-
 class LyonFillTessellator:
     """A reusable loader for the pinned, Python-version-independent C ABI.
 
@@ -96,8 +85,7 @@ class LyonFillTessellator:
         asks for none, so it runs where no helper was built."""
         # Named now, loaded later: the path is part of what a geometry cache
         # keys its meshes by, so it must not change when the load happens.
-        selected = (library_path or os.environ.get("MANIMS_LYON_LIBRARY")
-                    or _packaged_library())
+        selected = library_path or os.environ.get("MANIMS_LYON_LIBRARY")
         self.library_path = str(Path(selected).resolve()) if selected else None
         self._library = None
         if not lazy:
@@ -106,11 +94,11 @@ class LyonFillTessellator:
     def _load(self) -> None:
         if not self.library_path:
             raise TessellationError(
-                "A fill mesh needs the Lyon helper, which this install does not "
-                "carry (the universal wheel has no compiled code). The default "
-                "renderer needs none: this is Phase A or MANIMS_FILL=meshes. "
-                "Install manims from a wheel built for this platform, or build "
-                "tools/lyon_fill and pass library_path or set MANIMS_LYON_LIBRARY."
+                "A fill mesh needs the Lyon helper, which manims does not ship: the "
+                "default renderer fills on the GPU and needs none. This is Phase A "
+                "or MANIMS_FILL=meshes, the tests' reference. In a checkout, build "
+                "it with python tools/lyon_fill/build.py and pass library_path or "
+                "set MANIMS_LYON_LIBRARY to the file it prints."
             )
         self.library_path = str(Path(self.library_path).resolve(strict=True))
         self._library = ctypes.CDLL(self.library_path)

@@ -6,14 +6,14 @@ for uniform fill borders, its stroke tessellator followed by a fill union.
 Existing direct strokes remain separate.
 
 The C ABI has no Python binding code and uses Python's standard `ctypes` module
-plus the project's existing NumPy dependency. It is loaded from a platform
-binary built by setuptools-rust. Git, editable and
-source-distribution installs require Rust/Cargo and the platform linker at
-build time. A prebuilt compatible wheel includes the helper and its license
-notices. No build occurs at import or render time. A WASM binding is separate work.
-No helper binary, Cargo cache, or target directory belongs in the repository.
+plus the project's existing NumPy dependency. Since 2026-12-19 the package
+does not ship it: it is the test suite's, for the Phase A reference. Build
+it for the tests with `python tools/lyon_fill/build.py`, which puts it at
+`tests/lyon/` where `tests/__init__.py` finds it. No build occurs at
+install, import or render time. No helper binary, Cargo cache, or target
+directory belongs in the repository.
 
-From the repository root, build with an existing Rust toolchain:
+Or by hand, from the repository root, with an existing Rust toolchain:
 
 ```sh
 CARGO_HOME=/private/tmp/manims-triangle-cargo \

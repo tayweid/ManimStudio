@@ -436,7 +436,7 @@ with the orbit gesture (CHANGELOG, "The viewer"; the demo is
 - **ManimStudio.app** (`docs/app_plan.md`, `docs/claerbout_experiment.md`):
   on the Claerbout shell since 2026-10-01 (`app/manims.json`; the launcher
   script of 2026-09-29 is retired). The deploy (`.github/workflows/deploy.yml`,
-  2026-10-01) builds the app on a GitHub Mac with the Lyon helper and
+  2026-10-01) builds the app on a GitHub Mac and
   publishes it beside the site with the install line and `latest.json`,
   as Knuth's and Plass's deploys do, and the app updates itself from
   there. The agent and the PWA (`manims agent`, the landing page's install

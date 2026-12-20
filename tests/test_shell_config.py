@@ -2,7 +2,7 @@
 
 The shell builds ManimStudio.app from it (docs/claerbout_experiment.md). What
 it names must exist, and what it installs must be what manims declares: the
-bundle carries the manims package itself (with the Lyon helper prebuilt),
+bundle carries the manims package itself (nothing in it is compiled),
 so `requirements` is the dependency list, and nothing else.
 """
 

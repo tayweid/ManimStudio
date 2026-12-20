@@ -5,7 +5,6 @@ MANIMS_TEST_GPU=1, pixels against the CPU path at several alphas; under
 MANIMS_PROGRAMS=strokes (docs/phase_b4_plan.md, B5.3) on Phase A too."""
 
 import copy
-import importlib.util
 import os
 import unittest
 from unittest.mock import patch
@@ -28,7 +27,7 @@ from manims.web.triangle_geometry import LyonFillTessellator
 from manims.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
 from tests.renderer_fixtures import build_scene
 
-HAVE_LYON = bool(os.environ.get("MANIMS_LYON_LIBRARY")) or importlib.util.find_spec("manims.web.manims_lyon_fill")
+HAVE_LYON = bool(os.environ.get("MANIMS_LYON_LIBRARY"))
 # The CPU path the blends are held to packs its curve records on the CPU
 # (MANIMS_PATCH_SOURCE=records, stated since B5.6 made rows the default
 # wherever patches are drawn), so a fault in row_finalize.wgsl, which

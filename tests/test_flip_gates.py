@@ -15,11 +15,10 @@ from unittest.mock import patch
 import numpy as np
 
 from benchmarks import browser_frames, episode_frames, flip_gates, gpu_borders, play_frames
-from manims.web.triangle_geometry import _packaged_library
 from tests import surface_fixtures
 
-requires_lyon = unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY") or _packaged_library(),
-                                    "Lyon helper is neither packaged nor explicitly built")
+requires_lyon = unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY"),
+                                    "the Lyon helper is not built (python tools/lyon_fill/build.py)")
 
 
 class Stacks(unittest.TestCase):

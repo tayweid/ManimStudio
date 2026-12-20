@@ -17,7 +17,7 @@ from manims.web.generated_geometry import serialize_generated_frame
 from manims.web.geometry import GeometryCache, parse_geometry_message
 from tests.renderer_fixtures import build_scene
 
-HAVE_LYON = bool(os.environ.get("MANIMS_LYON_LIBRARY")) or importlib.util.find_spec("manims.web.manims_lyon_fill")
+HAVE_LYON = bool(os.environ.get("MANIMS_LYON_LIBRARY"))
 HAVE_WGPU = importlib.util.find_spec("wgpu") is not None
 timestamps_on = patch.dict(os.environ, MANIMS_GPU_TIMESTAMPS="1")
 

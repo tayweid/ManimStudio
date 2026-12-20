@@ -28,7 +28,7 @@ from manims.constants import BLUE, GREEN, RED, WHITE, YELLOW
 from manims.mobject.geometry import Circle, Square
 from manims.mobject.types.vectorized_mobject import VMobject
 from manims.utils.color import color_to_rgb
-from manims.web.triangle_geometry import LyonFillTessellator, _packaged_library
+from manims.web.triangle_geometry import LyonFillTessellator
 from manims.web.geometry import SURFACE_DTYPE
 from tests.renderer_fixtures import (
     build_scene, closed_contours, concave_quad, get_fixture, renderer_cases,
@@ -335,8 +335,8 @@ class TriangleSceneCapabilityGate(unittest.TestCase):
         tessellator.tessellate.assert_not_called()
 
 
-@unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY") or _packaged_library(),
-                     "Lyon helper is neither packaged nor explicitly built")
+@unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY"),
+                     "the Lyon helper is not built (python tools/lyon_fill/build.py)")
 class TriangleSceneMeshes(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -443,8 +443,8 @@ class TriangleSceneMeshes(unittest.TestCase):
         np.testing.assert_array_equal(_covered(last, probes), [True, False])
 
 
-@unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY") or _packaged_library(),
-                     "Lyon helper is neither packaged nor explicitly built")
+@unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY"),
+                     "the Lyon helper is not built (python tools/lyon_fill/build.py)")
 class TriangleSceneMeshCache(unittest.TestCase):
     def setUp(self):
         self.tessellator = LyonFillTessellator()
