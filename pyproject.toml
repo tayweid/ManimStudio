@@ -11,7 +11,7 @@ version = "0.0.1"
 description = "Animation engine for explanatory math videos with a shared WebGPU renderer"
 readme = "README.md"
 authors = [
-    {name = "manimstudio Contributors"},
+    {name = "ManimStudio Contributors"},
 ]
 license = "MIT"
 license-files = ["LICENSE", "LICENSE.community"]
