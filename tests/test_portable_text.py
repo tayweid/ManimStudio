@@ -11,8 +11,8 @@ from unittest.mock import patch
 
 import numpy as np
 
-import manims as m
-from manims.mobject.svg.text_backend import use_portable_text
+import manimstudio as m
+from manimstudio.mobject.svg.text_backend import use_portable_text
 
 
 class PortableTextTests(unittest.TestCase):
@@ -105,14 +105,14 @@ class BackendTests(unittest.TestCase):
             from unittest.mock import patch
             sys.modules["manimpango"] = None
             sys.modules["resource"] = None
-            import manims as m
+            import manimstudio as m
             with patch("subprocess.Popen", side_effect=AssertionError("external tool")):
                 p = m.plot("y ~ x", {"x": range(6), "y": range(6)})
                 assert "<path" in p._repr_svg_()
                 assert "quickjs" not in sys.modules
                 assert "<path" in m.MathTex(r"\hat{y} = \beta_0 + \beta_1 x").to_svg()
-            forbidden = ("manims.animation", "manims.camera", "manims.scene",
-                         "manims.web", "wgpu", "matplotlib")
+            forbidden = ("manimstudio.animation", "manimstudio.camera", "manimstudio.scene",
+                         "manimstudio.web", "wgpu", "matplotlib")
             assert not any(mod.startswith(forbidden) for mod in sys.modules)
         """)
         subprocess.run([sys.executable, "-c", script], timeout=30, check=True)
@@ -138,7 +138,7 @@ class BackendTests(unittest.TestCase):
         self.assertEqual(portable.move_to(m.ORIGIN).to_svg(), expected)
         self.assertEqual(m.Text("Earnings").to_svg(), reference)
         self.assertFalse(m.Integer(37)[0]._portable_text)
-        with patch("manims.mobject.svg.text_mobject.markup_to_svg",
+        with patch("manimstudio.mobject.svg.text_mobject.markup_to_svg",
                    side_effect=ValueError("native failure")):
             with self.assertRaisesRegex(ValueError, "native failure"):
                 m.Text("No silent fallback")

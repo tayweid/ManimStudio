@@ -92,7 +92,7 @@ class _ViewerHarness:
             # viewers bind: a tab left open on one of those ports reconnects
             # to whatever serves it next, joins the test as a second client
             # with a renderer up, and geometry flows that no test asked for.
-            [sys.executable, "-m", "manims", scene_path, cls.SCENE,
+            [sys.executable, "-m", "manimstudio", scene_path, cls.SCENE,
              "--web", "--no-browser", "--port=0"],
             cwd=cls.tmpdir.name,
             env={**os.environ, "PYTHONPATH": REPO_ROOT,
@@ -109,7 +109,7 @@ class _ViewerHarness:
         cls._reader.start()
 
         def find_url():
-            from manims.web.app import parse_viewer_launch_line
+            from manimstudio.web.app import parse_viewer_launch_line
             for line in cls.stdout_lines:
                 url = parse_viewer_launch_line(line)
                 if url:
@@ -199,7 +199,7 @@ class RailAnchorTests(unittest.TestCase):
     @staticmethod
     def anchor_fn(pause_anchored, checkpoints):
         from types import SimpleNamespace
-        from manims.web.viewer import WebViewer
+        from manimstudio.web.viewer import WebViewer
         viewer = SimpleNamespace(scene=SimpleNamespace(
             _pause_anchored=lambda: pause_anchored,
             animation_checkpoints=checkpoints))
@@ -229,7 +229,7 @@ class StaleKeyTests(unittest.TestCase):
     @staticmethod
     def make_viewer():
         from types import SimpleNamespace
-        from manims.web.viewer import WebViewer
+        from manimstudio.web.viewer import WebViewer
         pressed = []
         viewer = SimpleNamespace(
             scene=SimpleNamespace(
@@ -246,7 +246,7 @@ class StaleKeyTests(unittest.TestCase):
     @staticmethod
     def dispatch(events, *, advance_settle_on_press=False):
         from types import SimpleNamespace
-        from manims.web.viewer import WebViewer
+        from manimstudio.web.viewer import WebViewer
         pressed = []
         holder = {}
 
@@ -418,7 +418,7 @@ class WebViewerE2E(_ViewerHarness, unittest.TestCase):
         scene process backing the id, Range included, or Present cannot
         find the bundle it is standing next to."""
         from types import SimpleNamespace
-        from manims.web.app import AppServer
+        from manimstudio.web.app import AppServer
 
         media = os.path.join(self.tmpdir.name, "media")
         os.makedirs(media, exist_ok=True)
@@ -564,7 +564,7 @@ class WebViewerE2E(_ViewerHarness, unittest.TestCase):
 
     def test_geometry_snapshot(self):
         import numpy as np
-        from manims.web.geometry import FULL_FRAME_FORMAT_VERSION, parse_geometry_message
+        from manimstudio.web.geometry import FULL_FRAME_FORMAT_VERSION, parse_geometry_message
         with self._connect() as ws:
             self._collect(ws, 2)  # drain connect frame/state
             # Make the test self-contained: when run alone this executes the
@@ -852,7 +852,7 @@ class CurveRedrawDemo(Scene):
     FILENAME = "curve_redraw_scene.py"
 
     def test_two_redraw_animations_stream_and_save_checkpoints(self):
-        from manims.web.geometry import parse_geometry_message
+        from manimstudio.web.geometry import parse_geometry_message
 
         with self._connect() as ws:
             logs = []
@@ -898,7 +898,7 @@ class UnsupportedGeometryE2E(_ViewerHarness, unittest.TestCase):
     FILENAME = "unsupported_scene.py"
 
     def test_unsupported_frame_reports_error_and_valid_checkpoint_recovers(self):
-        from manims.web.geometry import parse_geometry_message
+        from manimstudio.web.geometry import parse_geometry_message
 
         with self._connect() as ws:
             self._collect(ws, .5)
@@ -944,8 +944,8 @@ class StreamPolicyTests(unittest.TestCase):
         at 1/30 against a 30fps scene: 16.5fps delivered, gaps averaging
         62ms with a 12ms deviation; with a margin, 30.6fps and 1.7ms.
         """
-        from manims.camera.camera import Camera
-        from manims.web.viewer import MIN_SEND_INTERVAL
+        from manimstudio.camera.camera import Camera
+        from manimstudio.web.viewer import MIN_SEND_INTERVAL
 
         frame_period = 1 / inspect.signature(Camera).parameters["fps"].default
         self.assertLess(
@@ -958,7 +958,7 @@ class StreamPolicyTests(unittest.TestCase):
 
     def test_live_browser_skips_native_before_connect_and_without_gpu(self):
         from types import SimpleNamespace
-        from manims.web.viewer import WebViewer
+        from manimstudio.web.viewer import WebViewer
 
         writer = SimpleNamespace(write_to_movie=False, save_last_frame=False)
         viewer = SimpleNamespace(scene=SimpleNamespace(file_writer=writer))
@@ -985,7 +985,7 @@ class ExportRoutingTests(unittest.TestCase):
         import threading
         from types import SimpleNamespace
         from unittest.mock import patch
-        from manims.web.viewer import WebViewer
+        from manimstudio.web.viewer import WebViewer
 
         class Tiny:
             pass
@@ -1022,7 +1022,7 @@ class ExportRoutingTests(unittest.TestCase):
     def test_only_the_known_formats_reach_an_export(self):
         """The wire picks a format, never a command line."""
         from types import SimpleNamespace
-        from manims.web.viewer import WebViewer
+        from manimstudio.web.viewer import WebViewer
 
         started = []
         viewer = SimpleNamespace(
@@ -1340,7 +1340,7 @@ class SceneSwitchE2E(_ViewerHarness, unittest.TestCase):
 
 
 class RestartE2E(_ViewerHarness, unittest.TestCase):
-    """Restart on a bare scene process (`manims file.py Scene`, nothing
+    """Restart on a bare scene process (`manimstudio file.py Scene`, nothing
     above it to replace the process): a fresh instance of the same scene
     on the same socket, parked at checkpoint 0 with no history, exactly
     as the scene picker builds another class. Its own process, since a
@@ -1400,7 +1400,7 @@ class RendererDemo(Scene):
     SCENE = "RendererDemo"
 
     def test_rejoining_tab_adopts_server_selection_even_with_geometry_off(self):
-        from manims.web.geometry import parse_geometry_message
+        from manimstudio.web.geometry import parse_geometry_message
 
         def receive(ws, predicate):
             deadline = time.monotonic() + MESSAGE_TIMEOUT
@@ -1460,7 +1460,7 @@ class RendererDemo(Scene):
                 ready_frame(reconnected, "triangles")
 
     def test_renderer_switch_returns_full_geometry_at_the_same_checkpoint(self):
-        from manims.web.geometry import parse_geometry_message
+        from manimstudio.web.geometry import parse_geometry_message
 
         with self._connect() as ws:
             self._collect(ws, .2)
@@ -1514,7 +1514,7 @@ class StreamDemo(Scene):
 
     def geometry(self, ws, seconds):
         """The geometry messages arriving within ``seconds``: (header, size)."""
-        from manims.web.geometry import parse_geometry_message
+        from manimstudio.web.geometry import parse_geometry_message
         frames, _ = self._collect(ws, seconds)
         return [(parse_geometry_message(frame)[0], len(frame)) for frame in frames if frame[0] == 0x03]
 

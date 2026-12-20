@@ -1,0 +1,1994 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ManimStudio</title>
+<link rel="icon" type="image/svg+xml" href="icons/manimstudio.svg">
+<link rel="icon" type="image/png" href="icons/manimstudio-192.png">
+<meta name="theme-color" content="#18181a">
+<link rel="stylesheet" href="shell.css">
+<style>
+  :root {
+    --glass-solid: #1b1a1e;
+    /* The rail's gutter under the room: Knuth's and Plass's 20 px scroll
+       rail gutter, turned on its side. */
+    --gutter: 20px;
+  }
+  html, body {
+    margin: 0; height: 100%;
+    background: var(--frame); color: var(--text);
+    font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    overflow: hidden;
+  }
+  /* The room is the picture (docs/ROOM-DRAFT.md). Knuth's and Plass's
+     room is a rounded panel in the frame holding the document; here the
+     document is the scene's picture, so the panel IS the picture: the
+     scene fills the room to its 12 px corners, and nothing sits between
+     the frame and the scene. A picture has a shape of its own (the
+     scene's frame, 16:9 unless the scene says otherwise, --aspect), so
+     the room is the largest box of that shape in the frame's opening —
+     under the bar, the frame's edge from the window's left and right, and
+     above the rail's gutter at the window's foot (Taylor, 2026-10-08:
+     Knuth's and Plass's scroll rail on its side, the whole length of the
+     room, rather than a floating bar) — centred in the opening, and the
+     frame
+     shows round it where the window's shape differs from the picture's.
+     The fit is CSS alone (container units on the opening), so a resize
+     runs no script. Before the first frame the room is black, the colour
+     a scene's picture starts from. */
+  #stage-area {
+    --aspect: 16 / 9;
+    position: absolute; inset: var(--topbar) var(--edge) var(--gutter);
+    display: grid; place-items: center;
+    container-type: size;
+  }
+  #stage {
+    position: relative;
+    width: min(100cqw, calc(100cqh * var(--aspect)));
+    aspect-ratio: var(--aspect);
+    display: flex; align-items: center; justify-content: center;
+    border-radius: 12px; background: #000;
+    /* The rim, and a shadow behind the card (Taylor, 2026-10-05): the
+       canvas's old shadow, now the room's. */
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05), 0 18px 55px rgba(0, 0, 0, 0.32);
+    overflow: hidden;
+  }
+  /* The console. Toggled by hand and never by itself: stepping through a
+     scene prints on every arrow key, so a panel that opened on output would
+     be opening constantly — and it must never appear mid-presentation.
+     Its toggle is the bar's last tile, lit while the panel shows, in the
+     corner group with Present and Full screen (Taylor, 2026-10-08): the
+     three are fixed outside the bar at its right end (the bar's right
+     padding keeps their place), so they stay when the bar is gone in full
+     screen, where the group is one faded glass pill in the display's
+     corner. */
+  #corner {
+    position: fixed; top: calc((var(--topbar) - 32px) / 2); right: var(--edge); z-index: 60;
+    display: flex; align-items: center; gap: 6px;
+    transition: opacity .25s ease, background .12s;
+    -webkit-app-region: no-drag;
+  }
+  #corner .icon-button, #console-toggle {
+    flex: none; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 9px;
+    background: transparent; color: rgba(240, 238, 233, 0.62); cursor: pointer;
+    transition: background .12s, color .12s;
+  }
+  #console-toggle {
+    position: relative; display: inline-flex; align-items: center; justify-content: center;
+  }
+  #corner .icon-button:hover, #corner .icon-button:focus-visible,
+  #console-toggle:hover, #console-toggle:focus-visible {
+    color: #fff; background: rgba(255,255,255,.08);
+  }
+  #corner .icon-button:focus-visible, #console-toggle:focus-visible {
+    outline: 2px solid #9db8d6; outline-offset: 2px;
+  }
+  body.console #console-toggle { color: #fff; background: var(--tile); }
+  #corner .icon-button svg, #console-toggle svg {
+    width: 18px; height: 18px; fill: none; stroke: currentColor;
+    stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
+  }
+  /* The scene's error, on the toggle: a red dot at the tile's centre (the
+     glyph steps back) while the last unit raised or the file did not
+     load; the title says what and where. */
+  body.scene-error #console-toggle::after {
+    content: ""; position: absolute; left: 50%; top: 50%;
+    width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; border-radius: 50%;
+    background: #cd6452; box-shadow: 0 0 0 2px var(--frame);
+  }
+  body.scene-error #console-toggle svg { opacity: .35; }
+  body.fullscreen #corner {
+    top: 12px; right: 12px; gap: 0; padding: 0 4px; background: var(--glass);
+    border: 1px solid var(--line); border-radius: 999px; opacity: .45;
+    -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  }
+  body.fullscreen #corner:hover, body.fullscreen #corner:focus-within,
+  body.fullscreen.console #corner { opacity: 1; }
+  body.fullscreen #corner .icon-button, body.fullscreen #console-toggle {
+    width: 30px; height: 30px; border-radius: 999px; color: var(--text);
+  }
+  body.fullscreen #corner .icon-button:hover, body.fullscreen #console-toggle:hover,
+  body.fullscreen.console #console-toggle { background: rgba(255,255,255,.12); }
+  body.fullscreen #corner .icon-button svg, body.fullscreen #console-toggle svg {
+    width: 16px; height: 16px;
+  }
+  /* The panel: a card of glass over the picture, 12 px inside the room's
+     top and right edges and clear of the presenter's bar, sliding in from
+     the right when it opens and out when it closes (the discrete display
+     transition and the starting style are what let a hidden panel
+     animate in). The same card in every mode (Taylor, 2026-10-05: "the
+     same hover that happens in full screen when not in fullscreen too.
+     just bring it in from the right as a hovering card"): nothing
+     reflows, the room keeps its box and the window its shape. */
+  #console {
+    position: fixed; z-index: 19; top: calc(var(--topbar) + 12px);
+    right: calc(var(--edge) + 12px); bottom: calc(var(--gutter) + 12px);
+    width: 340px; display: none; flex-direction: column;
+    border: 1px solid var(--line); border-radius: 13px;
+    background: var(--glass); box-shadow: var(--shadow);
+    -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
+    overflow: hidden;
+    opacity: 0; transform: translateX(12px);
+    transition: opacity 180ms ease, transform 180ms ease, display 180ms allow-discrete;
+  }
+  body.console #console { display: flex; opacity: 1; transform: none; }
+  @starting-style {
+    body.console #console { opacity: 0; transform: translateX(12px); }
+  }
+  /* In full screen there is no frame: the card sits 12 px in from the
+     display, under the toggle; opened, it stays while the display is
+     ours — a panel you asked for must not vanish under a settling
+     pointer. */
+  body.fullscreen #console { top: 56px; right: 12px; bottom: 32px; }
+  #console-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 9px 12px; border-bottom: 1px solid var(--line);
+    color: var(--dim); font-size: 11px; letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+  #console-clear {
+    border: 0; background: none; color: var(--dim); cursor: pointer;
+    font: inherit; letter-spacing: normal; text-transform: none;
+    padding: 2px 6px; border-radius: 6px;
+  }
+  #console-clear:hover { background: rgba(255,255,255,.06); color: var(--text); }
+  #console-lines {
+    flex: 1; min-height: 0; overflow-y: auto; padding: 9px 12px;
+    font: 11.5px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    white-space: pre-wrap; overflow-wrap: anywhere;
+  }
+  #console-lines .line { color: var(--dim); }
+  #console-lines .line.err { color: #e8a0a0; }
+  #console-empty { color: var(--dim); font-style: italic; }
+
+  /* Full screen: the opening is the display, black beyond the picture as
+     a projector's is. Only the rail and the corner pill are there (Taylor,
+     2026-10-04: "only the bottom rail and the upper code button";
+     2026-10-08: Present and Full screen persist in the code button's
+     faded bubble; the bar across the top never shows — F, Escape and the
+     pill's Full screen button leave): the pill always, the rail across the
+     display's foot over the picture, receding when the pointer settles and
+     coming back when it nears an edge. It stays in the DOM and fades, but
+     `visibility` has to go too — an invisible rail would still eat clicks
+     meant for the canvas. There is no frame in full screen: what was
+     measured from the frame's edge is measured from the display's. */
+  body.fullscreen { --edge: 0px; }
+  body.fullscreen #stage-area { inset: 0; background: #000; }
+  body.fullscreen #stage { border-radius: 0; box-shadow: none; }
+  body.fullscreen #toolbar { display: none; }
+  body.fullscreen #railbar {
+    top: auto; bottom: 0; left: 0; width: 100%; transform: translateY(6px);
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.45));
+    opacity: 0; visibility: hidden;
+    transition: opacity 180ms ease, transform 180ms ease, visibility 180ms;
+  }
+  body.fullscreen.chrome #railbar { opacity: 1; visibility: visible; transform: none; }
+  body.fullscreen.idle, body.fullscreen.idle #view { cursor: none; }
+  #fullscreen .fs-exit { display: none; }
+  body.fullscreen #fullscreen .fs-enter { display: none; }
+  body.fullscreen #fullscreen .fs-exit { display: block; }
+
+  #connection-overlay {
+    position: absolute; z-index: 10; left: 50%; top: 50%;
+    width: min(430px, calc(100% - 42px)); transform: translate(-50%, -50%);
+    padding: 24px 25px 22px; border: 1px solid var(--line-strong);
+    border-radius: 15px; background: rgba(24, 23, 27, .94);
+    box-shadow: 0 20px 65px rgba(0,0,0,.48);
+    -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+  }
+  #connection-overlay[hidden] { display: none; }
+  .connection-mark { display: flex; align-items: center; gap: 5px; margin-bottom: 16px; }
+  .connection-mark span { width: 7px; height: 7px; border-radius: 50%;
+    background: var(--bad); }
+  .connection-mark::after { content: ""; width: 28px; height: 1px;
+    margin-left: 2px; background: var(--line-strong); }
+  #connection-title { margin: 0 0 7px; font: 500 20px/1.2 Georgia,
+    "Times New Roman", serif; letter-spacing: .015em; }
+  #connection-detail { margin: 0; color: var(--dim); font-size: 12px; line-height: 1.55; }
+  .connection-actions { display: flex; gap: 7px; margin-top: 19px; }
+  .connection-actions button { padding: 7px 11px; border: 1px solid var(--line);
+    border-radius: 8px; background: rgba(255,255,255,.035); color: var(--text);
+    cursor: pointer; }
+  .connection-actions button:hover, .connection-actions button:focus-visible {
+    border-color: var(--line-strong); background: rgba(255,255,255,.07); outline: none; }
+  .connection-actions button[hidden] { display: none; }
+  #open-from-error { color: var(--dim); background: transparent; }
+  /* The picture fills the room: the canvas's own size is the engine's
+     resolution (webgpu.js), drawn to the room's box; the room's shape is
+     the picture's, so nothing is stretched. */
+  #view {
+    display: block; width: 100%; height: 100%;
+    outline: none; cursor: crosshair;
+  }
+  /* A handle under the pointer (a mobject the scene marked set_draggable):
+     the cursor says it can be taken, and a chip beside it says which one.
+     The chip rides the pointer on the page's own clock — the engine only
+     says what is there, once per change. */
+  #view.handle { cursor: grab; }
+  #view.handle:active { cursor: grabbing; }
+  #handle-chip {
+    position: fixed; z-index: 40; pointer-events: none;
+    transform: translate(14px, 14px);
+    padding: 3px 9px; border-radius: 999px;
+    background: var(--glass); border: 1px solid var(--line-strong);
+    color: var(--text); font: 500 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+    letter-spacing: .01em; white-space: nowrap;
+    box-shadow: 0 6px 22px rgba(0,0,0,.35);
+    -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  }
+  #handle-chip[hidden] { display: none; }
+  /* Present-from-video: the recording replaces the live stage wholesale */
+  #playback-video { display: none; width: 100%; height: 100%; background: #000; }
+  body.playback #playback-video { display: block; }
+  body.playback #view { display: none !important; }
+  #render-error, #load-error { position: absolute; max-width: 520px; margin: 24px;
+    padding: 18px 22px; border: 1px solid var(--warn); border-radius: 10px;
+    background: var(--glass-solid); color: var(--text); z-index: 2; }
+  #render-error[hidden], #load-error[hidden] { display: none; }
+  body.render-error #view, body.load-error #view { opacity: .25; }
+  #load-error .text { white-space: pre-wrap; }
+  #load-error button { display: block; margin-top: 12px; border: 1px solid var(--line-strong);
+    border-radius: 9px; background: var(--glass); color: var(--text);
+    padding: 7px 14px; cursor: pointer; font: inherit; }
+  #load-error button:hover { border-color: rgba(88,196,221,.5);
+    background: rgba(88,196,221,.08); }
+  #load-error button:disabled { opacity: .5; cursor: default; }
+  #load-error .step { color: var(--dim); font-size: 12px; margin-top: 8px; min-height: 1em; }
+  /* No WebGPU: the stage says so instead of showing an empty canvas */
+  #gpu-unsupported { display: none; max-width: 430px; padding: 24px 25px 22px;
+    border: 1px solid var(--line-strong); border-radius: 15px;
+    background: rgba(24, 23, 27, .94); color: var(--dim); font-size: 12px;
+    line-height: 1.55; box-shadow: 0 20px 65px rgba(0,0,0,.48); }
+  #gpu-unsupported h2 { margin: 0 0 7px; color: var(--text);
+    font: 500 20px/1.2 Georgia, "Times New Roman", serif; letter-spacing: .015em; }
+  #gpu-unsupported code { color: var(--text); }
+  body.nogpu #view { display: none; }
+  body.nogpu #gpu-unsupported { display: block; }
+
+  /* The bar is the frame's (shell.css), the same bar as Knuth's and
+     Plass's: Open, New window and the name pill beside the traffic lights, the scene's
+     tools after them as the bar's tiles, and at the right end the
+     renderer's warning and the update when there is one — then
+     the console's toggle (fixed, above), whose place the bar's right
+     padding keeps. */
+  #toolbar { padding-right: calc(var(--edge) + 3 * 32px + 3 * 6px); }
+  /* A pod carries backdrop-filter, which is a stacking context — so a
+     word tag's z-index is trapped inside its own pod and a LATER sibling
+     paints over it. Lift whichever pod the cursor is in. (Plass learned
+     this one the hard way; it is not decoration.) */
+
+  /* A group in the bar: related tiles, 3 px apart as on Knuth's rail, and
+     the quiet text they own. */
+  .tool-group { display: inline-flex; align-items: center; gap: 3px; }
+  /* The name: exactly the file's name (the shell's smoke reads it), with
+     the 4 px either side Knuth's and Plass's names keep, so the three
+     names start at the same x. */
+  #file-name {
+    flex: 0 1 auto; min-width: 0; max-width: 40ch;
+    overflow: hidden; text-overflow: ellipsis; padding: 1px 4px;
+  }
+  /* The file's name is the scene picker (Taylor, 2026-10-17: the scene's
+     name left the pill, "maybe clicking on the .py filename drops down
+     the scenes"): a button round the name whose menu drops under the pill
+     (.scene-picker is not positioned, so the pill holds the menu, and the
+     menu lines up with the pill). The scene it shows is in its title. */
+  .scene-picker { display: inline-flex; min-width: 0; }
+  #scene-name {
+    display: inline-flex; min-width: 0; padding: 0; border: 0; border-radius: 5px;
+    background: transparent; color: inherit; font: inherit; letter-spacing: inherit;
+    cursor: pointer; transition: background 140ms ease;
+  }
+  #scene-name:hover, #scene-name:focus-visible { background: rgba(255,255,255,.08); }
+  /* A file with a single scene has nothing to switch to: the name, and no
+     affordance, rather than an empty menu. */
+  #scene-name:disabled { cursor: default; background: transparent; }
+  /* Restart is the engine's mark (Taylor, 2026-10-17: "integrate it with
+     the green dot"): the dot is a button, its 6 px the mark as before, and
+     the restart arrow is a ring drawn round it all the time (Taylor,
+     2026-10-21: "larger and always shown around the green dot", as
+     Knuth's is — the same glyph, RESTART_RING in knuth/src/main.ts, a
+     circle about the dot's centre). The pointer brightens the ring; a
+     scene that cannot restart dims it. The ring turns while the
+     restarted scene starts. */
+  .doc-dot {
+    position: relative; flex: none; align-self: center; display: grid; place-items: center;
+    width: 26px; height: 26px; margin: 0; padding: 0; border: 0; border-radius: 50%;
+    background: transparent; color: rgba(240, 238, 233, 0.5); cursor: pointer;
+    transition: background 140ms ease, color 140ms ease;
+  }
+  .doc-dot .doc-mark { margin: 0; }
+  .doc-dot svg {
+    position: absolute; inset: 0; margin: auto; width: 20px; height: 20px; fill: none;
+    stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round;
+  }
+  .doc-dot:enabled:hover, .doc-dot:enabled:focus-visible { color: #fff; background: rgba(255,255,255,.08); }
+  .doc-dot:disabled { cursor: default; color: rgba(240, 238, 233, 0.22); }
+  #scene-menu { left: -1px; }
+  .scene-option[aria-current="true"]::after { content: "\2713"; color: var(--frame-ink-soft); }
+
+
+  #position {
+    min-width: 48px; padding: 0 6px; text-align: center; color: var(--dim);
+    font-size: 11px; letter-spacing: .045em; text-transform: uppercase;
+  }
+  #position strong { color: var(--text); font-weight: 550; }
+  #position-total { color: var(--dim); }
+  /* The bar's two lines of quiet text, the render's status and the
+     renderer's warning, stay one line, cut by their ellipsis, as the old
+     bar's pods kept them (nowrap): wrapped, they ran down out of the bar
+     over the room once the bar was short. The render's status is the bar's
+     own item, after the tiles it reports on, so it gives way with the name
+     pill (inside their group it could not shrink without them), 6 px after
+     Export's chevron. */
+  #job-status {
+    display: none; flex: 0 1 auto; min-width: 0; max-width: 180px;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    padding: 0 6px 0 0; color: var(--frame-ink-soft); font-size: 11px;
+  }
+  #export-pod.active + #job-status { display: block; }
+  #export-pod.working .export-icon.running { color: var(--warn); opacity: 1; }
+  #export-pod.success .export-icon.running { color: var(--good); opacity: 1; }
+  #export-pod.failed .export-icon.running { color: var(--bad); opacity: 1; }
+  /* Restart shows it is working: the arrow turns until the restarted scene
+     speaks (the next ready or state), since a restart is seconds of a new
+     process starting with nothing else on the page changing. */
+  @keyframes restart-turn { to { transform: rotate(360deg); } }
+  #restart-scene.working { color: var(--warn); }
+  #restart-scene.working svg { animation: restart-turn 900ms linear infinite; }
+  /* Present shows it is preparing: the silent pre-run of every unit
+     (scene/presentation.py) can take seconds, with nothing else on the
+     page changing, by design. */
+  #present.working { color: var(--warn); }
+  /* The renderer: a pill of the bar's height, corners and hairline — a
+     comparison control still being tested, so unseen until the pointer
+     finds it or it has a warning to show (Taylor, 2026-10-04). */
+  /* The renderer's dropdown is off (Taylor, 2026-10-17: "it's been
+     working fine so far and i don't need the dropdown"): the engine's
+     default draws, as it did. The select stays in the page, hidden, as
+     the hook the renderer selection and its tests drive (Phase A and
+     Original 2D are kept for comparisons); taking `hidden` off the pod
+     brings it back. Its warning stands on its own at the bar's right
+     end, seen only when there is something to say. */
+  #renderer-pod[hidden] { display: none; }
+  #renderer-select {
+    height: 30px; padding: 0 8px; color: var(--frame-ink-soft);
+    background: var(--pill); border: 1px solid rgba(255,255,255,.08); border-radius: 9px;
+    font: 12px var(--sans); cursor: pointer;
+  }
+  #renderer-select:hover:not(:disabled) { color: var(--frame-ink); }
+  #renderer-select:disabled { opacity: .5; cursor: default; }
+  #glwarn { display: none; max-width: 180px; overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; color: var(--warn); font-size: 11px; padding: 0 6px 0 0; }
+  #glwarn.on { display: block; }
+  /* The engine's status: the mark beside the file's name (shell.css
+     .doc-mark), green while the engine answers, red while it does not;
+     its words (Connected, Reconnecting, Engine unavailable) in its title
+     and behind it for a reader without a screen. */
+  #connection-pod { background: rgba(110, 165, 118, 0.9); }
+  body.disconnected #connection-pod { background: rgba(205, 100, 82, 0.95); }
+  body.disconnected #export-menu { opacity: .16; pointer-events: none; }
+
+  /* ---------- the transport and the rail ---------- */
+  /* Back, the position and Next are the bar's tiles now, at its right end
+     before the corner group (Taylor, 2026-10-08), and Present and Full
+     screen are in that group (#corner, above); the foot of the window is
+     the rail's alone. */
+  /* The steps pill: Back, the position and Next riding above the rail's
+     head (its left is the head's, placed by the page as the head moves,
+     kept inside the rail's ends). Awake while the pointer moves, asleep a
+     moment after it is still: then it is not there, so nothing sits over
+     the picture while a presentation runs from the keys. Its words go
+     above it, clear of the rail. */
+  #steps {
+    position: absolute; bottom: calc(100% + 6px); left: 50%; z-index: 2;
+    transform: translateX(-50%); gap: 0; padding: 0 2px;
+    opacity: 0; pointer-events: none; transition: opacity 200ms ease;
+  }
+  body.steps-awake #steps, #steps:hover, #steps:focus-within { opacity: 1; pointer-events: auto; }
+  #steps .icon-button:disabled { opacity: .3; cursor: default; }
+  #steps .icon-button:disabled:hover { background: transparent; }
+  #steps .control-label { top: auto; bottom: calc(100% + 8px); }
+  #steps #position { min-width: 40px; padding: 0 2px; font-size: 10.5px; }
+  #present.active { color: var(--good); }
+  #present.stale::after { content: ""; position: absolute; top: 5px; right: 5px;
+    width: 4px; height: 4px; border-radius: 50%; background: var(--warn); opacity: .7; }
+
+  /* The rail is Plass's and Knuth's scroll rail on its side (rail.js;
+     Taylor, 2026-10-07): marks placed by their fraction along it — a
+     pausepoint a dot at its time, the start and the end upright dashes,
+     the plays between pausepoints (UP/DOWN's steps) faint ticks, and
+     what has not run yet grey, at a small fixed interval after what has —
+     and a lens riding over them, centred on the position, that opens up
+     the marks round it (2026-10-08). Since 2026-10-08 it is their rail in its
+     place too, not a pod on a floating bar: a 20 px gutter between the
+     room's foot and the window's, on the frame, its track exactly the
+     room's width (the same container fit as the room, from the opening
+     it hangs under), so the rail is as long as the picture whatever it
+     holds; nothing folds or scrolls, since a fraction always fits. */
+  #railbar {
+    position: absolute; z-index: 18; top: 100%; left: 50%;
+    width: min(100cqw, calc(100cqh * var(--aspect))); height: var(--gutter);
+    transform: translateX(-50%);
+    user-select: none; -webkit-user-select: none; touch-action: none;
+  }
+  #rail { position: absolute; inset: 0; cursor: pointer; }
+  .rail-span { position: absolute; inset: 0 4px; }
+  /* A press dragged along the rail scrubs (rail.js). */
+  #rail.scrubbing { cursor: ew-resize; }
+  /* The timeline: every mark at its place by --f, never moving as the
+     head does. A pausepoint is a 5 px dot (2.5 px where the scene is
+     crowded), the start and the end upright dashes, a play step a faint
+     tick (none where crowded), what has not run grey. */
+  .mark {
+    position: absolute; top: 50%; padding: 0; border: 0; border-radius: 50%;
+    transform: translate(-50%, -50%); pointer-events: none;
+    background: rgba(240, 238, 233, 0.42);
+  }
+  .rail-timeline .mark { left: calc(var(--f, 0) * 100%); }
+  .mark.dot { width: 5px; height: 5px; }
+  .mark.dot.small { width: 2.5px; height: 2.5px; }
+  .mark.tick { width: 1px; height: 5px; border-radius: 1px; background: rgba(240, 238, 233, 0.16); }
+  .mark.start, .mark.end {
+    width: 1.5px; height: 11px; border-radius: 1px; background: rgba(240, 238, 233, 0.6);
+  }
+  .mark.future { background: rgba(150, 145, 153, 0.5); }
+  /* A unit that may hold several pausepoints until it runs (a loop, a
+     branch): a fainter dot behind it, so the rail does not claim a count
+     it does not have. */
+  .mark.many { box-shadow: 4px 0 0 -0.5px rgba(150, 145, 153, 0.32); }
+  /* The lens: Plass's band, squared as his is, made a magnifier — opaque,
+     so the timeline under it is hidden, and holding the marks round the
+     head opened up (rail.js places them), every play step's dash
+     included. */
+  .rail-lens {
+    position: absolute; top: 3px; bottom: 3px; overflow: hidden;
+    border-radius: 4px; background: #242327;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.13);
+    cursor: grab; transition: box-shadow 200ms ease;
+  }
+  #rail.scrubbing .rail-lens { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24); cursor: ew-resize; }
+  .rail-lens .mark.dot { background: rgba(240, 238, 233, 0.78); }
+  .rail-lens .mark.tick { background: rgba(240, 238, 233, 0.32); }
+  .rail-lens .mark.future { background: rgba(150, 145, 153, 0.6); }
+  .rail-lens .mark.current { background: var(--accent); box-shadow: 0 0 5px rgba(88,196,221,.6); }
+  .mark.hot { background: #fff; transform: translate(-50%, -50%) scale(1.45); }
+  .rail-lens .mark.current.hot { background: var(--accent); }
+  .mark:focus { outline: none; }
+  .mark:focus-visible { box-shadow: 0 0 0 1.5px var(--frame), 0 0 0 3px #9db8d6; }
+  /* The bubble: the stretch being crossed, lit in the accent — a move's
+     (live, the engine says which and not how far along), or the one round
+     the head while it scrubs or glides. */
+  .rail-bubble {
+    position: absolute; top: 2px; bottom: 2px; border-radius: 3px;
+    background: rgba(88, 196, 221, 0.16); box-shadow: inset 0 0 0 1px rgba(88, 196, 221, 0.5);
+    opacity: 0; transition: opacity 200ms ease; pointer-events: none;
+  }
+  .rail-bubble.lit { opacity: 1; }
+  /* The head: the position, a precise point — a tall dash in the accent at
+     its true place on the timeline and the lens's centre, standing out of
+     the lens above and below. */
+  .rail-head {
+    position: absolute; top: 1px; bottom: 1px; width: 2px; margin-left: -1px;
+    border-radius: 1px; background: var(--accent); box-shadow: 0 0 6px rgba(88,196,221,.55);
+    pointer-events: none;
+  }
+  /* The preview card over a hovered pausepoint (rail.js attachPreview):
+     its still in a 16:9 frame — an empty outline where there is no
+     picture yet — then its pause('Title') name, then the rail's line. */
+  .rail-preview {
+    position: fixed; z-index: 40; width: 200px; padding: 5px 5px 6px;
+    border: 1px solid var(--line-strong); border-radius: 8px;
+    background: var(--glass-solid); box-shadow: var(--shadow);
+    pointer-events: none; opacity: 0; visibility: hidden; transform: translateY(3px);
+    transition: opacity 120ms ease, transform 120ms ease, visibility 120ms;
+  }
+  .rail-preview.shown { opacity: 1; visibility: visible; transform: none; }
+  .rail-preview-frame {
+    aspect-ratio: 16 / 9; border-radius: 4px; overflow: hidden;
+    border: 1px dashed var(--line-strong); background: var(--bg);
+  }
+  .rail-preview-frame.has-still { border-style: solid; border-color: var(--line); }
+  .rail-preview-frame > * { display: block; width: 100%; height: 100%; object-fit: contain; }
+  .rail-preview-title {
+    margin: 6px 2px 0; color: var(--text); font-size: 12px; font-weight: 550;
+    line-height: 1.3; white-space: normal; overflow-wrap: anywhere;
+  }
+  .rail-preview-detail {
+    margin: 3px 2px 0; color: var(--dim); font-size: 10.5px; line-height: 1.35;
+    white-space: normal;
+  }
+
+  @media (max-width: 860px) {
+    #file-name { max-width: 125px; }
+  }
+  /* Short of room in the bar: the renderer's warning keeps to 95 px (the
+     right end does not shrink, shell.css), and under 760 px the folder
+     goes (shell.css, as Knuth's). */
+  @media (max-width: 859px) {
+    #glwarn { max-width: 95px; }
+  }
+  /* From 1024 up, the render's status keeps its width and the name pill
+     gives way instead, folder first: the pill's content outgrows its
+     max-width, so without this the pill froze at the max and the status
+     took the whole shortfall ("Vid…" at 1100 with a long folder). */
+  @media (min-width: 1024px) {
+    #doc-pod { flex-shrink: 1000; min-width: 120px; }
+    #job-status { flex-shrink: 0; }
+  }
+  @media (max-width: 620px) {
+    #toolbar { gap: 4px; }
+    #file-name { max-width: 104px; }
+    #position { min-width: 48px; padding-inline: 3px; }
+    #job-status { max-width: 95px; }
+  }
+</style>
+</head>
+<body class="disconnected">
+<div id="stage-area">
+<div id="stage">
+  <canvas id="view" width="1920" height="1080" tabindex="0"></canvas>
+  <div id="handle-chip" hidden></div>
+  <div id="render-error" role="alert" hidden></div>
+  <div id="load-error" role="alert" hidden></div>
+  <div id="gpu-unsupported" role="alert">
+    <h2>This viewer needs WebGPU</h2>
+    <p>ManimStudio renders the scene in your browser with WebGPU, and this
+    browser did not provide it. Current Chrome, Edge, and Safari do;
+    check <code>chrome://gpu</code> if yours should. The engine is
+    running and the console still works, but there is no picture.</p>
+    <p id="gpu-unsupported-detail"></p>
+  </div>
+  <video id="playback-video" playsinline preload="auto" muted></video>
+  <section id="connection-overlay" role="alert" hidden>
+    <div class="connection-mark" aria-hidden="true"><span></span><span></span></div>
+    <h2 id="connection-title">Can&rsquo;t reach the local engine</h2>
+    <p id="connection-detail"></p>
+    <div class="connection-actions">
+      <button id="retry-connection">Retry</button>
+      <button id="open-from-error">Open another scene</button>
+      <button id="dismiss-overlay" hidden>Dismiss</button>
+    </div>
+  </section>
+</div>
+<!-- The rail, in the gutter under the room and as long as the picture
+     (Knuth's and Plass's scroll rail on its side). -->
+<div id="railbar">
+  <div id="rail" role="list" aria-label="Scene pausepoints"></div>
+  <!-- Back, the position and Next: a small glass pill riding above the
+       rail's head (Taylor, 2026-10-17: off the bar, "while still somehow
+       suggesting to the user that they can do that forward backward
+       thing"). It wakes with the pointer and sleeps once the pointer is
+       still, so a presentation driven by keys or a clicker never has it
+       over the picture. Start stays hidden: the rail's start is always
+       there to click, and Home does it. -->
+  <div id="steps" class="pod" role="group" aria-label="Presentation controls">
+    <button id="start" class="icon-button" aria-label="Jump to the start" disabled hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6v12"/><path d="m16.5 6-6 6 6 6"/></svg><span class="control-label">Start&nbsp; Home</span>
+    </button>
+    <button id="previous" class="icon-button" aria-label="Play previous animation in reverse" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg><span class="control-label">Back&nbsp; &larr;</span>
+    </button>
+    <div id="position"><strong id="position-now">1</strong><span id="position-total"> / &mdash;</span></div>
+    <button id="next" class="icon-button" aria-label="Play next animation" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg><span class="control-label">Next&nbsp; &rarr;</span>
+    </button>
+  </div>
+</div>
+</div>
+
+<!-- The bar: the frame's top edge and, in ManimStudio.app, the window's
+     title bar, with the traffic lights in its left end (shell.css). Open,
+     New window and the name pill are the document's way in and out,
+     Restart and Export the scene's own tools; the right end is the engine's — the
+     renderer's warning and the app's update when there is one — and the
+     console's toggle (below, outside the bar) sits after it. -->
+<header id="toolbar" aria-label="Scene controls">
+  <!-- Open, a split tile (Plass's Export, shell.css .bar-split; Taylor,
+       2026-10-17, as Knuth's Open): the main half opens another scene
+       through the platform's dialog, the chevron lists the scenes opened
+       before, straight in its menu. Either way the scene opens in this
+       window, by way of the landing page (its ?open=, which shows uv's
+       steps and any error); a dialog cancelled leaves the scene as it
+       was. Both ask the app (its control socket, on demand), so on a bare
+       scene process, which has no app, the main half goes to the page's
+       root as it always has and the chevron and New window are hidden. -->
+  <span id="open-split" class="bar-split">
+    <button id="open-file" class="icon-button" type="button" aria-label="Open another scene">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+      <span class="control-label">Open</span>
+    </button>
+    <button id="recent-menu" class="icon-button bar-split-more" type="button" aria-label="Recent scenes" aria-haspopup="menu" aria-expanded="false" aria-controls="recent-list" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      <span class="control-label">Recent</span>
+    </button>
+    <div id="recent-list" class="bar-menu recent-menu" role="menu" aria-label="Recent scenes" hidden></div>
+  </span>
+  <!-- New window: the landing page in a window of its own, for a second
+       scene beside this one (each its own scene process). -->
+  <button id="new-window" class="icon-button" type="button" aria-label="New window" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21H7a2 2 0 0 1-2-2V4.5a2 2 0 0 1 2-2h5.5L17 7v3.5"/><path d="M12.5 2.5V7H17"/><path style="fill:currentColor;stroke:none" fill-rule="evenodd" d="M22.5 17a5.5 5.5 0 1 1-11 0a5.5 5.5 0 1 1 11 0ZM16.15 13.9v2.25H13.9v1.7h2.25v2.25h1.7v-2.25h2.25v-1.7h-2.25V13.9Z"/></svg>
+    <span class="control-label">New window</span>
+  </button>
+
+  <div id="doc-pod" class="doc-pod">
+    <div class="document-slug" title="Current scene file">
+      <span class="scene-picker"><button id="scene-name" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Switch scene" disabled><span id="file-name">scene.py</span></button><span id="scene-menu" class="bar-menu" role="menu" aria-label="Scenes in this file" hidden></span></span><button id="restart-scene" class="doc-dot" type="button" aria-label="Restart the scene from the beginning" aria-busy="false" title="Connecting" disabled><span id="connection-pod" class="doc-mark"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6.6v5.4h-5.4"/><path d="M18.55 16.59A8 8 0 1 1 19.25 8.62L20 12"/></svg></button><span id="conn" class="sr-only" role="status" aria-live="polite">Connecting</span>
+    </div>
+    <span id="doc-folder" class="doc-folder" hidden><span dir="ltr"></span></span>
+  </div>
+
+  <!-- Export, a split tile as Plass's (Taylor, 2026-10-17): Download
+       renders what Present plays — the video, its pausepoints and the
+       student bundle — on one click; the chevron holds the two renders
+       for other uses, a transparent video for an editor (the scene over
+       a clear background, media/<Scene>.mov, ProRes 4444 with alpha) and
+       the stills, one full-size PNG per checkpoint, which outweigh the
+       movie several times over and so are rendered when they are
+       wanted. -->
+  <span id="export-pod" class="bar-split">
+    <button id="export-video" class="icon-button export-icon" data-format="video" aria-label="Render video, pausepoints, and the student bundle" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span class="control-label">Download</span>
+    </button>
+    <button id="export-more" class="icon-button export-icon bar-split-more" data-format="transparent checkpoints print" type="button" aria-label="More exports" aria-haspopup="menu" aria-expanded="false" aria-controls="export-list" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg><span class="control-label">More exports</span>
+    </button>
+    <div id="export-list" class="bar-menu" role="menu" aria-label="More exports" hidden>
+      <button id="export-transparent" class="bar-menu-item" type="button" role="menuitem" title="ProRes 4444 with alpha, saved in media/ as a .mov to lay over other footage">Transparent video</button>
+      <button id="export-checkpoints" class="bar-menu-item" type="button" role="menuitem" title="A full-size PNG of every checkpoint, saved in media/">Stills</button>
+      <!-- The stills for a white page, to print as slides: a clear
+           background, and colours moved to read on paper (white turns
+           black; a colour keeps its hue, darkened), media/<Scene>_print/. -->
+      <button id="export-print" class="bar-menu-item" type="button" role="menuitem" title="A PNG of every checkpoint for a white page: a transparent background and colours that read on white, saved in media/">Print stills</button>
+    </div>
+  </span>
+  <span id="job-status" role="status" aria-live="polite"></span>
+
+  <div class="tb-end">
+    <span id="renderer-pod" class="tool-group" title="The scene is rendered in this browser with WebGPU" hidden>
+      <select id="renderer-select" aria-label="Scene renderer" disabled>
+        <option value="triangles" selected>Default</option>
+        <option value="phase_a">Phase A</option>
+        <option value="phase_b" title="Fills as patches sent as their paths' rows, surfaces as nets, animations as GPU programs">Phase B</option>
+        <option value="winding">Original 2D</option>
+      </select>
+    </span>
+    <span id="glwarn"></span>
+    <button id="updatebtn" class="icon-button" type="button" hidden aria-label="Update ManimStudio">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14a8 8 0 0 0 14.9 3M20 10A8 8 0 0 0 5.1 7"/><path d="M4 4v4h4M20 20v-4h-4"/></svg>
+      <span class="control-label">Update</span>
+    </button>
+  </div>
+</header>
+
+<!-- The corner group, fixed outside the bar at its right end: Present,
+     Full screen and the console's handle (Taylor, 2026-10-08), so they
+     stay when the bar is gone in full screen, one faded pill there. The
+     console's handle is over the corner its panel opens under, so the
+     way in and the way out are the same spot (Knuth's view toggle). -->
+<div id="corner">
+  <button id="present" class="icon-button" aria-label="Present mode" aria-pressed="false">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v10H4zM12 15v4M8 21l4-2 4 2"/></svg>
+    <span class="control-label">Present</span>
+  </button>
+  <button id="fullscreen" class="icon-button" aria-label="Full screen" aria-pressed="false" hidden>
+    <svg class="fs-enter" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg>
+    <svg class="fs-exit" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5"/></svg>
+    <span class="control-label">Full screen&nbsp; F</span>
+  </button>
+  <button id="console-toggle" aria-label="Console" aria-pressed="false" title="Console (C)">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 8 4 4-4 4"/><path d="M12 16h7"/></svg>
+  </button>
+</div>
+
+<aside id="console" aria-label="Python output">
+  <div id="console-head">
+    <span>Session</span>
+    <button id="console-clear" type="button">Clear</button>
+  </div>
+  <div id="console-lines"><div id="console-empty">No output yet.</div></div>
+</aside>
+
+<script src="webgpu.js"></script>
+<script src="winding_webgpu.js"></script>
+<script src="renderer_selection.js"></script>
+<script src="presentation.js"></script>
+<script src="rail.js"></script>
+<script src="bar.js"></script>
+<script>
+"use strict";
+const canvas = document.getElementById("view");
+const stage = document.getElementById("stage");
+const stageArea = document.getElementById("stage-area");
+// The room's shape is the picture's: the engine's frame as the driver sizes
+// the canvas (16:9 unless the scene's config says otherwise), or the
+// recording's while one plays. Written only when it changes — and told to
+// the shell, whose window then keeps the shape (bar.js setShape), so the
+// room fills the opening exactly; told again when the opening's chrome
+// changes (the console).
+let stageAspect = "";
+let stageRatio = 0;
+function fitStage(width, height) {
+  if (!(width > 0 && height > 0)) return;
+  const aspect = width + " / " + height;
+  if (aspect === stageAspect) return;
+  stageAspect = aspect;
+  stageRatio = width / height;
+  stage.style.setProperty("--aspect", aspect);
+  shapeWindow();
+}
+function shapeWindow() {
+  if (document.fullscreenElement) return;   // the display's shape, not ours
+  ManimsBar.setShape(stageRatio, stageArea);
+}
+const railEl = document.getElementById("rail");
+// Transport. Today the engine is a local process reached over a WebSocket on
+// the very port that served this page, so the address is simply where we are.
+// Everything below this line speaks only in protocol messages, so an in-page
+// engine (Pyodide) would replace `send` and the message pump and leave the
+// rest of the viewer untouched.
+// A scene opened through the app is reached at /scene/<id> on the app's own
+// origin, which relays to the process running it; a scene process serving its
+// own page answers at the root. Either way the address is where we are.
+const sceneParam = new URLSearchParams(location.search).get("scene");
+const wsUrl = "ws://" + location.host
+  + (sceneParam ? "/scene/" + encodeURIComponent(sceneParam) : "/");
+// The scene's output folders (/present/, /baked/) take the same detour as
+// the socket: through the app's relay when the page was opened through it.
+const scenePrefix = sceneParam
+  ? "/scene/" + encodeURIComponent(sceneParam) : "";
+const appUrl = new URLSearchParams(location.search).get("app") || "/";
+// Open and New window (the bar's left end). Under the app they ask the
+// app over its control socket — the landing page's, opened for the one
+// request and closed with its answer, so nothing is held open while a
+// scene plays — and a scene they pick opens in this window by way of the
+// landing page's ?open=, the road a Finder double-click takes. Open's
+// dialog starts in the folder of the file this window holds (`near`),
+// as the shell's own File → Open does. A bare scene process has no app:
+// Open goes to the page's root as it always has, and the chevron and
+// New window stay hidden.
+let scenePath = null;            // the file this window holds (the state's)
+function askApp(op, extra) {
+  return new Promise((resolve, reject) => {
+    let socket;
+    try { socket = new WebSocket("ws://" + location.host + "/"); }
+    catch (error) { reject(error); return; }
+    let settled = false;
+    socket.onmessage = (event) => {
+      let data;
+      try { data = JSON.parse(event.data); } catch (error) { return; }
+      if (data.type === "ready") socket.send(JSON.stringify({ op, id: 1, ...(extra || {}) }));
+      else if (data.id === 1) { settled = true; resolve(data); socket.close(); }
+    };
+    socket.onclose = () => { if (!settled) reject(new Error("the app did not answer")); };
+  });
+}
+function openInThisWindow(path) {
+  const landing = new URL(appUrl, location.href);
+  landing.searchParams.set("open", path);
+  window.location = landing.href;
+}
+let choosing = false;
+document.getElementById("open-file").onclick = async () => {
+  if (!sceneParam) { window.location = appUrl; return; }
+  if (choosing) return;
+  choosing = true;
+  try {
+    const data = await askApp("choose", { near: scenePath });
+    if (data.cancelled) return;
+    if (data.error || !data.file) throw new Error(data.error || "no file chosen");
+    openInThisWindow(data.file.path);
+  } catch (error) {
+    showExportStatus("Could not open: " + error.message, "failed", 6000, null);
+  } finally {
+    choosing = false;
+    canvas.focus();
+  }
+};
+const recentList = document.getElementById("recent-list");
+let recentEntries = null;
+const drawRecentMenu = () => ManimsBar.drawRecents(recentList, recentEntries,
+  { current: scenePath, pick: (entry) => openInThisWindow(entry.path) });
+// Asked each time the menu opens, so it is never a list from before a
+// scene opened in another window; the last answer shows meanwhile.
+const recentMenu = ManimsBar.menu(document.getElementById("recent-menu"), recentList, {
+  restore: () => canvas.focus(),
+  onOpen() {
+    drawRecentMenu();
+    askApp("recents").then((data) => {
+      recentEntries = Array.isArray(data.recents) ? data.recents : [];
+      if (!recentMenu.isOpen) return;
+      drawRecentMenu();
+      recentMenu.refocus();
+    }, () => {});
+  },
+});
+document.getElementById("new-window").onclick = () => {
+  window.open(new URL(appUrl, location.href).href, "_blank");
+  canvas.focus();
+};
+document.getElementById("recent-menu").hidden = !sceneParam;
+document.getElementById("new-window").hidden = !sceneParam;
+let ws = null;
+let rendererConnection = 0;
+let rendererNegotiated = false;
+let rendererRequest = 0;
+let pendingRendererRequest = null;
+let reconnectCount = 0;
+let connectedBoot = null;   // engine boot id first seen by this page
+let reconnectTimer = null;
+// The engine's status: the mark beside the file's name, its words in the
+// mark's title and behind it for a reader without a screen.
+function setConnection(text) {
+  // The dot is Restart's button too: its title says the status, and the
+  // arrow it turns into under the pointer says what a click does.
+  document.getElementById("restart-scene").title = text;
+  document.getElementById("conn").textContent = text;
+}
+// The overlay appears after this many failed attempts, but the page keeps
+// trying at a capped interval: the engine may be alive and merely busy (a
+// long replay after a file edit), and giving up left a live scene behind
+// a dead page.
+const OVERLAY_AFTER_RECONNECTS = 3;
+const MAX_RECONNECT_DELAY = 5000;
+const connectionOverlay = document.getElementById("connection-overlay");
+const connectionTitle = document.getElementById("connection-title");
+const connectionDetail = document.getElementById("connection-detail");
+
+function showOverlay(title, detail, { canRetry = false, canDismiss = false } = {}) {
+  connectionTitle.textContent = title;
+  connectionDetail.textContent = detail;
+  document.getElementById("retry-connection").hidden = !canRetry;
+  document.getElementById("dismiss-overlay").hidden = !canDismiss;
+  connectionOverlay.hidden = false;
+}
+
+function showConnectionIssue(title, detail, canRetry) {
+  document.body.classList.add("disconnected");
+  showOverlay(title, detail, { canRetry });
+}
+
+function hideConnectionIssue() {
+  connectionOverlay.hidden = true;
+}
+
+function scheduleReconnect() {
+  reconnectCount += 1;
+  if (reconnectCount >= OVERLAY_AFTER_RECONNECTS) {
+    setConnection("Engine unavailable");
+    showConnectionIssue(
+      "Can’t reach the local engine",
+      "The scene process is not responding; still retrying. Retry now, or "
+        + "reopen the scene from ManimStudio to start a fresh session.",
+      true
+    );
+  } else {
+    setConnection("Reconnecting");
+  }
+  clearTimeout(reconnectTimer);
+  reconnectTimer = setTimeout(
+    connect, Math.min(700 * reconnectCount, MAX_RECONNECT_DELAY));
+}
+
+function connect(manualRetry = false) {
+  const connection = ++rendererConnection;
+  rendererNegotiated = false;
+  pendingRendererRequest = null;
+  document.getElementById("renderer-select").disabled = true;
+  clearTimeout(reconnectTimer);
+  if (manualRetry) {
+    reconnectCount = 0;
+    hideConnectionIssue();
+  }
+  document.body.classList.add("disconnected");
+  setConnection("Connecting");
+  try {
+    ws = new WebSocket(wsUrl);
+  } catch (error) {
+    scheduleReconnect();
+    return;
+  }
+  const socket = ws;
+  ws.binaryType = "blob";
+  // A closed socket means the scene process is gone or still starting; it is
+  // never a credential to discard, so reconnecting is always the right move.
+  ws.onclose = () => {
+    if (connection !== rendererConnection) return;
+    rendererConnection += 1;
+    rendererNegotiated = false;
+    rendererSelect.disabled = true;
+    document.body.classList.add("disconnected");
+    scheduleReconnect();
+  };
+  ws.onerror = () => {};
+  ws.onmessage = (e) => {
+    if (connection !== rendererConnection || socket !== ws) return;
+    if (typeof e.data === "string") {
+      const data = JSON.parse(e.data);
+      if (data.type === "ready") {
+        // A page keeps the JS it loaded until reloaded — stale handlers
+        // driving a newer engine is a whole class of confusion. Every
+        // engine process announces a fresh boot id; if the id CHANGES
+        // within one page's lifetime, the engine restarted (a pip
+        // upgrade, or any dev restart under an editable install) and this
+        // page's JS may predate it: reload once to match. Compared to the
+        // first-seen id rather than a page stamp, because under the app
+        // the page and the scene engine are different processes.
+        if (data.boot) {
+          if (connectedBoot === null) connectedBoot = data.boot;
+          else if (data.boot !== connectedBoot) {
+            location.reload();
+            return;
+          }
+        }
+        reconnectCount = 0;
+        document.body.classList.remove("disconnected");
+        setConnection("Connected");
+        hideConnectionIssue();
+        if (restartPending) setRestartPending(false);
+        applyCapabilities(data.capabilities || []);
+        canvas.focus();
+        // The following state carries the engine's current renderer, even
+        // with geometry streaming off. A rejoining tab must adopt it before
+        // announcing readiness, rather than selecting its own page default.
+        rendererSelect.disabled = true;
+        geometryQueue = [];
+      } else if (data.type === "log") {
+        appendLog(data.lines || [], !!data.replace);
+      } else {
+        handleMessage(data);
+      }
+    }
+    else { handleFrame(e.data); }
+  };
+}
+connect();
+
+document.getElementById("retry-connection").onclick = () => connect(true);
+document.getElementById("dismiss-overlay").onclick = () => hideConnectionIssue();
+document.getElementById("open-from-error").onclick = () => { window.location = appUrl; };
+
+function send(obj) {
+  if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(obj));
+}
+
+let canInstall = false;   // the engine takes an install message (below)
+function applyCapabilities(values) {
+  const capabilities = new Set(values);
+  canInstall = capabilities.has("install");
+  // Restart is the status dot's click; without the capability the dot is
+  // only the mark.
+  document.getElementById("restart-scene").disabled = !capabilities.has("restart");
+  document.getElementById("export-video").hidden = !capabilities.has("export");
+  document.getElementById("export-more").hidden = !capabilities.has("export");
+}
+
+// -- Frames (1 header byte: 0x03 is a geometry payload for the WebGPU
+//    renderer; anything else is ignored) --
+// Frames arrive on a socket, not on a display clock. Painting one the moment
+// it lands leaves it on screen for one refresh or for two depending on where
+// it happened to fall relative to vsync, so an evenly produced stream is
+// shown unevenly — motion judders and a short transition reads as two steps
+// with a beat between them. Nothing is dropped and nothing is late; the
+// frames are simply presented at the wrong moments. A video player never has
+// this problem because it presents on the display's clock, which is why an
+// exported file looks smooth where this did not.
+//
+// So the socket only ever *receives*. Presenting happens in
+// requestAnimationFrame: at most one scene state per refresh. A geometry
+// payload is a delta: the server marks a batch cached once it has sent it,
+// so a dropped payload takes that batch's only transmission with it and the
+// client has to ask for everything again. Geometry therefore queues — all of
+// it, in arrival order — and only the moment it is applied moves.
+let geometryQueue = [];        // every geometry payload, in arrival order
+// How far behind the newest state the display may fall before it stops
+// showing every intermediate one and catches up instead.
+const MAX_QUEUED_STATES = 6;
+let presentScheduled = false;
+
+function schedulePresent() {
+  if (presentScheduled) return;
+  presentScheduled = true;
+  requestAnimationFrame(present);
+}
+
+function present() {
+  presentScheduled = false;
+  if (geometryQueue.length) {
+    // One scene state per refresh. These payloads are deltas, so every one
+    // has to be applied in order -- but applying several within a single
+    // refresh means only the last is ever seen, and the states between
+    // collapse into one larger jump. That is the same defect as dropping
+    // them, just spelled differently, and it is what a run_time=1/10 play
+    // cannot survive: it only has three states to begin with.
+    //
+    // The engine emits at the scene's frame rate, so on a 60Hz display one
+    // per refresh always drains faster than they arrive. The catch-up is
+    // for when it does not -- a throttled or backgrounded tab, where the
+    // queue would otherwise grow into unbounded latency and memory.
+    const backlog = geometryQueue.length - MAX_QUEUED_STATES;
+    if (backlog > 0) {
+      for (let i = 0; i < backlog; i++) handleGeometry(geometryQueue.shift());
+    }
+    handleGeometry(geometryQueue.shift());
+    if (geometryQueue.length) schedulePresent();
+  }
+}
+
+async function handleFrame(blob) {
+  if (!rendererNegotiated) return;
+  const connection = rendererConnection;
+  const generation = rendererSession.generation;
+  const head = new Uint8Array(await blob.slice(0, 1).arrayBuffer())[0];
+  if (head !== 3) return;
+  const buffer = await blob.arrayBuffer();
+  if (!rendererNegotiated || connection !== rendererConnection
+      || generation !== rendererSession.generation) return;
+  geometryQueue.push(buffer);
+  schedulePresent();
+}
+
+// -- Client rendering: the browser draws every frame from geometry
+//    payloads with WebGPU. There is no server-side picture: a browser
+//    without WebGPU gets the notice on the stage and nothing else. --
+const glWarn = document.getElementById("glwarn");
+const rendererSelect = document.getElementById("renderer-select");
+const rendererOrigin = crypto.randomUUID();
+// Default, Phase A and Phase B are one driver fed three stacks by the
+// engine: the defaults, Phase A forced and the whole Phase B stack forced
+// (patch fills sent as their paths' rows, which the driver finalizes; net
+// surfaces; GPU programs; docs/phase_b4_plan.md B5.6); the frames say which
+// selection produced them, so a switch drops the other's frames as usual
+// (renderer_selection.js has the one exception, Phase A's).
+const rendererSession = new ManimsRendererSelection(canvas, {
+  triangles: ManimsWGPU, phase_a: ManimsWGPU, phase_b: ManimsWGPU, winding: ManimsWindingWGPU,
+});
+for (const driver of Object.values(rendererSession.drivers)) {
+  driver.onCacheMiss = () => send({ type: "geometry_reset" });
+}
+// Every mode message says the page reads geometry format 8: the engine
+// sends a stream of deltas once every tab connected has said so, and
+// nothing at all for a frame that changes nothing (webgpu.js applies them).
+const GEOMETRY_FORMAT = 8;
+
+function sendRendererMode() {
+  if (!rendererNegotiated) return;
+  // Readiness and playback resumption never select a renderer. Only an
+  // explicit dropdown change may change the engine's shared selection.
+  send({ type: "mode", geometry: rendererSession.ready && stageSource !== "playback", format: GEOMETRY_FORMAT });
+  if (rendererSession.ready && stageSource !== "playback") send({ type: "geometry_request" });
+}
+
+async function startRenderer(mode = rendererSession.mode, announce = true) {
+  if (!rendererNegotiated) return false;
+  const connection = rendererConnection;
+  const changed = mode !== rendererSession.mode;
+  if (changed) geometryQueue = [];
+  if (announce) {
+    pendingRendererRequest = ++rendererRequest;
+    send({ type: "mode", geometry: false, format: GEOMETRY_FORMAT, renderer: mode,
+           renderer_origin: rendererOrigin, renderer_request: pendingRendererRequest });
+  }
+  rendererSelect.value = mode;
+  const starting = rendererSession.select(mode);
+  const generation = rendererSession.generation;
+  try {
+    if (!await starting) return false;
+  } catch (err) {
+    if (!rendererNegotiated || connection !== rendererConnection
+        || generation !== rendererSession.generation) return false;
+    document.body.classList.add("nogpu");
+    document.getElementById("gpu-unsupported-detail").textContent =
+      "WebGPU error: " + err.message;
+    glWarn.textContent = "WebGPU unavailable";
+    glWarn.classList.add("on");
+    sendRendererMode();
+    return false;
+  }
+  if (!rendererNegotiated || connection !== rendererConnection
+      || generation !== rendererSession.generation) return false;
+  document.body.classList.remove("nogpu");
+  glWarn.textContent = "";
+  glWarn.classList.remove("on");
+  sendRendererMode();
+  return true;
+}
+rendererSelect.onchange = () => {
+  // Compare the live scene at the recorded checkpoint being viewed.
+  if (stageSource === "playback") exitPlayback({ endPresentation: true });
+  void startRenderer(rendererSelect.value);
+};
+
+function setRenderError(error) {
+  const box = document.getElementById("render-error");
+  if (error) {
+    geometryQueue = [];
+    if (rendererSession.ready) rendererSession.invalidate();
+    box.textContent = "Frame could not be rendered: " + error.message;
+  }
+  box.hidden = !error;
+  document.body.classList.toggle("render-error", !!error);
+}
+
+// A file that did not load on a reload (the engine's checkpoints
+// ._reload_module): what went wrong, the engine's hint, and, for an import
+// whose package uv would have to download, a Download button. The click
+// sends install; the engine adds the package to the file's header,
+// downloads it and reloads, its steps arriving as install_progress
+// meanwhile, and the state that follows clears or rewrites this box. The
+// box is drawn from state, so it is redrawn only when the error changes.
+let lastLoadError = null;
+function setLoadError(error) {
+  const key = error ? JSON.stringify(error) : null;
+  if (key === lastLoadError) return;
+  lastLoadError = key;
+  const box = document.getElementById("load-error");
+  box.replaceChildren();
+  if (error) {
+    const text = document.createElement("div");
+    text.className = "text";
+    text.textContent = "The file did not load: " + (error.message || "")
+      + (error.hint ? "\n\n" + error.hint : "");
+    box.append(text);
+    if (error.download && canInstall && error.distribution) {
+      const button = document.createElement("button");
+      button.textContent = `Download ${error.distribution}`;
+      button.onclick = () => {
+        button.disabled = true;
+        loadErrorStep(`Downloading ${error.distribution}`);
+        send({ type: "install", distribution: error.distribution });
+      };
+      box.append(button);
+    }
+    const step = document.createElement("div");
+    step.className = "step";
+    box.append(step);
+  }
+  box.hidden = !error;
+  document.body.classList.toggle("load-error", !!error);
+}
+function loadErrorStep(step) {
+  const line = document.querySelector("#load-error .step");
+  if (line) line.textContent = step || "";
+}
+
+function handleGeometry(arrayBuffer) {
+  // Each drawn frame is a "manimstudio:render" span in DevTools' Performance
+  // panel: the selection's routing and the driver's render, plus any wait
+  // behind an earlier frame in the session's chain.
+  // benchmarks/browser_frames.py times the same two headlessly (page_ms).
+  const started = performance.now();
+  rendererSession.render(arrayBuffer).then((header) => {
+    if (!header) return;
+    performance.measure("manimstudio:render", { start: started, end: performance.now(),
+      detail: { batches: header.batches.length, bytes: arrayBuffer.byteLength } });
+    fitStage(canvas.width, canvas.height);
+    setRenderError(null);
+    glWarn.textContent = header.unsupported.length
+      ? "not rendered: " + header.unsupported.join(", ") : "";
+    glWarn.classList.toggle("on", header.unsupported.length > 0);
+  }).catch((err) => console.error("client render failed:", err));
+}
+
+// -- Scene state and the pausepoint timeline --
+function handleMessage(data) {
+  if (data.type === "render_error") {
+    setRenderError(data.error);
+  }
+  else if (data.type === "install_progress") {
+    loadErrorStep(data.step);
+  }
+  else if (data.type === "renderer") {
+    if (Object.hasOwn(rendererSession.drivers, data.renderer)) {
+      // A remote selection may have changed our optimistic local choice.
+      // Adopt the latest own acknowledgment too, but never an older request
+      // superseded by another local selection or a new connection handshake.
+      if (data.origin === rendererOrigin) {
+        if (pendingRendererRequest === null || data.request !== pendingRendererRequest) return;
+        pendingRendererRequest = null;
+      }
+      void startRenderer(data.renderer, false);
+    }
+  }
+  else if (data.type === "state") {
+    if (!rendererNegotiated && Object.hasOwn(rendererSession.drivers, data.renderer)) {
+      rendererNegotiated = true;
+      rendererSelect.disabled = false;
+      void startRenderer(data.renderer, false);
+    }
+    lastLiveState = data;
+    // The restarted scene's first state: parked at the start.
+    if (restartPending && data.current === 0) setRestartPending(false);
+    if (data.render_error) setRenderError(data.render_error);
+    setLoadError(data.load_error || null);
+    setSceneError(data.unit_error || data.load_error || null);
+    // During playback the recording owns the presenter; the engine's
+    // states keep the badges fresh but never touch the rail.
+    if (stageSource !== "playback") {
+      presenter.stateChanged(data);
+      preview.refresh();
+      scheduleStill();
+      // --present and the Present button both establish the complete live
+      // endpoint set first. Only then may recorded motion take over.
+      if (data.present && data.presentation_ready
+          && !autoPlaybackSuppressed) void enterPlayback();
+    }
+    else applyEnv(data);
+    if (!data.present) autoPlaybackSuppressed = false;
+  }
+  else if (data.type === "move") {
+    if (stageSource === "playback") return;   // the video source drives
+    if (data.from === null || data.from === undefined) presenter.moveEnded(null);
+    else presenter.moveStarted(data.from, data.to, data.back, data.unit);
+    scheduleStill();
+  }
+  else if (data.type === "clock") {
+    // The scene's clock while a move crosses retained history: the head
+    // rides it, as it rides a recording's (the video drives in playback).
+    if (stageSource !== "playback") presenter.time(data.t);
+  }
+  else if (data.type === "export_status") handleExportStatus(data);
+  else if (data.type === "hover") setHandle(data.label);
+}
+
+// Scene picker: every Scene class the engine found in the open file, so one
+// file's animations are reachable without going back to the landing page.
+// It is one of the bar's menus (bar.js): a click on the name drops it
+// under the pill, the arrows walk it, Escape or a click elsewhere closes
+// it, and the stage gets the keyboard back.
+const sceneButton = document.getElementById("scene-name");
+const sceneMenu = document.getElementById("scene-menu");
+const sceneMenuControl = ManimsBar.menu(sceneButton, sceneMenu,
+  { restore: () => canvas.focus() });
+let sceneNames = [];
+let sceneMenuDrawn = "";
+
+function closeSceneMenu() {
+  sceneMenuControl.close();
+}
+
+function renderSceneMenu(current) {
+  // Every state message names the scenes; the menu is rebuilt only when
+  // they or the current one change, so an open menu keeps its focus while
+  // a scene plays.
+  const drawn = JSON.stringify([sceneNames, current]);
+  if (drawn !== sceneMenuDrawn) {
+    sceneMenuDrawn = drawn;
+    drawSceneMenu(current);
+  }
+  sceneButton.disabled = sceneNames.length < 2;
+  if (sceneButton.disabled) closeSceneMenu();
+}
+
+function drawSceneMenu(current) {
+  sceneMenu.replaceChildren();
+  for (const name of sceneNames) {
+    const option = document.createElement("button");
+    option.type = "button";
+    option.className = "bar-menu-item scene-option";
+    option.setAttribute("role", "menuitem");
+    option.textContent = name;
+    if (name === current) option.setAttribute("aria-current", "true");
+    option.onclick = () => {
+      closeSceneMenu();
+      if (name === current) return;
+      // A recording belongs to the scene it was made of: leave it, without
+      // parking the scene being left, and the next scene (presenting on,
+      // engine-side) enters its own once its silent pre-run is ready.
+      if (stageSource === "playback") exitPlayback({ park: false });
+      send({ type: "switch_scene", scene: name });
+    };
+    sceneMenu.appendChild(option);
+  }
+}
+
+function applyEnv(state) {
+  if (Array.isArray(state.scenes)) sceneNames = state.scenes;
+  const presentBtn = document.getElementById("present");
+  const presenting = stageSource === "playback" || !!state.present;
+  presentBtn.setAttribute("aria-pressed", presenting ? "true" : "false");
+  presentBtn.classList.toggle("active", presenting);
+  presentBtn.classList.toggle("stale", !!state.present_bundle && !state.present_fresh);
+  if (!state.present || state.presentation_ready) setPresentPreparing(false);
+  if (state.scene) {
+    // The scene is no longer written in the pill: the file's name is its
+    // picker, and the scene it shows is the button's title.
+    sceneButton.title = sceneNames.length > 1
+      ? "Scene: " + state.scene + " (click to switch)" : "Scene: " + state.scene;
+    sceneButton.setAttribute("aria-label", "Scene " + state.scene + ", switch scene");
+    document.title = state.file ? state.file : state.scene + " — ManimStudio";
+    renderSceneMenu(state.scene);
+  }
+  if (state.file) document.getElementById("file-name").textContent = state.file;
+  // The folder beside the name (bar.js): the scene file's, as the shell
+  // took it. Only the engine's states carry the path; a recording's do not.
+  if ("path" in state) ManimsBar.setDocument(state.path, docFolder);
+  if ("path" in state) scenePath = state.path;
+}
+const docFolder = document.getElementById("doc-folder");
+
+// The rail and its presenter live in rail.js so a Node simulation can
+// replay message sequences against them (tests/rail_sim.mjs): the
+// discipline is a test, not a claim. One author for both modes; the
+// chip-click behavior branches on the active source here.
+const liveScrub = { sent: null, at: 0, timer: null };
+function scrubLive(index) {
+  if (index === liveScrub.sent) return;
+  clearTimeout(liveScrub.timer);
+  const go = () => {
+    liveScrub.sent = index;
+    liveScrub.at = performance.now();
+    send({ type: "chip", index });
+  };
+  const wait = 90 - (performance.now() - liveScrub.at);
+  if (wait <= 0) go();
+  else liveScrub.timer = setTimeout(go, wait);
+}
+const rail = ManimsRail.create({
+  document,
+  railEl,
+  body: document.body,
+  raf: (fn) => requestAnimationFrame(fn),
+  env: applyEnv,
+  onChipClick: (index) => (stageSource === "playback"
+      ? ManimsPresentation.seekCheckpoint(index)
+      : send({ type: "chip", index })),
+  onFutureChipClick: (unit) => send({ type: "chip_future", unit }),
+  // A press dragged along the rail scrubs (rail.js, Scrubbing): a
+  // recording seeks to the pointer's time and parks on the pausepoint the
+  // release lands on; the live engine, which cannot show a time between
+  // checkpoints, jumps to each pausepoint as the head crosses it (no more
+  // often than every 90 ms, the latest kept) and lands on the release's.
+  scrub: {
+    enabled: () => true,
+    to: (time, index) => (stageSource === "playback"
+      ? ManimsPresentation.scrubTo(time) : scrubLive(index)),
+    end: (time, index) => {
+      clearTimeout(liveScrub.timer);
+      liveScrub.sent = null;
+      if (stageSource === "playback") ManimsPresentation.seekCheckpoint(index);
+      else send({ type: "chip", index });
+    },
+  },
+});
+const presenter = rail.presenter;
+// A sideways two-finger slide anywhere over the page scrubs the rail
+// (rail.js wheel). Taken only when it is mostly sideways, and never from
+// the console or a menu, which scroll their own lists; taking it also
+// keeps the browser's swipe-to-go-back off the page. In full screen the
+// slide brings the rail out for as long as it lasts (Taylor, 2026-10-11):
+// the head moving with the fingers is what says which way a slide goes.
+window.addEventListener("wheel", (e) => {
+  if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
+  if (e.target && e.target.closest && e.target.closest(".bar-menu, #console")) return;
+  const dx = e.deltaX * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
+  if (!rail.wheel(dx)) return;
+  e.preventDefault();
+  if (inFullscreen()) showChrome();
+}, { passive: false });
+// The track's length changes with the window (and with what the rail
+// holds): every mark's fraction is read again.
+new ResizeObserver(() => rail.relayout()).observe(railEl);
+
+// The rail's preview card (rail.js attachPreview): hovering a pausepoint
+// shows its still, its pause('Title') name and its line. Live, the stills
+// are snapshots of the stage taken each time the scene comes to rest on a
+// pausepoint, keyed by the checkpoint's serial so an edit that rebuilds it
+// drops the old picture; a pausepoint not yet stood on this session shows
+// an empty frame. In playback they are read from the recording.
+// Twice the card's width, for a sharp picture on a retina screen.
+const STILL_WIDTH = 384;
+const liveStills = new Map();   // checkpoint serial -> JPEG data URL
+let playbackStills = null;      // rail.js videoStills, while playing back
+let stillTimer = null;
+const preview = ManimsRail.attachPreview(rail, {
+  document,
+  railEl,
+  still: (info) => (stageSource === "playback"
+    ? (playbackStills ? playbackStills.get(info.index) : null)
+    : liveStills.get(info.serial) || null),
+});
+// Wait for the scene to settle (the landing frame has to reach the
+// canvas) and snapshot it, if it is still resting on a pausepoint.
+function scheduleStill() {
+  clearTimeout(stillTimer);
+  stillTimer = setTimeout(captureStill, 400);
+}
+async function captureStill() {
+  const state = lastLiveState;
+  const driver = rendererSession.active;
+  if (!state || stageSource !== "live" || presenter.moving || !rendererSession.ready
+      || !state.serials || !driver || !driver.snapshot) return;
+  const index = Math.max(0, state.current);
+  const atStop = !state.stops || state.stops[index] === undefined || state.stops[index];
+  const serial = state.serials[index];
+  if (!atStop || serial === null || serial === undefined) return;
+  let still = null;
+  try {
+    still = await driver.snapshot(
+      STILL_WIDTH, Math.round(STILL_WIDTH * canvas.height / canvas.width));
+  } catch (error) { /* nothing drawn to copy */ }
+  if (!still) return;
+  // Moved on while the copy waited behind a frame: the picture may not
+  // be this pausepoint's.
+  if (lastLiveState !== state || presenter.moving) return;
+  liveStills.set(serial, still.toDataURL("image/jpeg", 0.85));
+  // Pictures of checkpoints the engine no longer holds go.
+  const held = new Set(state.serials);
+  for (const key of liveStills.keys()) if (!held.has(key)) liveStills.delete(key);
+  preview.refresh();
+}
+
+// -- Toolbar actions --
+// The app's update (bar.js): a tile at the bar's right end once the shell
+// knows of a newer ManimStudio; nothing in a tab.
+ManimsBar.updates(document.getElementById("updatebtn"));
+function pulseKey(key) {
+  if (stageSource === "playback") {
+    if (key === "ArrowRight") ManimsPresentation.playToNextStop();
+    else if (key === "ArrowLeft") ManimsPresentation.playToPreviousStop();
+    else if (key === "Home") ManimsPresentation.seekCheckpoint(0);
+    canvas.focus();
+    return;
+  }
+  send({ type: "key", action: "down", key });
+  send({ type: "key", action: "up", key });
+  canvas.focus();
+}
+// Start goes through the engine as the Home key rather than as a chip
+// click: a key is coalesced with stale arrows and deferred through a
+// pause(loop=True) lap like the arrows are; a chip message is neither.
+document.getElementById("start").onclick = () => pulseKey("Home");
+document.getElementById("previous").onclick = () => pulseKey("ArrowLeft");
+document.getElementById("next").onclick = () => pulseKey("ArrowRight");
+// The steps pill rides above the rail's head: its left follows the head's
+// (rail.js sets the head's style.left as it glides; the pill reads it),
+// kept inside the rail's ends. It wakes with the pointer and sleeps when
+// the pointer has been still a moment or has left the window; keys never
+// wake it, so a presentation run from the keyboard or a clicker keeps the
+// picture clear.
+const stepsPill = document.getElementById("steps");
+const STEPS_SLEEP = 2200;
+let stepsTimer = null;
+function placeSteps() {
+  const head = railEl.querySelector(".rail-head");
+  if (!head) return;
+  const span = head.parentElement;
+  const x = span.offsetLeft + (parseFloat(head.style.left) || 0);
+  const half = stepsPill.offsetWidth / 2;
+  const width = railEl.clientWidth;
+  stepsPill.style.left = Math.max(half, Math.min(width - half, x)) + "px";
+}
+new MutationObserver(placeSteps).observe(railEl,
+  { subtree: true, childList: true, attributes: true, attributeFilter: ["style"] });
+window.addEventListener("resize", placeSteps);
+function wakeSteps() {
+  document.body.classList.add("steps-awake");
+  clearTimeout(stepsTimer);
+  stepsTimer = setTimeout(() => document.body.classList.remove("steps-awake"), STEPS_SLEEP);
+}
+window.addEventListener("pointermove", wakeSteps);
+document.documentElement.addEventListener("pointerleave", () => {
+  clearTimeout(stepsTimer);
+  document.body.classList.remove("steps-awake");
+});
+wakeSteps();   // shown once as the page opens, so the way is known
+// Restart: the scene as if just opened, at checkpoint 0 with no history.
+// Under the app the message never reaches the scene: the relay replaces the
+// scene process under the same id, this socket closes, the reconnect finds
+// the new process, and its ready carries a new boot id — on which the page
+// reloads itself (above), so the page resets as thoroughly as the engine.
+// On a bare scene process the engine builds a fresh instance of the scene
+// on this same socket, and its first state ends the busy state here.
+const restartButton = document.getElementById("restart-scene");
+let restartPending = false;
+function setRestartPending(on) {
+  restartPending = on;
+  restartButton.classList.toggle("working", on);
+  restartButton.setAttribute("aria-busy", String(on));
+}
+restartButton.onclick = () => {
+  if (restartPending) return;
+  // The restarted scene belongs on the stage, not behind the recording.
+  if (stageSource === "playback") exitPlayback();
+  setRestartPending(true);
+  send({ type: "restart" });
+  canvas.focus();
+};
+// -- Present-from-video playback --
+// The t1-web model hosted in the viewer: the recording (media/<Scene>_present,
+// mounted at /present/) replaces the live stage, arrows scrub it forward and
+// backward by pausepoints (presentation.js), and the engine is told to send
+// nothing at all until playback exits.
+const playbackVideo = document.getElementById("playback-video");
+let stageSource = "live";       // "live" | "playback"
+let lastLiveState = null;       // latest state message from the engine
+let playbackEntering = false;   // collapse repeated ready-state broadcasts
+let autoPlaybackSuppressed = false; // explicit exit wins over auto-entry
+
+function synthPlaybackState(index) {
+  const cps = playbackMeta.checkpoints;
+  return {
+    type: "state", scene: playbackMeta.scene, scenes: [],
+    file: (playbackMeta.source || {}).file || "",
+    current: index, count: cps.length,
+    lines: cps.map((c) => c.line), units: cps.map((c) => c.chip_unit),
+    times: cps.map((c) => c.time),
+    stops: cps.map((c) => !!c.stop),
+    names: cps.map((c) => c.name || null),
+    future: [], present: true,
+    baked: !!(lastLiveState && lastLiveState.baked),
+    present_bundle: true,
+    present_fresh: !!(lastLiveState && lastLiveState.present_fresh),
+  };
+}
+let playbackMeta = null;
+
+async function enterPlayback() {
+  if (stageSource === "playback" || playbackEntering) return;
+  // Handles need the engine behind the stage: a recording cannot be
+  // dragged, so such a scene presents live and the rail still scrubs it.
+  if (lastLiveState && lastLiveState.draggable) return;
+  playbackEntering = true;
+  try {
+    let meta = null;
+    try {
+      meta = await (await fetch(scenePrefix + "/present/present.json")).json();
+    } catch (err) { /* no bundle */ }
+    const stateSaysFresh = !lastLiveState || !!lastLiveState.present_fresh;
+    const endpointsMatch = !lastLiveState
+      || (meta && (meta.checkpoints || []).length === lastLiveState.count);
+    if (!stateSaysFresh || !endpointsMatch
+        || !meta || meta.format !== 1 || !(meta.checkpoints || []).length) {
+      // No recording of the file as it is: present live, from the
+      // checkpoints the silent pre-run just built, rather than render
+      // one in front of the class (Taylor, 2026-10-17). Download makes
+      // the recording when there is time.
+      showExportStatus(
+        meta ? "Recording out of date — presenting live"
+          : "No recording — presenting live",
+        "working", 4000, null);
+      return;
+    }
+    playbackMeta = meta;
+    playbackStills = ManimsRail.videoStills(
+      document, scenePrefix + "/present/scene.mp4", meta, STILL_WIDTH);
+    stageSource = "playback";
+    document.body.classList.add("playback");
+    send({ type: "mode", geometry: false, format: GEOMETRY_FORMAT });  // engine sleeps
+    playbackVideo.src = scenePrefix + "/present/scene.mp4";
+    const startIndex = Math.min(
+      lastLiveState ? Math.max(0, lastLiveState.current) : 0,
+      meta.checkpoints.length - 1);
+    ManimsPresentation.load(playbackVideo, meta, {
+      onUpdate: (index) => presenter.stateChanged(synthPlaybackState(index)),
+      onMove: (from, to, back, unit) => {
+        if (from !== null && from !== undefined) {
+          presenter.moveStarted(from, to, back, unit);
+        }
+      },
+      onRest: (index) => presenter.moveEnded(synthPlaybackState(index)),
+      onTime: (time) => presenter.time(time),
+    });
+    const seekStart = () => {
+      fitStage(playbackVideo.videoWidth, playbackVideo.videoHeight);
+      ManimsPresentation.seekCheckpoint(startIndex);
+    };
+    if (playbackVideo.readyState >= 1) seekStart();
+    else playbackVideo.addEventListener("loadedmetadata", seekStart, { once: true });
+    presenter.stateChanged(synthPlaybackState(startIndex));
+  } catch (error) {
+    console.error("recorded playback failed:", error);
+    ManimsPresentation.unload();
+    playbackMeta = null;
+    if (playbackStills) { playbackStills.dispose(); playbackStills = null; }
+    stageSource = "live";
+    document.body.classList.remove("playback");
+    playbackVideo.removeAttribute("src");
+    playbackVideo.load();
+    sendRendererMode();
+    showExportStatus("Recorded playback failed", "failed", 6000, "video");
+  } finally {
+    playbackEntering = false;
+  }
+}
+
+function exitPlayback({ endPresentation = false, park = true } = {}) {
+  const parkAt = ManimsPresentation.currentIndex();
+  ManimsPresentation.unload();
+  if (playbackStills) { playbackStills.dispose(); playbackStills = null; }
+  preview.hide();
+  presenter.moving = false;   // a mid-scrub exit must not wedge the rail
+  presenter.pending = null;
+  stageSource = "live";
+  document.body.classList.remove("playback");
+  playbackVideo.removeAttribute("src");
+  playbackVideo.load();
+  fitStage(canvas.width, canvas.height);  // the room back to the picture's shape
+  sendRendererMode();                     // the live stream resumes
+  // Park the engine where we stopped, unless the scene is being left.
+  if (park) send({ type: "chip", index: parkAt });
+  if (endPresentation && lastLiveState && lastLiveState.present) {
+    // Prevent the still-true state already in flight from re-entering while
+    // the engine processes the toggle-off event.
+    autoPlaybackSuppressed = true;
+    send({ type: "present" });
+  }
+}
+
+// Present is marked while the engine pre-runs the scene, until the state
+// that says it is ready (or that presenting is off) arrives.
+const presentButton = document.getElementById("present");
+function setPresentPreparing(on) {
+  presentButton.classList.toggle("working", on);
+  presentButton.setAttribute("aria-busy", String(on));
+}
+
+function requestPresentation() {
+  autoPlaybackSuppressed = false;
+  if (lastLiveState && lastLiveState.present) {
+    if (lastLiveState.presentation_ready) void enterPlayback();
+    return; // a prebuild already in progress; its ready state will enter
+  }
+  // Prebuild exact live endpoints before the recording is allowed to own
+  // navigation. The server broadcasts presentation_ready when it is safe.
+  setPresentPreparing(true);
+  send({ type: "present" });
+}
+
+document.getElementById("present").onclick = () => {
+  if (stageSource === "playback") exitPlayback({ endPresentation: true });
+  else requestPresentation();
+  canvas.focus();
+};
+document.getElementById("export-video").onclick = () => {
+  send({ type: "export", format: "video" });
+  canvas.focus();
+};
+// Export's chevron (bar.js): its items, and closing the menu hands the
+// keyboard to the stage.
+ManimsBar.menu(document.getElementById("export-more"), document.getElementById("export-list"),
+  { restore: () => canvas.focus() });
+document.getElementById("export-checkpoints").onclick = () => {
+  send({ type: "export", format: "checkpoints" });
+};
+document.getElementById("export-transparent").onclick = () => {
+  send({ type: "export", format: "transparent" });
+};
+document.getElementById("export-print").onclick = () => {
+  send({ type: "export", format: "print" });
+};
+
+const exportPod = document.getElementById("export-pod");
+const jobStatus = document.getElementById("job-status");
+let exportStatusTimer = null;
+const EXPORT_NOUNS = {
+  web: "Web player",
+  checkpoints: "Checkpoint stills",
+  video: "Video",
+  transparent: "Transparent video",
+  print: "Print stills",
+};
+function showExportStatus(message, state, linger, format) {
+  clearTimeout(exportStatusTimer);
+  jobStatus.textContent = message;
+  exportPod.classList.remove("working", "success", "failed");
+  exportPod.classList.add("active", state);
+  // The split holds two tiles; only the one whose job this is takes the
+  // colour (Download a video's, the chevron a transparent video's or the
+  // stills'), so a stills render never reads as a video render.
+  for (const button of exportPod.querySelectorAll(".export-icon")) {
+    button.classList.toggle("running", button.dataset.format.split(" ").includes(format));
+  }
+  if (linger) {
+    exportStatusTimer = setTimeout(() => {
+      exportPod.classList.remove("active", "working", "success", "failed");
+    }, linger);
+  }
+}
+function handleExportStatus(data) {
+  const noun = EXPORT_NOUNS[data.format] || "Video";
+  if (data.status === "running") {
+    showExportStatus(noun + " exporting…", "working", 0, data.format);
+  } else if (data.status === "busy") {
+    showExportStatus("Export already running", "failed", 4000, data.format);
+  } else if (data.status === "complete") {
+    showExportStatus(noun + " saved in media/", "success", 6000, data.format);
+  } else {
+    showExportStatus(noun + " export failed", "failed", 6000, data.format);
+  }
+}
+
+// -- Console --
+// Toggle-only, and remembered for the tab: stepping a scene prints on every
+// arrow key, so anything that opened this by itself would be opening it
+// constantly — and never at a worse moment than mid-presentation.
+const consolePanel = document.getElementById("console");
+const consoleLines = document.getElementById("console-lines");
+const consoleEmpty = document.getElementById("console-empty");
+const consoleToggle = document.getElementById("console-toggle");
+const CONSOLE_KEY = "manimstudio-console:" + location.host;
+const MAX_CONSOLE_LINES = 500;
+
+function setConsole(open) {
+  document.body.classList.toggle("console", open);
+  consoleToggle.setAttribute("aria-pressed", String(open));
+  try { sessionStorage.setItem(CONSOLE_KEY, open ? "1" : "0"); } catch (error) {}
+  if (open) consoleLines.scrollTop = consoleLines.scrollHeight;
+  shapeWindow();
+}
+
+// The scene's error, on the console's toggle: a red dot while the last
+// unit raised or the file did not load (the engine's unit_error and
+// load_error), its message and the scene's line in the toggle's title. The
+// console opens itself the moment a new error arrives — the one time it
+// opens unasked (Taylor, 2026-10-04) — unless a presentation is on (present
+// mode, recorded playback, full screen), where nothing may appear by
+// itself; there the dot alone says.
+let sceneError = null;
+function setSceneError(error) {
+  const text = error
+    ? (error.message || "Error") + (error.line ? " (line " + error.line + ")" : "")
+    : null;
+  const arrived = !!text && text !== sceneError;
+  sceneError = text;
+  document.body.classList.toggle("scene-error", !!text);
+  consoleToggle.title = text ? "Console (C) \u2014 " + text : "Console (C)";
+  if (arrived && !document.body.classList.contains("console")
+      && !document.fullscreenElement && stageSource !== "playback"
+      && !(lastLiveState && lastLiveState.present)) {
+    setConsole(true);
+  }
+}
+
+function appendLog(entries, replace) {
+  if (replace) consoleLines.replaceChildren();
+  for (const entry of entries) {
+    const line = document.createElement("div");
+    line.className = "line" + (entry.stream === "err" ? " err" : "");
+    line.textContent = entry.text;
+    consoleLines.appendChild(line);
+  }
+  while (consoleLines.childElementCount > MAX_CONSOLE_LINES) {
+    consoleLines.firstElementChild.remove();
+  }
+  const hasLines = consoleLines.childElementCount > 0;
+  consoleEmpty.hidden = hasLines;
+  if (!hasLines) consoleLines.appendChild(consoleEmpty);
+  // Follow the tail only when already at it, so reading scrollback is not
+  // yanked away by the next line.
+  const atEnd = consoleLines.scrollHeight - consoleLines.scrollTop
+    - consoleLines.clientHeight < 40;
+  if (atEnd) consoleLines.scrollTop = consoleLines.scrollHeight;
+}
+
+consoleToggle.onclick = () => {
+  setConsole(!document.body.classList.contains("console"));
+  canvas.focus();
+};
+document.getElementById("console-clear").onclick = () => {
+  consoleLines.replaceChildren(consoleEmpty);
+  consoleEmpty.hidden = false;
+  canvas.focus();
+};
+try {
+  if (sessionStorage.getItem(CONSOLE_KEY) === "1") setConsole(true);
+} catch (error) {}
+
+// -- Full screen --
+// The stage fills the display and the chrome recedes, coming back when the
+// pointer nears an edge. The frame itself is a fixed size the engine chose
+// (the camera FBO is never resized and the protocol carries no viewport), so
+// this upscales rather than re-renders; smooth scaling is the right default,
+// which is why image-rendering is left alone.
+const REVEAL_EDGE = 88;
+const HIDE_DELAY = 2200;
+const fullscreenButton = document.getElementById("fullscreen");
+const toolbar = document.getElementById("toolbar");
+const railbar = document.getElementById("railbar");
+const corner = document.getElementById("corner");
+let chromeTimer = null;
+
+const inFullscreen = () => !!document.fullscreenElement;
+
+function chromeHeld() {
+  // Never yank the chrome out from under a pointer that is using it — the
+  // console panel included, since reading it is exactly a still pointer.
+  return toolbar.matches(":hover")
+    || railbar.matches(":hover")
+    || corner.matches(":hover")
+    || consolePanel.matches(":hover")
+    || toolbar.contains(document.activeElement)
+    || railbar.contains(document.activeElement)
+    || corner.contains(document.activeElement)
+    || !!document.querySelector("#toolbar .bar-menu:not([hidden])");
+}
+
+function showChrome() {
+  document.body.classList.add("chrome");
+  document.body.classList.remove("idle");
+  clearTimeout(chromeTimer);
+  chromeTimer = setTimeout(hideChrome, HIDE_DELAY);
+}
+
+function hideChrome() {
+  if (!inFullscreen()) return;
+  if (chromeHeld()) {
+    chromeTimer = setTimeout(hideChrome, HIDE_DELAY);
+    return;
+  }
+  document.body.classList.remove("chrome");
+  document.body.classList.add("idle");
+}
+
+async function toggleFullscreen() {
+  try {
+    if (inFullscreen()) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen({ navigationUI: "hide" });
+  } catch (error) {
+    // Denied (no user gesture, or policy): leave the UI as it is.
+  }
+}
+
+document.addEventListener("fullscreenchange", () => {
+  const on = inFullscreen();
+  document.body.classList.toggle("fullscreen", on);
+  fullscreenButton.setAttribute("aria-pressed", String(on));
+  shapeWindow();   // the console may have moved while the display was ours
+  clearTimeout(chromeTimer);
+  if (on) showChrome();  // announce the chrome once, then let it recede
+  else document.body.classList.remove("chrome", "idle");
+  canvas.focus();
+});
+
+window.addEventListener("pointermove", (event) => {
+  if (!inFullscreen()) return;
+  if (event.clientY < REVEAL_EDGE || event.clientY > innerHeight - REVEAL_EDGE) {
+    showChrome();
+  } else {
+    document.body.classList.remove("idle");
+    if (document.body.classList.contains("chrome")) showChrome();
+  }
+});
+
+if (document.fullscreenEnabled) {
+  fullscreenButton.hidden = false;
+  fullscreenButton.onclick = () => { toggleFullscreen(); canvas.focus(); };
+}
+
+// -- Keyboard --
+const FORWARDED = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", " "]);
+// A presentation clicker's two buttons send Page Down and Page Up. Both
+// handlers read them as the arrows before anything else looks at the key, so
+// the live engine and recorded playback step alike (as the student bundle's
+// page does) and each release matches the press the engine or a claim saw.
+const CLICKER_KEYS = new Map([["PageDown", "ArrowRight"], ["PageUp", "ArrowLeft"]]);
+function keyOf(e) { return CLICKER_KEYS.get(e.key) || e.key; }
+// Keys handled here rather than by the scene. Tracked so the keyup below does
+// not hand the engine a release for a press it never saw.
+const claimed = new Set();
+function mods(e) { return { shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey }; }
+document.addEventListener("keydown", (e) => {
+  if (e.repeat) return;
+  const key = keyOf(e);
+  // Claim it here, in the one place keys reach the engine, so nothing leaks.
+  if ((key === "f" || key === "F")
+      && !e.metaKey && !e.ctrlKey && !e.altKey && document.fullscreenEnabled) {
+    e.preventDefault();
+    claimed.add(key);
+    toggleFullscreen();
+    return;
+  }
+  if ((key === "c" || key === "C") && !e.metaKey && !e.ctrlKey && !e.altKey) {
+    e.preventDefault();
+    claimed.add(key);
+    setConsole(!document.body.classList.contains("console"));
+    return;
+  }
+  if (stageSource === "playback" && (FORWARDED.has(key) || key === "Escape")) {
+    // Playback owns navigation: the recording is stepped locally and the
+    // engine hears nothing (claimed, so no stray keyup reaches it either).
+    e.preventDefault();
+    claimed.add(key);
+    if (key === "ArrowRight") ManimsPresentation.playToNextStop();
+    else if (key === "ArrowLeft") ManimsPresentation.playToPreviousStop();
+    else if (key === "ArrowUp") ManimsPresentation.stepCheckpoint(1);
+    else if (key === "ArrowDown") ManimsPresentation.stepCheckpoint(-1);
+    else if (key === "Home") ManimsPresentation.seekCheckpoint(0);
+    else if (key === " ") ManimsPresentation.togglePause();
+    else if (key === "Escape") exitPlayback({ endPresentation: true });
+    return;
+  }
+  if (FORWARDED.has(key)) e.preventDefault();
+  if (key.length === 1 || FORWARDED.has(key) || key === "Escape") {
+    send({ type: "key", action: "down", key, ...mods(e) });
+  }
+});
+document.addEventListener("keyup", (e) => {
+  const key = keyOf(e);
+  if (claimed.delete(key)) return;
+  send({ type: "key", action: "up", key, ...mods(e) });
+});
+
+// -- Handles: the engine names the draggable mobject under the pointer
+//    (null when there is none); the page shows it and follows the pointer.
+const handleChip = document.getElementById("handle-chip");
+let handleLabel = null;
+function setHandle(label) {
+  handleLabel = label || null;
+  canvas.classList.toggle("handle", !!handleLabel);
+  if (handleLabel) handleChip.textContent = handleLabel;
+  handleChip.hidden = !handleLabel;
+}
+document.addEventListener("pointermove", (e) => {
+  if (handleLabel) {
+    handleChip.style.left = e.clientX + "px";
+    handleChip.style.top = e.clientY + "px";
+  }
+});
+canvas.addEventListener("pointerleave", () => { handleChip.hidden = true; });
+canvas.addEventListener("pointerenter", () => { handleChip.hidden = !handleLabel; });
+
+// -- Pointer: coordinates normalized to the frame, [0,1], y-up.
+//    Attached to every canvas — the normalization makes them
+//    interchangeable input surfaces --
+function norm(e) {
+  const r = e.currentTarget.getBoundingClientRect();
+  return {
+    x: (e.clientX - r.left) / r.width,
+    y: 1 - (e.clientY - r.top) / r.height,
+    dx: e.movementX / r.width,
+    dy: -e.movementY / r.height,
+  };
+}
+let moveQueued = null;
+function attachPointer(el) {
+  el.addEventListener("pointermove", (e) => {
+    const p = norm(e);
+    if (moveQueued) {  // coalesce moves to one per frame, accumulating deltas
+      moveQueued.x = p.x; moveQueued.y = p.y;
+      moveQueued.dx += p.dx; moveQueued.dy += p.dy;
+      return;
+    }
+    moveQueued = { type: "pointer", action: "move", buttons: e.buttons, ...mods(e), ...p };
+    requestAnimationFrame(() => { send(moveQueued); moveQueued = null; });
+  });
+  el.addEventListener("pointerdown", (e) => {
+    el.setPointerCapture(e.pointerId);
+    canvas.focus();
+    send({ type: "pointer", action: "down", button: e.button, ...mods(e), ...norm(e) });
+  });
+  el.addEventListener("pointerup", (e) => {
+    send({ type: "pointer", action: "up", button: e.button, ...mods(e), ...norm(e) });
+  });
+  el.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    send({ type: "pointer", action: "wheel", wx: e.deltaX / 30, wy: -e.deltaY / 30,
+           ...mods(e), ...norm(e) });
+  }, { passive: false });
+  el.addEventListener("contextmenu", (e) => e.preventDefault());
+}
+attachPointer(canvas);
+</script>
+</body>
+</html>

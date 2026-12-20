@@ -20,11 +20,11 @@ import tempfile
 import numpy as np
 from PIL import Image
 
-import manims as m
-from manims.camera.camera import Camera
-from manims.config import manim_config
-from manims.stills import to_svg
-from manims.utils.tex_file_writing import get_tex_config
+import manimstudio as m
+from manimstudio.camera.camera import Camera
+from manimstudio.config import manim_config
+from manimstudio.stills import to_svg
+from manimstudio.utils.tex_file_writing import get_tex_config
 
 
 def pictures():

@@ -1,8 +1,8 @@
-"""CE API conformance: guards manims's ManimCE-compatible surface.
+"""CE API conformance: guards manimstudio's ManimCE-compatible surface.
 
 ce_api_names.txt is the full CE public API (harvested from a CE
 checkout by tests/ce_conformance/extract_ce_names.py); this test
-asserts that every name in supported_names.txt — the subset manims has
+asserts that every name in supported_names.txt — the subset manimstudio has
 committed to providing — still exists, and reports overall coverage.
 
 When compat is deliberately added or removed, regenerate the baseline:

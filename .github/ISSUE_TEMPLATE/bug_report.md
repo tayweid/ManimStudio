@@ -21,7 +21,7 @@ assignees: ""
 Command used:
 
 ```console
-manims ...
+manimstudio ...
 ```
 
 ## Environment

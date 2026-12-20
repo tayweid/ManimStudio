@@ -10,7 +10,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const STATIC = path.join(__dirname, "..", "manims", "web", "static");
+const STATIC = path.join(__dirname, "..", "manimstudio", "web", "static");
 const CAMERA = {
   view: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
   frame_rescale_factors: [1, 1, 1], camera_position: [0, 0, 10],

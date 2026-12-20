@@ -12,9 +12,9 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from manims.web import assets
+from manimstudio.web import assets
 
-STATIC = Path(__file__).resolve().parent.parent / "manims" / "web" / "static"
+STATIC = Path(__file__).resolve().parent.parent / "manimstudio" / "web" / "static"
 
 
 class LocalOnlyTests(unittest.TestCase):
@@ -25,7 +25,7 @@ class LocalOnlyTests(unittest.TestCase):
         for name in ("app.html", "viewer.html"):
             page = (STATIC / name).read_text()
             for forbidden in (
-                "manims://",              # native launcher bridge
+                "manimstudio://",              # native launcher bridge
                 "tayweid.github.io",      # hosted origins
                 "maniml.tayweid.io",
                 "WEB_PROTOCOL_VERSION",   # engine/frontend skew negotiation
@@ -91,11 +91,11 @@ class LocalOnlyTests(unittest.TestCase):
         """An install replaces files without restarting processes, so the
         page is stamped with the version of the engine that served it."""
         page = (STATIC / "app.html").read_text()
-        self.assertIn(f'<meta name="manims" content="{assets.VERSION_PLACEHOLDER}">', page)
+        self.assertIn(f'<meta name="manimstudio" content="{assets.VERSION_PLACEHOLDER}">', page)
         request = SimpleNamespace(method="GET", path="/", headers={})
         served = assets.static_response(request, index="app.html").body.decode()
         self.assertNotIn(assets.VERSION_PLACEHOLDER, served)
-        self.assertIn(f'<meta name="manims" content="{assets._package_version()}">', served)
+        self.assertIn(f'<meta name="manimstudio" content="{assets._package_version()}">', served)
 
     def test_app_page_talks_only_to_its_own_origin(self):
         page = (STATIC / "app.html").read_text()
@@ -532,7 +532,7 @@ class ViewerTests(unittest.TestCase):
         self.assertIn('<script src="webgpu.js"></script>', html)
         self.assertNotIn("gl.js", html)
         self.assertNotIn("ManimsGL", source)
-        from manims.web.geometry import GEOMETRY_FORMAT_VERSION
+        from manimstudio.web.geometry import GEOMETRY_FORMAT_VERSION
         self.assertIn(f"const EXPORT_FORMAT_VERSION = {GEOMETRY_FORMAT_VERSION};", source)
         self.assertIn("Re-export this scene", source)
         self.assertIn("This browser doesn't support WebGPU.", source)
@@ -791,7 +791,7 @@ class FrameTests(unittest.TestCase):
 
     def test_the_name_is_exactly_the_files_name(self):
         """The shell's smoke waits for #file-name to read the document's
-        name exactly (app/manims.json `smoke.ready`), so the folder and the
+        name exactly (app/manimstudio.json `smoke.ready`), so the folder and the
         scene are siblings beside it, never inside it."""
         viewer = (STATIC / "viewer.html").read_text()
         self.assertIn('<span id="file-name">scene.py</span>', viewer)
@@ -810,7 +810,7 @@ class FrameTests(unittest.TestCase):
         self.assertIn('if (swallowed.delete(event.key)) event.stopPropagation();', bar)
         # The folder is the shell's answer, never a path it refused.
         self.assertIn('shell.request({ type: "document", path: wanted })', bar)
-        for forbidden in ("manims://", "WebSocket", "fetch("):
+        for forbidden in ("manimstudio://", "WebSocket", "fetch("):
             self.assertNotIn(forbidden, bar, forbidden)
 
     def test_the_setup_page_moves_the_window_by_the_lights_band(self):

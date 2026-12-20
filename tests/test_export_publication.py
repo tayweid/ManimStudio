@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import manims.web.export as web_export
+import manimstudio.web.export as web_export
 
 
 class FakeCamera:

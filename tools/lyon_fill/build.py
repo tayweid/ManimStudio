@@ -2,7 +2,7 @@
 
 The package ships no compiled code. Phase A's fill meshes and the CPU border
 generator, the references the default renderer is compared against, load
-this C library through ctypes (manims/web/triangle_geometry.py) when
+this C library through ctypes (manimstudio/web/triangle_geometry.py) when
 MANIMS_LYON_LIBRARY names it. This builds it with Cargo and puts it at
 tests/lyon/, where tests/__init__.py finds it and sets that variable for a
 test run. Needs a Rust toolchain (tested 1.97.0); nothing else does.
@@ -15,7 +15,7 @@ from pathlib import Path
 
 CRATE = Path(__file__).resolve().parent
 OUTPUT = CRATE.parents[1] / "tests" / "lyon"
-NAMES = ("libmanims_lyon_fill.dylib", "libmanims_lyon_fill.so", "manims_lyon_fill.dll")
+NAMES = ("libmanimstudio_lyon_fill.dylib", "libmanimstudio_lyon_fill.so", "manimstudio_lyon_fill.dll")
 
 
 def main() -> None:

@@ -5,12 +5,12 @@ import os
 import unittest
 from unittest.mock import patch
 
-from manims.mobject.geometry import Square
-from manims.web.generated_geometry import serialize_generated_frame
-from manims.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
-from manims.web.gpu_border_geometry import BorderRecipeCache, indices_per_curve, readonly
-from manims.web.triangle_geometry import LyonFillTessellator
-from manims.web.triangle_scene import TriangleDraw, TriangleFrame, TriangleMeshCache, prepare_triangle_frame
+from manimstudio.mobject.geometry import Square
+from manimstudio.web.generated_geometry import serialize_generated_frame
+from manimstudio.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+from manimstudio.web.gpu_border_geometry import BorderRecipeCache, indices_per_curve, readonly
+from manimstudio.web.triangle_geometry import LyonFillTessellator
+from manimstudio.web.triangle_scene import TriangleDraw, TriangleFrame, TriangleMeshCache, prepare_triangle_frame
 from tests.renderer_fixtures import build_scene
 from tests.test_gpu_border_geometry import fill_part
 

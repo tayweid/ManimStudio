@@ -63,30 +63,30 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image
 
-from manims import config
-from manims.__main__ import load_scene_module
-from manims.animation.animation import prepare_animation
-from manims.animation.creation import ShowCreation
-from manims.animation.fading import FadeIn
-from manims.animation.rotation import Rotate
-from manims.animation.transform import Transform
-from manims.constants import BLUE, DEFAULT_RESOLUTION, DOWN, GREEN, LEFT, ORIGIN, RED, RIGHT, UL, UP, WHITE, YELLOW
-from manims.mobject.geometry import Annulus, Circle, DashedLine, Line, Rectangle, Square
-from manims.mobject.three_dimensions import Sphere
-from manims.mobject.types.dot_cloud import DotCloud
-from manims.mobject.types.image_mobject import ImageMobject
-from manims.mobject.types.point_cloud_mobject import PGroup
-from manims.mobject.types.surface import TexturedSurface
-from manims.mobject.types.vectorized_mobject import VGroup, VMobject
-from manims.scene.scene import Scene
-from manims.utils import programs
-from manims.web import generated_geometry, retained_frame, triangle_scene
-from manims.web.border_geometry import RenderCacheStale
-from manims.web.geometry import (
+from manimstudio import config
+from manimstudio.__main__ import load_scene_module
+from manimstudio.animation.animation import prepare_animation
+from manimstudio.animation.creation import ShowCreation
+from manimstudio.animation.fading import FadeIn
+from manimstudio.animation.rotation import Rotate
+from manimstudio.animation.transform import Transform
+from manimstudio.constants import BLUE, DEFAULT_RESOLUTION, DOWN, GREEN, LEFT, ORIGIN, RED, RIGHT, UL, UP, WHITE, YELLOW
+from manimstudio.mobject.geometry import Annulus, Circle, DashedLine, Line, Rectangle, Square
+from manimstudio.mobject.three_dimensions import Sphere
+from manimstudio.mobject.types.dot_cloud import DotCloud
+from manimstudio.mobject.types.image_mobject import ImageMobject
+from manimstudio.mobject.types.point_cloud_mobject import PGroup
+from manimstudio.mobject.types.surface import TexturedSurface
+from manimstudio.mobject.types.vectorized_mobject import VGroup, VMobject
+from manimstudio.scene.scene import Scene
+from manimstudio.utils import programs
+from manimstudio.web import generated_geometry, retained_frame, triangle_scene
+from manimstudio.web.border_geometry import RenderCacheStale
+from manimstudio.web.geometry import (
     FULL_FRAME_FORMAT_VERSION, POLYLINE_FACTOR, GeometryCache, _jsonable, _stroke_sqrt_area, _stroke_verts,
     _stroke_verts_at, expand_delta, parse_geometry_message, serialize_scene,
 )
-from manims.web.triangle_geometry import LyonFillTessellator
+from manimstudio.web.triangle_geometry import LyonFillTessellator
 from tests.renderer_fixtures import build_scene, renderer_cases
 from tests.renderer_quality_fixtures import QualityFixtureUnavailable, quality_cases
 
@@ -2482,7 +2482,7 @@ class AdoptionMirrorsTheRead(unittest.TestCase):
 # of equal content; the dot follows the box through an updater, so every
 # thaw copies it.
 SEEK_SCENE = textwrap.dedent('''\
-    from manims import *
+    from manimstudio import *
 
     SHIFT = 0.5
 

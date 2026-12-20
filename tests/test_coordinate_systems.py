@@ -9,11 +9,11 @@ import unittest
 
 import numpy as np
 
-from manims.mobject.coordinate_systems import Axes, ComplexPlane, NumberPlane
-from manims.mobject.functions import ParametricCurve
-from manims.mobject.mobject_update_utils import always_redraw
-from manims.mobject.number_line import NumberLine
-from manims.mobject.value_tracker import ValueTracker
+from manimstudio.mobject.coordinate_systems import Axes, ComplexPlane, NumberPlane
+from manimstudio.mobject.functions import ParametricCurve
+from manimstudio.mobject.mobject_update_utils import always_redraw
+from manimstudio.mobject.number_line import NumberLine
+from manimstudio.mobject.value_tracker import ValueTracker
 
 
 class AxisNumberOrientation(unittest.TestCase):
@@ -51,7 +51,7 @@ class AxisNumberOrientation(unittest.TestCase):
         # Single-digit labels are taller than wide even upright, so
         # compare each label's aspect against a freshly built upright
         # one of the same value instead
-        from manims.mobject.numbers import DecimalNumber
+        from manimstudio.mobject.numbers import DecimalNumber
         for number in axes.y_axis.numbers:
             config = dict(axes.y_axis.decimal_number_config)
             config.setdefault('font_size', 24)

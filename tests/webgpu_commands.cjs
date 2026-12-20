@@ -7,7 +7,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const STATIC = path.join(__dirname, "..", "manims", "web", "static");
+const STATIC = path.join(__dirname, "..", "manimstudio", "web", "static");
 const source = fs.readFileSync(path.join(__dirname, "winding_reference_webgpu.js"), "utf8");
 
 function shaderName(code) {

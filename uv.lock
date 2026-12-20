@@ -1207,7 +1207,7 @@ wheels = [
 ]
 
 [[package]]
-name = "manims"
+name = "manimstudio"
 version = "0.0.1"
 source = { editable = "." }
 dependencies = [
@@ -1227,15 +1227,7 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
-studio = [
-    { name = "audioop-lts", marker = "python_full_version >= '3.13'" },
-    { name = "manimpango" },
-    { name = "mapbox-earcut" },
-    { name = "pydub" },
-    { name = "websockets" },
-    { name = "wgpu" },
-]
-webgpu = [
+animation = [
     { name = "audioop-lts", marker = "python_full_version >= '3.13'" },
     { name = "manimpango" },
     { name = "mapbox-earcut" },
@@ -1249,7 +1241,7 @@ dev = [
     { name = "black" },
     { name = "flake8" },
     { name = "isort" },
-    { name = "manims", extra = ["studio"] },
+    { name = "manimstudio", extra = ["animation"] },
     { name = "matplotlib" },
     { name = "moderngl" },
     { name = "mypy" },
@@ -1266,32 +1258,31 @@ dev = [
 requires-dist = [
     { name = "addict", specifier = ">=2.4.0" },
     { name = "appdirs", specifier = ">=1.4.0" },
-    { name = "audioop-lts", marker = "python_full_version >= '3.13' and extra == 'studio'", specifier = ">=0.2.1" },
+    { name = "audioop-lts", marker = "python_full_version >= '3.13' and extra == 'animation'", specifier = ">=0.2.1" },
     { name = "colour", specifier = ">=0.1.5" },
     { name = "fonttools", specifier = ">=4.0.0" },
     { name = "isosurfaces", specifier = ">=0.1.0" },
-    { name = "manimpango", marker = "extra == 'studio'", specifier = "==0.6.1" },
-    { name = "manims", extras = ["studio"], marker = "extra == 'webgpu'" },
-    { name = "mapbox-earcut", marker = "extra == 'studio'", specifier = ">=1.0.0" },
+    { name = "manimpango", marker = "extra == 'animation'", specifier = "==0.6.1" },
+    { name = "mapbox-earcut", marker = "extra == 'animation'", specifier = ">=1.0.0" },
     { name = "numpy", specifier = ">=1.19.0" },
     { name = "pillow", specifier = ">=8.0.0" },
-    { name = "pydub", marker = "extra == 'studio'", specifier = ">=0.25.1" },
+    { name = "pydub", marker = "extra == 'animation'", specifier = ">=0.25.1" },
     { name = "pygments", specifier = ">=2.6.0" },
     { name = "pyyaml", specifier = ">=5.3.0" },
     { name = "quickjs-ng", marker = "sys_platform != 'emscripten'", specifier = "==0.18.0.2" },
     { name = "svgelements", specifier = ">=1.0.0" },
     { name = "validators", specifier = ">=0.18.0" },
-    { name = "websockets", marker = "extra == 'studio'", specifier = ">=13.0" },
-    { name = "wgpu", marker = "extra == 'studio'", specifier = ">=0.32" },
+    { name = "websockets", marker = "extra == 'animation'", specifier = ">=13.0" },
+    { name = "wgpu", marker = "extra == 'animation'", specifier = ">=0.32" },
 ]
-provides-extras = ["studio", "webgpu"]
+provides-extras = ["animation"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "black", specifier = ">=24.0.0" },
     { name = "flake8", specifier = ">=5.0.0" },
     { name = "isort", specifier = ">=5.10.0" },
-    { name = "manims", extras = ["studio"] },
+    { name = "manimstudio", extras = ["animation"] },
     { name = "matplotlib", specifier = ">=3.0.0" },
     { name = "moderngl", specifier = ">=5.6.0" },
     { name = "mypy", specifier = ">=1.10.0" },

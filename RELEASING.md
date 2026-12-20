@@ -15,7 +15,7 @@ production environment only after the first-release checks below.
 2. On [TestPyPI](https://test.pypi.org/manage/account/publishing/) and
    [PyPI](https://pypi.org/manage/account/publishing/), register a
    [pending trusted publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
-   for `manims`, the one project.
+   for `manimstudio`, the one project.
 
 | Field | Value |
 | --- | --- |
@@ -30,20 +30,20 @@ A pending publisher does not reserve a name.
 
 ## What gets installed
 
-There is one project, `manims`, and it carries all of the Python code. A
-notebook uses `%pip install manims`: drawing objects, plots, models, text
+There is one project, `manimstudio`, and it carries all of the Python code. A
+notebook uses `%pip install manimstudio`: drawing objects, plots, models, text
 and equations, displayed as SVG, with no GPU, Rust, TeX or Node.
-`manims[studio]` adds the dependencies animation needs (the WebGPU
+`manimstudio[animation]` adds the dependencies animation needs (the WebGPU
 renderer, the viewer's socket, sound, Pango, Earcut); it adds no code.
 
 A release is two files:
 
 | File | Who gets it |
 | --- | --- |
-| `manims-X-py3-none-any.whl` | Every installer, on every platform, and browser Python. No compiled code. |
-| `manims-X.tar.gz` | The source. Building it compiles nothing. |
+| `manimstudio-X-py3-none-any.whl` | Every installer, on every platform, and browser Python. No compiled code. |
+| `manimstudio-X.tar.gz` | The source. Building it compiles nothing. |
 
-The default renderer fills on the GPU, so `manims[studio]` animates on any
+The default renderer fills on the GPU, so `manimstudio[animation]` animates on any
 platform `wgpu` supports. Phase A's fill meshes and the CPU border
 generator, the references the tests compare it with, need the Lyon helper,
 a C library loaded through ctypes. It is not shipped (2026-12-19):
@@ -83,9 +83,9 @@ work=$(mktemp -d)
 uv venv --seed --python 3.13 "$work/basic"
 uv venv --seed --python 3.11 "$work/studio"
 cd "$work"
-basic/bin/python -m pip install "$repo"/dist/packages/manims-*-py3-none-any.whl
+basic/bin/python -m pip install "$repo"/dist/packages/manimstudio-*-py3-none-any.whl
 basic/bin/python -I "$repo/tests/check_install.py"
-studio/bin/python -m pip install --find-links "$repo/dist/packages" --only-binary manims 'manims[studio]'
+studio/bin/python -m pip install --find-links "$repo/dist/packages" --only-binary manimstudio 'manimstudio[animation]'
 studio/bin/python -I "$repo/tests/check_install.py" --studio
 ```
 
@@ -121,6 +121,6 @@ long-lived PyPI API token.
 
 ## After the first release
 
-In a fresh Colab CPU runtime, run `%pip install manims` and the
+In a fresh Colab CPU runtime, run `%pip install manimstudio` and the
 [regression example](README.md#graphics-in-a-notebook-or-script). Check that
 the observations, fitted line and a `MathTex` equation display inline.

@@ -1,5 +1,5 @@
 // Play a recorded frame stream through the shipped browser driver
-// (manims/web/static/webgpu.js) in Node on the counting fake device, and
+// (manimstudio/web/static/webgpu.js) in Node on the counting fake device, and
 // print what every frame cost in JavaScript and in WebGPU calls.
 // benchmarks/browser_frames.py records the stream and reads this output;
 // nothing here touches a GPU.

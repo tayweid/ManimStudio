@@ -11,13 +11,13 @@ from unittest.mock import patch
 
 import numpy as np
 
-from manims import DEGREES, ORIGIN, RIGHT, Scene, Square, VGroup
-from manims.__main__ import load_scene_module
-from manims.camera.camera_frame import CameraFrame
-from manims.scene.checkpoints import deepcopy_namespace
+from manimstudio import DEGREES, ORIGIN, RIGHT, Scene, Square, VGroup
+from manimstudio.__main__ import load_scene_module
+from manimstudio.camera.camera_frame import CameraFrame
+from manimstudio.scene.checkpoints import deepcopy_namespace
 
 FRAME_SCENE = textwrap.dedent('''\
-    from manims import *
+    from manimstudio import *
 
     class FrameScene(Scene):
         def construct(self):
@@ -79,7 +79,7 @@ class CameraFrameStaysOutOfTheSceneList(unittest.TestCase):
 
 
 ORBIT_SCENE = textwrap.dedent('''\
-    from manims import *
+    from manimstudio import *
 
     class OrbitScene(ThreeDScene):
         def construct(self):
@@ -98,7 +98,7 @@ ORBIT_SCENE = textwrap.dedent('''\
 # The econ-0100 PriceDiscovery beat: the frame bound to a variable before a
 # pausepoint and restored through that variable after it
 ZOOM_SCENE = textwrap.dedent('''\
-    from manims import *
+    from manimstudio import *
 
     class ZoomScene(ThreeDScene):
         def construct(self):

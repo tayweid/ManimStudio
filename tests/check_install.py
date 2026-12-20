@@ -1,8 +1,8 @@
-"""Smoke-test an installed manims, always with python -I outside the checkout.
+"""Smoke-test an installed manimstudio, always with python -I outside the checkout.
 
-Without a flag: the basic install (`pip install manims`), which must import
+Without a flag: the basic install (`pip install manimstudio`), which must import
 everything and draw stills with none of the animation dependencies present.
---studio: the same package with the studio extra, which must run a scene.
+--studio: the same package with the animation extra, which must run a scene.
 """
 
 import argparse
@@ -11,7 +11,7 @@ from pathlib import Path
 import sys
 from xml.etree import ElementTree
 
-import manims as m
+import manimstudio as m
 
 STUDIO_MODULES = ("manimpango", "wgpu", "mapbox_earcut", "pydub", "websockets")
 
@@ -47,10 +47,10 @@ def drawing():
 
 def everything_resolves():
     exports = {}
-    exec("from manims import *", exports)
+    exec("from manimstudio import *", exports)
     assert exports["plot"] is m.plot and exports["Scene"] is m.Scene
     assert not set(m.__all__) - exports.keys()
-    assert {e.name for e in metadata.distribution("manims").entry_points} == {"manims", "maniml"}
+    assert {e.name for e in metadata.distribution("manimstudio").entry_points} == {"manimstudio"}
 
 
 def basic():
@@ -63,7 +63,7 @@ def basic():
     assert ("quickjs" in sys.modules) != (sys.platform == "emscripten")
     # Describing a change needs no graphics device, and neither does a
     # scene that draws nothing.
-    from manims.animation import Scene
+    from manimstudio.animation import Scene
     scene = Scene(window=None)
     scene.skip_animations = True
     scene.add(figure)
@@ -74,18 +74,17 @@ def basic():
         try:
             operation()
         except ImportError as exc:
-            assert "manims[studio]" in str(exc)
+            assert "manimstudio[animation]" in str(exc)
         else:
-            raise AssertionError(f"{operation} ran without the studio extra")
+            raise AssertionError(f"{operation} ran without the animation extra")
     assert not [module for module in STUDIO_MODULES if module in sys.modules]
 
 
 def studio():
-    import maniml
-    from manims.animation import Scene, Write
-    from manims.web.triangle_geometry import LyonFillTessellator
+    from manimstudio.animation import Scene, Write
+    from manimstudio.web.triangle_geometry import LyonFillTessellator
 
-    assert maniml is m and Scene is m.Scene and Write is m.Write
+    assert Scene is m.Scene and Write is m.Write
     for module in STUDIO_MODULES:
         assert util.find_spec(module) is not None, module
     everything_resolves()

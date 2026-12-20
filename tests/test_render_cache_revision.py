@@ -13,14 +13,14 @@ from unittest.mock import patch
 
 import numpy as np
 
-from manims.constants import RED
-from manims.mobject.geometry import Circle, Square
-from manims.web import border_geometry, triangle_scene
-from manims.web.border_geometry import BorderSource, RenderCacheStale, render_cache_policy
-from manims.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
-from manims.web.gpu_border_geometry import BorderRecipeCache
-from manims.web.triangle_geometry import LyonFillTessellator
-from manims.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
+from manimstudio.constants import RED
+from manimstudio.mobject.geometry import Circle, Square
+from manimstudio.web import border_geometry, triangle_scene
+from manimstudio.web.border_geometry import BorderSource, RenderCacheStale, render_cache_policy
+from manimstudio.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+from manimstudio.web.gpu_border_geometry import BorderRecipeCache
+from manimstudio.web.triangle_geometry import LyonFillTessellator
+from manimstudio.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
 from tests.renderer_fixtures import build_scene
 from tests.test_border_geometry import UNIFORMS
 
@@ -190,7 +190,7 @@ class MeshCacheRevision(unittest.TestCase):
         # both at begin_frame and hand them to their reads, so a frame's
         # reads do not grow with the scene.
         from contextlib import ExitStack
-        from manims.web import gpu_border_geometry, gpu_net_geometry
+        from manimstudio.web import gpu_border_geometry, gpu_net_geometry
         originals = {name: getattr(border_geometry, name)
                      for name in ("render_cache_policy", "verify_render_cache")}
 
@@ -239,7 +239,7 @@ class ZoomStepLeftovers(unittest.TestCase):
     """A zoom step must not re-read or rebuild what only the camera changed."""
 
     def test_density_summary_reserves_exactly_what_the_step_counts_need(self):
-        from manims.web.gpu_border_geometry import (
+        from manimstudio.web.gpu_border_geometry import (
             density_summary, required_capacity, required_from_density)
         mob = shape()
         for scale in (8., 2., 1., .5, .1, .02, .005):
@@ -268,7 +268,7 @@ class ZoomStepLeftovers(unittest.TestCase):
         grown = cache.capacity(mob)
         self.assertGreater(grown, before)
         need = BorderSource.read(mob, closer)
-        from manims.web.gpu_border_geometry import required_capacity
+        from manimstudio.web.gpu_border_geometry import required_capacity
         self.assertGreaterEqual(grown, required_capacity(need))
         self.assertEqual(cache.source_updates, 1)
 
@@ -277,7 +277,7 @@ class ZoomStepLeftovers(unittest.TestCase):
                      "the Lyon helper is not built (python tools/lyon_fill/build.py)")
 class BatchedProjectionBounds(unittest.TestCase):
     def test_batched_bounds_equal_the_per_entry_bounds(self):
-        from manims.web.triangle_scene import _batched_projection_errors, _projection_state
+        from manimstudio.web.triangle_scene import _batched_projection_errors, _projection_state
         shapes = [shape().shift([i - 2, .3 * i, 0]).scale(.5 + .2 * i) for i in range(5)]
         shapes.append(Square(fill_opacity=1, stroke_width=0).shift([0, -2, 0]))
         scene, cache = build_scene(*shapes), TriangleMeshCache()

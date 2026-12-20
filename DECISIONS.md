@@ -5,6 +5,29 @@ deleted — with the reasoning, so none of it gets re-litigated by
 accident. The forward roadmap lives in `TODO.md`; the architecture as
 it stands lives in `CLAUDE.md`. Commit messages carry the finer grain.
 
+## The package is manimstudio (2026-12-20)
+
+The PyPI project, the import and the command are `manimstudio`, the name
+the app, the repository and the site already had. It was `manims` for the
+weeks since ManimLive became ManimStudio, and `maniml` before that; Taylor
+preferred the longer name before the first PyPI release ("it takes longer
+to write, but no one is actually writing it out, and it's more
+expressive"; `mstudio` was taken). The animation dependencies are the
+`animation` extra (`pip install "manimstudio[animation]"`), a word for what
+it adds; `studio` read as a repeat of the name, and the `webgpu` alias
+went with it.
+
+No old name is kept: the `maniml` package and command, the import finder
+that mapped `maniml.*` to the package, and the `MANIML_*` settings fallback
+are deleted, and `manims` is not an alias either ("no one has ever used
+them"). Nothing had been published under either. What stays as it was:
+the `MANIMS_*` settings (internal switches, and the shell's `envPrefix`),
+the `Manims*` globals of the page's scripts, the `maniml.*` prefixes inside
+content hashes (a recording and the golden pin name them), the
+`~/.maniml_recents.json` fallback, and the site's address. This file,
+`docs/` and the archived benchmark results keep the names they were
+written with.
+
 ## The Lyon helper is the tests' (2026-12-19)
 
 The package ships no compiled code. The Lyon helper (Rust, a C ABI through

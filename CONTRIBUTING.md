@@ -18,11 +18,11 @@ development environment:
 uv sync --locked
 ```
 
-Install editable so the `manims` command runs your working tree
+Install editable so the `manimstudio` command runs your working tree
 (`pip install -e . --no-deps`). Before debugging anything user-visible,
 check that it still does: a `--force-reinstall` from git replaces the
 editable link with a copy. From outside the repository,
-`python -c "import manims; print(manims.__file__)"` must name this
+`python -c "import manimstudio; print(manimstudio.__file__)"` must name this
 checkout.
 
 ## Tests

@@ -9,7 +9,7 @@ from PIL import Image
 import numpy as np
 
 from pathlib import Path
-from manims.utils.file_ops import find_file
+from manimstudio.utils.file_ops import find_file
 
 from typing import TYPE_CHECKING
 

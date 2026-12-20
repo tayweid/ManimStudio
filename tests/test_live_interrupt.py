@@ -17,12 +17,12 @@ from unittest.mock import patch
 
 import numpy as np
 
-from manims.__main__ import load_scene_module
-from manims.scene.checkpoints import NavigationInterrupt
-from manims.web import viewer as viewer_module
+from manimstudio.__main__ import load_scene_module
+from manimstudio.scene.checkpoints import NavigationInterrupt
+from manimstudio.web import viewer as viewer_module
 
 SCENE = textwrap.dedent('''\
-    from manims import *
+    from manimstudio import *
 
     class Stretches(Scene):
         def construct(self):

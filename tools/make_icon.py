@@ -2,7 +2,7 @@
 2026-09-30: a #212121 rounded square, nine 92 px tiles on a 512 canvas,
 8 px apart, corners 14 px, the frame's 90 px) with the red tiles at the
 lower left, lower right and upper right (Taylor, 2026-09-30). Regenerates
-manims/web/static/icons/manims-{512,192}.png; the shell builds the app
+manimstudio/web/static/icons/manimstudio-{512,192}.png; the shell builds the app
 icon from the 512.
 
     python tools/make_icon.py
@@ -39,10 +39,10 @@ def draw(size: int) -> Image.Image:
 
 
 def main() -> None:
-    out = Path(__file__).resolve().parent.parent / "manims" / "web" / "static" / "icons"
+    out = Path(__file__).resolve().parent.parent / "manimstudio" / "web" / "static" / "icons"
     for size in (512, 192):
-        draw(size).save(out / f"manims-{size}.png", optimize=True)
-        print("wrote", out / f"manims-{size}.png")
+        draw(size).save(out / f"manimstudio-{size}.png", optimize=True)
+        print("wrote", out / f"manimstudio-{size}.png")
 
 
 if __name__ == "__main__":

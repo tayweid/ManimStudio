@@ -1,4 +1,4 @@
-"""The scene file's environment (manims/environment.py): the header, the
+"""The scene file's environment (manimstudio/environment.py): the header, the
 missing-import reading, and, with uv on the machine, the environment uv
 builds from a header and the layering of it onto this interpreter."""
 
@@ -9,7 +9,7 @@ import tomllib
 import unittest
 from pathlib import Path
 
-from manims import environment as env
+from manimstudio import environment as env
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -160,7 +160,7 @@ class EnvironmentTests(unittest.TestCase):
     def test_an_offline_add_of_what_uv_lacks_offers_a_download(self):
         self._write("from manim import *\n")
         ok, reason, download = env.add_dependency(
-            self.path, "manims-no-such-package-xyz", offline=True)
+            self.path, "manimstudio-no-such-package-xyz", offline=True)
         self.assertFalse(ok)
         self.assertIsNone(reason)
         self.assertTrue(download)

@@ -48,16 +48,16 @@ import struct
 
 import numpy as np
 
-from manims.performance import performance
-from manims.web.fill_bounds import fill_composite_rects
-from manims.utils.family_ops import DrawBatchHazard
-from manims.utils.family_ops import draw_pass_content
-from manims.utils.family_ops import padded_draw_bbox
+from manimstudio.performance import performance
+from manimstudio.web.fill_bounds import fill_composite_rects
+from manimstudio.utils.family_ops import DrawBatchHazard
+from manimstudio.utils.family_ops import draw_pass_content
+from manimstudio.utils.family_ops import padded_draw_bbox
 
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from manims.scene.scene import Scene
+    from manimstudio.scene.scene import Scene
 
 GEOMETRY_MESSAGE_TYPE = 0x03
 # Increment when a geometry header or payload change is not backward
@@ -108,7 +108,7 @@ def _triangulated_fill_data(sm):
     flat per-mobject fill color, normals implied by a +z offset point.
     Returns (vertex_struct_array, index_array) or None."""
     from tests.gl_reference_shader_wrapper import VShaderWrapper
-    from manims.utils.color import color_to_rgb
+    from manimstudio.utils.color import color_to_rgb
 
     triangulation = VShaderWrapper._get_triangulation(sm)
     if triangulation is None:
@@ -162,11 +162,11 @@ def _texture_file(path: str) -> tuple[str, bytes]:
 
 def _unsupported_geometry_name(sm) -> str | None:
     """Return the serializer incompatibility for one drawable, if any."""
-    from manims.mobject.types.vectorized_mobject import VMobject
-    from manims.mobject.types.dot_cloud import DotCloud
-    from manims.mobject.types.image_mobject import ImageMobject
-    from manims.mobject.types.surface import Surface
-    from manims.camera.camera_frame import CameraFrame
+    from manimstudio.mobject.types.vectorized_mobject import VMobject
+    from manimstudio.mobject.types.dot_cloud import DotCloud
+    from manimstudio.mobject.types.image_mobject import ImageMobject
+    from manimstudio.mobject.types.surface import Surface
+    from manimstudio.camera.camera_frame import CameraFrame
 
     if isinstance(sm, CameraFrame):
         return None
@@ -183,10 +183,10 @@ def _unsupported_geometry_name(sm) -> str | None:
 def _collect_records(scene, unsupported):
     """One record per drawable submobject, in draw order, carrying the
     numpy data and the draw state that decides merge compatibility."""
-    from manims.mobject.types.dot_cloud import DotCloud
-    from manims.mobject.types.image_mobject import ImageMobject
-    from manims.mobject.types.surface import Surface, TexturedSurface
-    from manims.camera.camera_frame import CameraFrame
+    from manimstudio.mobject.types.dot_cloud import DotCloud
+    from manimstudio.mobject.types.image_mobject import ImageMobject
+    from manimstudio.mobject.types.surface import Surface, TexturedSurface
+    from manimstudio.camera.camera_frame import CameraFrame
 
     def plain_record(sm, kind, stride, textures=None):
         data = sm.get_shader_data()
@@ -462,9 +462,9 @@ def _serialize_triangle_scene(scene, cache):
     checkpoint graph. The selector remains temporary until A2/A3 acceptance.
     Unsupported material semantics fail explicitly rather than dropping draws.
     """
-    from manims.web.generated_geometry import serialize_generated_frame
-    from manims.web.triangle_geometry import LyonFillTessellator
-    from manims.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
+    from manimstudio.web.generated_geometry import serialize_generated_frame
+    from manimstudio.web.triangle_geometry import LyonFillTessellator
+    from manimstudio.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
 
     state = cache if cache is not None else GeometryCache()
     if state.triangle_tessellator is None:

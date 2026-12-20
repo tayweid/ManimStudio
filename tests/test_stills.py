@@ -1,5 +1,5 @@
 """Stills: mobjects written as SVG with no scene and no renderer
-(manims/stills.py, docs/plot_package_plan.md).
+(manimstudio/stills.py, docs/plot_package_plan.md).
 
 The writer is held to the renderer where the two could part: the path is
 the mobject's own points, the stroke width goes through the renderer's
@@ -21,10 +21,10 @@ from pathlib import Path
 
 import numpy as np
 
-from manims import (
+from manimstudio import (
     BLUE, RED, UP, Circle, Dot, DotCloud, Line, Sphere, Square, Text, VGroup)
-from manims import stills
-from manims.stills import StillError, save_svg, to_svg
+from manimstudio import stills
+from manimstudio.stills import StillError, save_svg, to_svg
 
 try:
     import resvg_py
@@ -71,7 +71,7 @@ class TestPaths(unittest.TestCase):
         self.assertEqual(path.get("d").count("Z"), 2)
 
     def test_stroke_width_is_the_renderers_conversion(self):
-        shader = (REPO_ROOT / "manims/web/static/wgsl/stroke.wgsl").read_text()
+        shader = (REPO_ROOT / "manimstudio/web/static/wgsl/stroke.wgsl").read_text()
         in_shader = float(re.search(
             r"const STROKE_WIDTH_CONVERSION: f32 = ([0-9.]+);", shader).group(1))
         self.assertEqual(stills.STROKE_WIDTH_CONVERSION, in_shader)
@@ -155,8 +155,8 @@ class TestPixels(unittest.TestCase):
     def _both(self, *mobjects):
         from PIL import Image
 
-        from manims import FRAME_HEIGHT, FRAME_WIDTH
-        from manims.camera.camera import Camera
+        from manimstudio import FRAME_HEIGHT, FRAME_WIDTH
+        from manimstudio.camera.camera import Camera
 
         camera = Camera(resolution=(self.WIDTH, self.HEIGHT),
                         background_color=self.BACKGROUND)
@@ -181,7 +181,7 @@ class TestPixels(unittest.TestCase):
         self.assertLess((difference > 96).mean(), far)
 
     def test_shapes_strokes_and_fills(self):
-        from manims import DOWN, LEFT, RIGHT, YELLOW, Triangle
+        from manimstudio import DOWN, LEFT, RIGHT, YELLOW, Triangle
 
         shapes = VGroup(
             Circle(stroke_color=RED, stroke_width=8),
@@ -202,7 +202,7 @@ class TestPixels(unittest.TestCase):
         self.assertGreater((difference > 96).mean(), 0.008)
 
     def test_order_and_overlap(self):
-        from manims import GREEN
+        from manimstudio import GREEN
 
         back = Square(fill_color=RED, fill_opacity=1, stroke_width=0).scale(1.5)
         front = Circle(fill_color=GREEN, fill_opacity=1, stroke_width=0).shift(UP)
@@ -219,7 +219,7 @@ class TestPixels(unittest.TestCase):
         self.assertGreater(np.abs(rendered - before).mean(), 2.0)
 
     def test_a_plot_with_its_text(self):
-        from manims.plotting import plot
+        from manimstudio.plotting import plot
 
         rng = np.random.default_rng(3)
         educ = rng.uniform(8, 20, 80)
@@ -227,8 +227,8 @@ class TestPixels(unittest.TestCase):
         self._assert_same_picture(*self._both(plot("wage ~ educ", data)))
 
     def test_portable_labels_keep_their_geometry_through_write(self):
-        import manims as m
-        import manims.animation as anim
+        import manimstudio as m
+        import manimstudio.animation as anim
 
         with m.portable_text():
             group = VGroup(
@@ -253,7 +253,7 @@ class TestMobjectMethods(unittest.TestCase):
     def test_a_mobject_saves_and_shows_itself(self):
         group = VGroup(Circle(), Square().shift(UP))
         self.assertEqual(group.to_svg(), to_svg(group))
-        from manims import config
+        from manimstudio import config
         self.assertEqual(group._repr_svg_(), to_svg(group, background=config.background_color))
         self.assertIsNotNone(_parse(group._repr_svg_()).find(SVG + "rect"))
         self.assertIsNone(_parse(group.to_svg()).find(SVG + "rect"))
@@ -274,10 +274,10 @@ class TestImports(unittest.TestCase):
     an install without the renderer would run (docs/plot_package_plan.md,
     "Keeping student install open")."""
 
-    ALLOWED = ("manims.constants", "manims.mobject", "manims.utils.color",
-               "manims.plotting", "manims.stills", "numpy")
-    FILES = ["manims/stills.py"] + sorted(
-        str(p.relative_to(REPO_ROOT)) for p in (REPO_ROOT / "manims/plotting").glob("*.py"))
+    ALLOWED = ("manimstudio.constants", "manimstudio.mobject", "manimstudio.utils.color",
+               "manimstudio.plotting", "manimstudio.stills", "numpy")
+    FILES = ["manimstudio/stills.py"] + sorted(
+        str(p.relative_to(REPO_ROOT)) for p in (REPO_ROOT / "manimstudio/plotting").glob("*.py"))
 
     def test_only_the_object_layer_is_imported(self):
         import sys

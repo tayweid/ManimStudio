@@ -26,7 +26,7 @@ TESTS = Path(__file__).resolve().parent
 # A fade, a pausepoint, then a shift watched by an updater, so the second
 # pausepoint ticks and both plays are recorded mid-interpolation.
 SCENE = textwrap.dedent('''\
-    from manims import *
+    from manimstudio import *
 
     class PlayScene(Scene):
         def construct(self):
@@ -47,7 +47,7 @@ def _lyon():
 
 
 def messages_of(stream):
-    from manims.web.geometry import parse_geometry_message
+    from manimstudio.web.geometry import parse_geometry_message
 
     blob = gzip.open(stream.directory / "scene.bin.gz").read()
     offset, parsed = 0, []
@@ -131,7 +131,7 @@ class BrowserFrames(unittest.TestCase):
         cls.tmpdir.cleanup()
 
     def test_the_stream_is_the_export_recorders_folder_with_the_frames_named(self):
-        from manims.web.geometry import FULL_FRAME_FORMAT_VERSION
+        from manimstudio.web.geometry import FULL_FRAME_FORMAT_VERSION
 
         stream = self.streams["phase_a"]
         meta = stream.meta
@@ -225,7 +225,7 @@ class BrowserFrames(unittest.TestCase):
         # a page that announced format 8 is sent them, draw what the format
         # 7 frames draw (deltaEqualsFull), with nothing sent where no byte
         # changed.
-        from manims.web.geometry import GEOMETRY_FORMAT_VERSION
+        from manimstudio.web.geometry import GEOMETRY_FORMAT_VERSION
 
         for variant, stream in self.deltas.items():
             self.assertEqual((stream.meta["format_version"], stream.meta["variant"]),
@@ -273,7 +273,7 @@ class BrowserFrames(unittest.TestCase):
                  if entry["phase"] == "camera"]
         self.assertEqual([entry["move"] for entry, _, _ in moves], ["pan", "zoom", "back"])
         self.assertEqual({browser_frames.frame_class(entry) for entry, _, _ in moves}, {"camera"})
-        from manims.web.geometry import parse_geometry_message
+        from manimstudio.web.geometry import parse_geometry_message
         pan = parse_geometry_message(moves[0][2])[0]
         self.assertIn("camera", pan)
         self.assertEqual((pan["splices"], pan["scalars"]), ([], []))

@@ -1,4 +1,4 @@
-# CE API names manims currently provides — the
+# CE API names manimstudio currently provides — the
 # conformance test guards this set against regression.
 # Regenerate with: python -m tests.ce_conformance.update_baseline
 AddTextLetterByLetter

@@ -3,7 +3,7 @@
 import textwrap
 import unittest
 
-from manims.scene.source_map import (
+from manimstudio.scene.source_map import (
     SourceMapError,
     build_units,
     next_stop_unit,
@@ -15,7 +15,7 @@ from manims.scene.source_map import (
 def scene_source(body: str) -> str:
     """Wrap a construct() body (4-space indented lines) in a scene class."""
     indented = textwrap.indent(textwrap.dedent(body), ' ' * 8)
-    return f"from manims import *\n\n\nclass MyScene(Scene):\n    def construct(self):\n{indented}"
+    return f"from manimstudio import *\n\n\nclass MyScene(Scene):\n    def construct(self):\n{indented}"
 
 
 class TestBuildUnits(unittest.TestCase):

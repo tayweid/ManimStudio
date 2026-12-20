@@ -3,7 +3,7 @@ const fs = require('fs');
 const vm = require('vm');
 const path = require('path');
 global.window = {};
-vm.runInThisContext(fs.readFileSync(path.join(__dirname, '../manims/web/static/renderer_selection.js'), 'utf8'));
+vm.runInThisContext(fs.readFileSync(path.join(__dirname, '../manimstudio/web/static/renderer_selection.js'), 'utf8'));
 const Selection = window.ManimsRendererSelection;
 const deferred = () => { let resolve, reject; const promise = new Promise((a,b) => {resolve=a; reject=b;}); return {promise,resolve,reject}; };
 function payload(mode, before = {}) {

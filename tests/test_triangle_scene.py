@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from manims.web import triangle_scene
+from manimstudio.web import triangle_scene
 from benchmarks.triangle_scene import (
     TriangleDraw,
     TriangleMeshCache,
@@ -24,12 +24,12 @@ from benchmarks.triangle_scene import (
     projection_matrix,
     world_to_pixel,
 )
-from manims.constants import BLUE, GREEN, RED, WHITE, YELLOW
-from manims.mobject.geometry import Circle, Square
-from manims.mobject.types.vectorized_mobject import VMobject
-from manims.utils.color import color_to_rgb
-from manims.web.triangle_geometry import LyonFillTessellator
-from manims.web.geometry import SURFACE_DTYPE
+from manimstudio.constants import BLUE, GREEN, RED, WHITE, YELLOW
+from manimstudio.mobject.geometry import Circle, Square
+from manimstudio.mobject.types.vectorized_mobject import VMobject
+from manimstudio.utils.color import color_to_rgb
+from manimstudio.web.triangle_geometry import LyonFillTessellator
+from manimstudio.web.geometry import SURFACE_DTYPE
 from tests.renderer_fixtures import (
     build_scene, closed_contours, concave_quad, get_fixture, renderer_cases,
 )
@@ -101,7 +101,7 @@ def _max_boundary_error(path, draw, camera):
 
 class TriangleProjectionReuse(unittest.TestCase):
     def test_contour_reuse_requires_exact_points_and_the_same_builtin_rule(self):
-        from manims.web.triangle_scene import _MeshSource
+        from manimstudio.web.triangle_scene import _MeshSource
         path = Circle()
         first = _MeshSource.read(path).frozen()
         same = _MeshSource.read(path, previous=first)
@@ -123,7 +123,7 @@ class TriangleProjectionReuse(unittest.TestCase):
 
     def test_shared_hull_bounds_charge_both_plane_fit_and_flattening(self):
         from types import SimpleNamespace
-        from manims.web.triangle_scene import _MeshGeometry, planar_projection_error
+        from manimstudio.web.triangle_scene import _MeshGeometry, planar_projection_error
         scene = build_scene(resolution=(960, 540))
         points = np.array([[-1.3, -.4, 0], [.2, .7, 0], [1.4, -.3, 0]])
         basis = np.eye(3)[:2]
@@ -145,7 +145,7 @@ class TriangleProjectionReuse(unittest.TestCase):
                 self.assertLess(shared, separate * 1.00001 + 1e-12)
 
     def test_projection_scratch_keys_actual_camera_values_and_supports_nested_views(self):
-        from manims.web.triangle_scene import _projection_state
+        from manimstudio.web.triangle_scene import _projection_state
         scene = build_scene()
         scene.camera.refresh_uniforms()
         uniforms = {**scene.camera.uniforms, "view": list(scene.camera.uniforms["view"])}

@@ -20,10 +20,10 @@ import numpy as np
 
 from benchmarks.generated_output import QueueObserver, StageObserver
 from benchmarks.renderer_timing import completion_distribution
-from manims.constants import BLUE, GREEN, RED
-from manims.mobject.geometry import RegularPolygon
-from manims.web import geometry, triangle_scene, winding_geometry
-from manims.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+from manimstudio.constants import BLUE, GREEN, RED
+from manimstudio.mobject.geometry import RegularPolygon
+from manimstudio.web import geometry, triangle_scene, winding_geometry
+from manimstudio.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
 from tests.renderer_fixtures import build_scene
 
 
@@ -145,7 +145,7 @@ def affine_interior_probe(pictures, scene):
 
 def gpu_control(kind, count, warmups, stages, output):
     from tests.gl_reference_camera import Camera as NativeGLCamera
-    from manims.web.wgpu_renderer import WgpuRenderer
+    from manimstudio.web.wgpu_renderer import WgpuRenderer
     from tests.winding_reference_renderer import WgpuRenderer as WindingRenderer
 
     scenes = {name: source_scene(kind) for name in VARIANTS}
@@ -235,11 +235,11 @@ def main():
         parser.error("samples must be positive and warmups nonnegative")
     args.output.mkdir(parents=True, exist_ok=True)
     stages = StageObserver()
-    paths = ["benchmarks/paint_retention.py", "manims/web/generated_geometry.py",
-             "manims/web/triangle_scene.py", "manims/web/fill_paint.py", "manims/web/wgpu_renderer.py",
-             "manims/web/winding_geometry.py", "tests/gl_reference_camera.py",
+    paths = ["benchmarks/paint_retention.py", "manimstudio/web/generated_geometry.py",
+             "manimstudio/web/triangle_scene.py", "manimstudio/web/fill_paint.py", "manimstudio/web/wgpu_renderer.py",
+             "manimstudio/web/winding_geometry.py", "tests/gl_reference_camera.py",
              "tests/gl_reference_shader_wrapper.py", "tests/winding_reference_renderer.py",
-             "manims/web/static/wgsl/paint.wgsl"]
+             "manimstudio/web/static/wgsl/paint.wgsl"]
     hashes = {name: sha256(Path(name).read_bytes()).hexdigest() for name in paths}
     report = {"recorded_utc": datetime.now(timezone.utc).isoformat(), "platform": platform.platform(),
         "python": platform.python_version(), "numpy": np.__version__, "source_files_sha256": hashes,

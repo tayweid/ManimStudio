@@ -14,13 +14,13 @@ from time import perf_counter
 from typing import Callable
 
 import numpy as np
-from manims.utils.rotation import Rotation
+from manimstudio.utils.rotation import Rotation
 from benchmarks.renderer_timing import COMPLETION_SCOPE, completion_distribution
 
-from manims.animation.creation import Write
-from manims.animation.transform import Transform
-from manims.mobject.types.vectorized_mobject import VMobject
-from manims.utils.rate_functions import linear
+from manimstudio.animation.creation import Write
+from manimstudio.animation.transform import Transform
+from manimstudio.mobject.types.vectorized_mobject import VMobject
+from manimstudio.utils.rate_functions import linear
 from tests.renderer_quality_fixtures import (
     QualityFrame, _rois, _source_digest, build_quality_frame, quality_sequence,
 )
@@ -288,13 +288,13 @@ def run_sequence(sequence, runner, observers, directory, diagnostics=True):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=Path("/private/tmp/manims-motion-a0"))
+    parser.add_argument("--output", type=Path, default=Path("/private/tmp/manimstudio-motion-a0"))
     parser.add_argument("--scenario", action="append", choices=SCENARIOS)
     parser.add_argument("--no-images", action="store_true")
     args = parser.parse_args()
     from benchmarks.renderer_quality import QualityRunner
     from benchmarks.triangle_renderer import environment_metadata
-    from manims.web.triangle_geometry import LyonFillTessellator
+    from manimstudio.web.triangle_geometry import LyonFillTessellator
     tessellator = LyonFillTessellator()
     runner = QualityRunner(tessellator)
     # Fill and stroke pipelines, including those first reached during Write.
@@ -307,7 +307,7 @@ def main():
     source_paths = [Path(__file__), root/"benchmarks/renderer_quality.py",
                     root/"benchmarks/triangle_renderer.py", root/"benchmarks/triangle_scene.py",
                     root/"benchmarks/ordered_output.py", root/"tests/renderer_quality_fixtures.py",
-                    root/"benchmarks/renderer_timing.py", root/"manims/utils/space_ops.py"]
+                    root/"benchmarks/renderer_timing.py", root/"manimstudio/utils/space_ops.py"]
     report = {
         "status": "A0 motion experiment; compatibility not accepted", "compatibility_accepted": False,
         "environment": environment_metadata(tessellator, runner.current, runner.flat),

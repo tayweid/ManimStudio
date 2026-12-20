@@ -15,8 +15,8 @@ class TriangleRendererGPU(unittest.TestCase):
     def test_uniform_opacity_refresh_reaches_gpu_without_retessellation(self):
         from benchmarks.triangle_renderer import TrianglePrototype
         from benchmarks.triangle_scene import TriangleMeshCache, prepare_triangle_frame
-        from manims.mobject.geometry import Square
-        from manims.web.triangle_geometry import LyonFillTessellator
+        from manimstudio.mobject.geometry import Square
+        from manimstudio.web.triangle_geometry import LyonFillTessellator
         from tests.renderer_fixtures import build_scene
 
         square = Square(fill_opacity=.25, stroke_width=0)

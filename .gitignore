@@ -135,11 +135,11 @@ dist/
 # Ignore the built dependencies
 third_party/*
 
-# manims
+# manimstudio
 *.egg-info/
 media/
 
-# The Claerbout packager stages ManimStudio.app here (app/manims.json)
+# The Claerbout packager stages ManimStudio.app here (app/manimstudio.json)
 app/build/
 
 # The Claerbout shell, pinned in package.json

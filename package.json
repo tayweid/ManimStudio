@@ -1,14 +1,14 @@
 {
-  "name": "manims",
+  "name": "manimstudio",
   "private": true,
   "version": "0.0.1",
-  "description": "ManimStudio.app: the manims engine in the Claerbout shell (app/manims.json). Python is the project; this file pins the shell and names its scripts.",
+  "description": "ManimStudio.app: the manimstudio engine in the Claerbout shell (app/manimstudio.json). Python is the project; this file pins the shell and names its scripts.",
   "license": "MIT",
   "scripts": {
-    "app": "CLAERBOUT_APP=app/manims.json electron node_modules/claerbout",
-    "app:build": "node node_modules/claerbout/package.mjs --config app/manims.json",
-    "app:smoke": "node node_modules/claerbout/smoke.mjs --config app/manims.json uv",
-    "app:install-script": "node node_modules/claerbout/package.mjs --config app/manims.json --install-script site/install",
+    "app": "CLAERBOUT_APP=app/manimstudio.json electron node_modules/claerbout",
+    "app:build": "node node_modules/claerbout/package.mjs --config app/manimstudio.json",
+    "app:smoke": "node node_modules/claerbout/smoke.mjs --config app/manimstudio.json uv",
+    "app:install-script": "node node_modules/claerbout/package.mjs --config app/manimstudio.json --install-script site/install",
     "install:local": "node app/install-local.mjs"
   },
   "devDependencies": {

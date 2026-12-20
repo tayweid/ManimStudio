@@ -1,15 +1,15 @@
-"""Unit tests for manims-specific animations (no GL context needed)."""
+"""Unit tests for manimstudio-specific animations (no GL context needed)."""
 
 import unittest
 
 import numpy as np
 
-from manims import (
+from manimstudio import (
     DOWN, LEFT, RIGHT, UP, Animation, FadeIn, FlickerIn, Polygon, Rotating,
     ShowIncreasingSubsets, Square, Transform, VGroup, ValueTracker,
     always_redraw,
 )
-from manims.animation.fading import _flicker_schedule
+from manimstudio.animation.fading import _flicker_schedule
 
 
 class FlickerInTests(unittest.TestCase):

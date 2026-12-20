@@ -4,7 +4,7 @@ import unittest
 
 import numpy as np
 
-from manims.utils.bezier_net import (
+from manimstudio.utils.bezier_net import (
     align, arc_net, evaluate, evaluate_at, interpolating_net, net_shape, patch_counts,
     second_difference, steps_for, subdivide,
 )

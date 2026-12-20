@@ -14,18 +14,18 @@ import textwrap
 import time
 import unittest
 
-from manims import Scene, ThreeDScene
-from manims.__main__ import load_scene_module
-from manims.scene.source_map import (
+from manimstudio import Scene, ThreeDScene
+from manimstudio.__main__ import load_scene_module
+from manimstudio.scene.source_map import (
     SourceMapError, build_units, cell_starts, first_changed_unit, flat_scene,
     pause_anchored)
-from manims.web.library import find_scene_classes
+from manimstudio.web.library import find_scene_classes
 from tests.test_function_scene import HeadlessScene
 from tests.test_web_viewer import _ViewerHarness
 
 
 FLAT = textwrap.dedent('''\
-    from manims import *
+    from manimstudio import *
 
     # %%
     Scene()
@@ -65,7 +65,7 @@ class TestSourceMap(unittest.TestCase):
         self.assertEqual((flat.base, flat.handle, flat.lineno), ('Scene', None, 4))
         self.assertEqual(flat_scene("s = ThreeDScene()\n").handle, 's')
         self.assertIsNone(flat_scene(
-            "from manims import *\nclass A(Scene):\n    def construct(self): pass\n"))
+            "from manimstudio import *\nclass A(Scene):\n    def construct(self): pass\n"))
 
     def test_a_cell_that_draws_ends_at_a_pause(self):
         self.assertEqual(_shape(build_units(FLAT)), [
@@ -142,7 +142,7 @@ class TestSourceMap(unittest.TestCase):
 
     def test_a_file_that_builds_its_own_class_is_not_flat(self):
         source = textwrap.dedent('''\
-            from manims import *
+            from manimstudio import *
             class MyScene(Scene):
                 def construct(self):
                     self.play(FadeIn(Dot()))
@@ -160,7 +160,7 @@ class TestSourceMap(unittest.TestCase):
         with self.assertRaisesRegex(SourceMapError, 'takes no arguments'):
             flat_scene("Scene(camera_config={})\n")
         with self.assertRaisesRegex(SourceMapError, 'names its class bare'):
-            flat_scene("import manims\nmanims.Scene()\n")
+            flat_scene("import manimstudio\nmanimstudio.Scene()\n")
 
     def test_a_change_is_read_from_the_code(self):
         units = build_units(FLAT)
@@ -208,9 +208,9 @@ class TestDiscovery(unittest.TestCase):
         self.assertTrue(issubclass(module.orbit, ThreeDScene))
         self.assertEqual(module.orbit._scene_handle, 's')
 
-    def test_a_class_manims_does_not_have_is_refused(self):
+    def test_a_class_manimstudio_does_not_have_is_refused(self):
         path = self.write('other.py', "from somewhere import StageScene\nStageScene()\n")
-        with self.assertRaisesRegex(SourceMapError, "not one of manims's scene classes"):
+        with self.assertRaisesRegex(SourceMapError, "not one of manimstudio's scene classes"):
             load_scene_module(path)
 
 
@@ -249,8 +249,8 @@ class TestHeadlessRun(unittest.TestCase):
 
     def test_qualified_animation_import_uses_the_same_scene_and_cell_stops(self):
         source = textwrap.dedent("""\
-            from manims import Circle, RIGHT
-            import manims.animation as anim
+            from manimstudio import Circle, RIGHT
+            import manimstudio.animation as anim
             s = anim.Scene()
             circle = Circle()
             anim.add(circle)

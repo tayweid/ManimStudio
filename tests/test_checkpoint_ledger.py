@@ -12,19 +12,19 @@ from unittest.mock import patch
 
 import numpy as np
 
-from manims.constants import RED
-from manims.mobject.geometry import Circle
-from manims.mobject.mobject import Mobject
-from manims.mobject.geometry import Square
-from manims.mobject.three_dimensions import Sphere
-from manims.mobject.types.dot_cloud import DotCloud
-from manims.mobject.types.point_cloud_mobject import PGroup
-from manims.mobject.types.vectorized_mobject import VGroup
-from manims.mobject.types.vectorized_mobject import VMobject
-from manims.mobject.value_tracker import ValueTracker
-from manims.scene.checkpoints import DERIVED_DATA_KEYS
-from manims.scene.checkpoints import ledger_stale_attribute
-from manims.scene.checkpoints import verify_ledger_enabled
+from manimstudio.constants import RED
+from manimstudio.mobject.geometry import Circle
+from manimstudio.mobject.mobject import Mobject
+from manimstudio.mobject.geometry import Square
+from manimstudio.mobject.three_dimensions import Sphere
+from manimstudio.mobject.types.dot_cloud import DotCloud
+from manimstudio.mobject.types.point_cloud_mobject import PGroup
+from manimstudio.mobject.types.vectorized_mobject import VGroup
+from manimstudio.mobject.types.vectorized_mobject import VMobject
+from manimstudio.mobject.value_tracker import ValueTracker
+from manimstudio.scene.checkpoints import DERIVED_DATA_KEYS
+from manimstudio.scene.checkpoints import ledger_stale_attribute
+from manimstudio.scene.checkpoints import verify_ledger_enabled
 
 
 class RevisionBumps(unittest.TestCase):
@@ -194,7 +194,7 @@ class CopyLess(unittest.TestCase):
     def test_a_glyph_copy_shares_its_svg_path_and_owns_its_points(self):
         import copy
         import svgelements as se
-        from manims.mobject.svg.svg_mobject import VMobjectFromSVGPath
+        from manimstudio.mobject.svg.svg_mobject import VMobjectFromSVGPath
         glyph = VMobjectFromSVGPath(se.Path("M 0 0 L 1 0 L 1 1 Z"))
         twin = copy.deepcopy(glyph)
         self.assertIs(twin.path_obj, glyph.path_obj)
@@ -306,13 +306,13 @@ if __name__ == "__main__":
 import tempfile
 import textwrap
 
-from manims.__main__ import load_scene_module
-from manims.scene.checkpoints import CheckpointLedger
-from manims.scene.checkpoints import LedgerStale
-from manims.scene.checkpoints import deepcopy_namespace
+from manimstudio.__main__ import load_scene_module
+from manimstudio.scene.checkpoints import CheckpointLedger
+from manimstudio.scene.checkpoints import LedgerStale
+from manimstudio.scene.checkpoints import deepcopy_namespace
 
 LEDGER_SCENE = textwrap.dedent('''\
-    from manims import *
+    from manimstudio import *
 
     class LedgerScene(Scene):
         def construct(self):
@@ -463,7 +463,7 @@ class LedgerReuse(LedgerSceneTest):
         self.assertLess(len(distinct), sum(per_checkpoint) * 0.6,
                         f"frozen mobjects per checkpoint {per_checkpoint}, distinct {len(distinct)}")
         gc.collect()   # mobject graphs are cyclic; entries die with their live object
-        from manims.scene.checkpoints import _closure
+        from manimstudio.scene.checkpoints import _closure
         live_mobjects = set()
         tops = [v for v in self.scene._live_namespace.values() if isinstance(v, Mobject)]
         for top in (*tops, *self.scene.mobjects):
@@ -477,7 +477,7 @@ class LedgerReuse(LedgerSceneTest):
 
 
 EMPTY_PATH_STYLE_SCENE = textwrap.dedent('''\
-    from manims import *
+    from manimstudio import *
 
     class EmptyPathStyleScene(Scene):
         def construct(self):
@@ -534,7 +534,7 @@ class EmptyPathStyleIsCheckpointState(LedgerSceneTest):
 
 
 FOLLOW_SCENE = textwrap.dedent('''\
-    from manims import *
+    from manimstudio import *
 
     class FollowScene(Scene):
         def construct(self):
@@ -576,8 +576,8 @@ class AHandedBackObjectPointsIntoTheThawedGraph(LedgerSceneTest):
 class VerifyModeCatchesABypass(unittest.TestCase):
     def test_a_clean_reuse_is_silent_under_verify(self):
         import svgelements as se
-        from manims.mobject.svg.svg_mobject import VMobjectFromSVGPath
-        from manims.mobject.geometry import Arrow
+        from manimstudio.mobject.svg.svg_mobject import VMobjectFromSVGPath
+        from manimstudio.mobject.geometry import Arrow
         ledger = CheckpointLedger()
         group = VGroup(Square().set_color("#ff0000"), Circle(), Arrow())
         group.generate_target()
@@ -691,7 +691,7 @@ class FrontierSkipsTheThaw(LedgerSceneTest):
 # Reuse on thaw (2026-09-11): a step back copies what changed, not the scene.
 
 PARTIAL_SCENE = textwrap.dedent('''\
-    from manims import *
+    from manimstudio import *
 
     class PartialScene(Scene):
         def construct(self):
@@ -733,7 +733,7 @@ class ThawReuse(LedgerSceneTest):
         self.assertIs(self.scene._live_namespace['group'], first)
 
     def test_a_reuse_is_counted_and_a_static_step_back_copies_almost_nothing(self):
-        from manims.performance import performance
+        from manimstudio.performance import performance
         self.run_to(4)
         performance.enabled = True
         performance._counters.clear()

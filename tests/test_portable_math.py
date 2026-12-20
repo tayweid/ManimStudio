@@ -9,8 +9,8 @@ from unittest.mock import patch
 
 import numpy as np
 
-import manims as m
-from manims.mobject.svg.text_backend import use_portable_math
+import manimstudio as m
+from manimstudio.mobject.svg.text_backend import use_portable_math
 
 
 class StudioMathTests(unittest.TestCase):
@@ -29,7 +29,7 @@ class StudioMathTests(unittest.TestCase):
         np.testing.assert_array_equal(before.get_all_points(), after.get_all_points())
         self.assertEqual(before.to_svg(), after.to_svg())
         # A real LaTeX failure must never silently switch an existing scene's font.
-        with patch("manims.mobject.svg.tex_mobject.latex_to_svg",
+        with patch("manimstudio.mobject.svg.tex_mobject.latex_to_svg",
                    side_effect=ValueError("native failure")):
             with self.assertRaisesRegex(ValueError, "native failure"):
                 m.MathTex(source)
@@ -70,7 +70,7 @@ class PortableMathTests(unittest.TestCase):
 
     def test_mathjax_state_belongs_to_one_equation(self):
         # The JS runtime is reused, the TeX definitions must not be.
-        from manims.mobject.svg.portable_math import _mathjax
+        from manimstudio.mobject.svg.portable_math import _mathjax
 
         red = r"\color{red}x"
         reference = _mathjax(red, True)
@@ -208,7 +208,7 @@ class PortableMathTests(unittest.TestCase):
         script = textwrap.dedent(r"""
             import sys
             from unittest.mock import patch
-            import manims as m
+            import manimstudio as m
 
             cls = m.MathTex
             assert "quickjs" not in sys.modules
@@ -226,7 +226,7 @@ class PortableMathTests(unittest.TestCase):
                 with patch("shutil.which", return_value=None):
                     assert "<path" in m.Tex(r"Cost $\sqrt{x}$").to_svg()
             assert "quickjs" in sys.modules
-            forbidden = ("manimpango", "manims.animation", "manims.scene", "wgpu", "matplotlib")
+            forbidden = ("manimpango", "manimstudio.animation", "manimstudio.scene", "wgpu", "matplotlib")
             assert not any(name.startswith(forbidden) for name in sys.modules)
         """)
         subprocess.run([sys.executable, "-c", script], check=True, timeout=30)

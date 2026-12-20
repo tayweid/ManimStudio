@@ -5,7 +5,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const root = path.join(__dirname, "..", "manims", "web", "static");
+const root = path.join(__dirname, "..", "manimstudio", "web", "static");
 const page = fs.readFileSync(path.join(root, "viewer.html"), "utf8");
 function section(start, end) {
   const first = page.indexOf(start);

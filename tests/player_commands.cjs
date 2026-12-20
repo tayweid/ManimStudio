@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), vm = require('node:vm'), path = require('node:path');
 const base = Buffer.from(fs.readFileSync(0,'utf8'),'base64');
-const staticDir = path.join(__dirname,'../manims/web/static');
+const staticDir = path.join(__dirname,'../manimstudio/web/static');
 const player = fs.readFileSync(path.join(staticDir,'player.js'),'utf8');
 const indexer = fs.readFileSync(path.join(staticDir,'geometry_recording.js'),'utf8');
 function message(mode, frameId) {

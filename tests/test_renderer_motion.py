@@ -8,7 +8,7 @@ from unittest.mock import patch
 import numpy as np
 
 from benchmarks.renderer_motion import _source_state, build_motion_sequence
-from manims.utils.safe_text_cache import SafeTextCache
+from manimstudio.utils.safe_text_cache import SafeTextCache
 from tests.renderer_quality_fixtures import QualityFixtureUnavailable, require_tex_tools
 
 
@@ -26,7 +26,7 @@ class RendererMotionSources(unittest.TestCase):
             raise unittest.SkipTest(str(exc)) from exc
         cls.directory = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls.directory.cleanup)
-        cache = patch("manims.utils.cache._cache", SafeTextCache(
+        cache = patch("manimstudio.utils.cache._cache", SafeTextCache(
             cls.directory.name, size_limit=10_000_000))
         cache.start()
         cls.addClassCleanup(cache.stop)
@@ -71,7 +71,7 @@ class RendererMotionSources(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY"), "optional Lyon helper not built")
     def test_fourfold_zoom_crosses_mesh_headroom_without_changing_sources(self):
         from benchmarks.triangle_scene import TriangleMeshCache, prepare_triangle_frame
-        from manims.web.triangle_geometry import LyonFillTessellator
+        from manimstudio.web.triangle_geometry import LyonFillTessellator
         sequence = build_motion_sequence("tex_zoom_4x", camera_steps=9)
         cache, tessellator = TriangleMeshCache(), LyonFillTessellator()
         regenerations = []
@@ -112,7 +112,7 @@ class RendererMotionSources(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY"), "optional Lyon helper not built")
     def test_opacity_sequence_updates_paint_without_rebuilding_glyphs(self):
         from benchmarks.triangle_scene import TriangleMeshCache, prepare_triangle_frame
-        from manims.web.triangle_geometry import LyonFillTessellator
+        from manimstudio.web.triangle_geometry import LyonFillTessellator
         sequence = build_motion_sequence("tex_opacity", animation_steps=5)
         cache, tessellator = TriangleMeshCache(), LyonFillTessellator()
         sequence.apply(0)

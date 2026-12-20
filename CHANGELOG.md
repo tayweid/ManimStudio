@@ -7,9 +7,9 @@ interfaces may still change before the first public release.
 
 ### Python packages for 0.0.1
 
-- `manims` provides plots, model fitting, drawing objects, text and equations
+- `manimstudio` provides plots, model fitting, drawing objects, text and equations
   in notebooks and scripts. Objects display as SVG in compatible notebooks.
-- `manims[studio]` adds what animation needs to the same package: the
+- `manimstudio[animation]` adds what animation needs to the same package: the
   renderer, the viewer and sound. One project; the extra adds dependencies.
 - Browser Python installs the same package and draws the same things,
   equations included.
@@ -18,14 +18,14 @@ interfaces may still change before the first public release.
 
 - ManimLive is now ManimStudio. Install ManimStudio.app once from
   `maniml.tayweid.io` to switch to the new app.
-- Use `manims` for the command and Python imports. Existing `maniml`
-  commands and imports still work. The engine reads `MANIML_*` settings
-  when the corresponding `MANIMS_*` setting is absent.
+- Use `manimstudio` for the command and Python imports. The `maniml`
+  command, import and `MANIML_*` settings are gone; settings are
+  `MANIMS_*`.
 
 ### Removed
 
 - The Lyon mesh helper is no longer shipped, and with it the platform
-  wheel and the Rust build: `manims` is one wheel for every platform and
+  wheel and the Rust build: `manimstudio` is one wheel for every platform and
   installs from source with no toolchain. Phase A (`MANIMS_FILL=meshes`,
   `MANIMS_BORDER_GENERATOR=cpu`) is now the test suite's reference only;
   `python tools/lyon_fill/build.py` builds its helper in a checkout.

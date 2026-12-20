@@ -1,6 +1,6 @@
 # Rebuild portable math
 
-The Python package ships `manims/fonts/mathjax/tex-svg.js`. Only maintainers
+The Python package ships `manimstudio/fonts/mathjax/tex-svg.js`. Only maintainers
 rebuilding this file need Node and npm. Run these commands from the repo root.
 
 ```sh
@@ -17,12 +17,12 @@ its MathJax document and needs no page globals, DOM or external fonts.
 The build maps MathJax’s `#default-font` import to the TeX font to avoid
 shipping a second set of outlines. When updating the versions in
 `package.json`, refresh the lockfile and check the copyright and license
-information in `manims/fonts/mathjax/`. The font terms are recorded in the
+information in `manimstudio/fonts/mathjax/`. The font terms are recorded in the
 font package’s `def/mathjax-tex.ts`.
 
 ## Browser Python
 
-Desktop Python and Pyodide install the same universal `manims` wheel.
+Desktop Python and Pyodide install the same universal `manimstudio` wheel.
 MathJax needs a JavaScript engine. Desktop Python brings one, QuickJS.
 [quickjs-ng](https://pypi.org/project/quickjs-ng/#files) ships no
 WebAssembly wheel (checked 2026-12-19) and micropip cannot build one, so
@@ -43,6 +43,6 @@ runtimes only.
 for runtime in 0.29.5 314.0.8; do
   work=$(mktemp -d)
   npm install --prefix "$work" --ignore-scripts --no-save --no-package-lock "pyodide@$runtime"
-  NODE_PATH="$work/node_modules" node tests/check_pyodide.cjs dist/packages/manims-*-py3-none-any.whl
+  NODE_PATH="$work/node_modules" node tests/check_pyodide.cjs dist/packages/manimstudio-*-py3-none-any.whl
 done
 ```

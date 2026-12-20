@@ -1,8 +1,8 @@
-"""app/manims.json: ManimStudio's config for the Claerbout shell.
+"""app/manimstudio.json: ManimStudio's config for the Claerbout shell.
 
 The shell builds ManimStudio.app from it (docs/claerbout_experiment.md). What
-it names must exist, and what it installs must be what manims declares: the
-bundle carries the manims package itself (nothing in it is compiled),
+it names must exist, and what it installs must be what manimstudio declares: the
+bundle carries the manimstudio package itself (nothing in it is compiled),
 so `requirements` is the dependency list, and nothing else.
 """
 
@@ -18,8 +18,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-CONFIG = ROOT / "app" / "manims.json"
-PACKAGE = ROOT / "manims"
+CONFIG = ROOT / "app" / "manimstudio.json"
+PACKAGE = ROOT / "manimstudio"
 
 
 class ShellConfigTests(unittest.TestCase):
@@ -29,8 +29,7 @@ class ShellConfigTests(unittest.TestCase):
 
     def test_console_commands_share_the_package_entry_point(self):
         scripts = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["scripts"]
-        for name in ("manims", "maniml"):
-            self.assertEqual(scripts[name], "manims.__main__:main")
+        self.assertEqual(scripts, {"manimstudio": "manimstudio.__main__:main"})
 
     def test_the_engine_installs_the_exported_lockfile(self):
         """The shell installs app/engine-requirements.txt (claerbout 0.1.7,
@@ -44,9 +43,9 @@ class ShellConfigTests(unittest.TestCase):
         declared = tomllib.loads((ROOT / "pyproject.toml").read_text())
         pinned = {line.split("==")[0].lower() for line in exported.read_text().splitlines()
                   if "==" in line and not line.startswith("#")}
-        # The engine is the animation install: the base and the studio extra.
+        # The engine is the animation install: the base and the animation extra.
         project = declared["project"]
-        for requirement in project["dependencies"] + project["optional-dependencies"]["studio"]:
+        for requirement in project["dependencies"] + project["optional-dependencies"]["animation"]:
             name = requirement.split(";")[0].split(">")[0].split("=")[0].strip().lower()
             self.assertIn(name, pinned, f"{name} is declared but not in the export")
         uv = shutil.which("uv")
@@ -54,7 +53,7 @@ class ShellConfigTests(unittest.TestCase):
             self.skipTest("uv is not on PATH; cannot check the export is current")
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "export.txt"
-            subprocess.run([uv, "export", "--no-dev", "--extra", "studio", "--no-emit-project", "--no-hashes",
+            subprocess.run([uv, "export", "--no-dev", "--extra", "animation", "--no-emit-project", "--no-hashes",
                             "--frozen", "-q", "-o", str(out)], cwd=ROOT, check=True)
             self.assertEqual(
                 [l for l in out.read_text().splitlines() if not l.startswith("#")],
@@ -64,16 +63,16 @@ class ShellConfigTests(unittest.TestCase):
 
     def test_the_bundle_carries_the_package_and_names_what_exists(self):
         config = self.config
-        self.assertEqual(config["package"], "manims")
+        self.assertEqual(config["package"], "manimstudio")
         dev_python = (CONFIG.parent / config["devPython"]).resolve()
-        self.assertEqual(dev_python / "manims", PACKAGE)
+        self.assertEqual(dev_python / "manimstudio", PACKAGE)
         self.assertTrue((PACKAGE / config["engine"]["marker"]).is_file())
         # The setup page is served from the package's web/ folder, and it
         # is the only page the bundle serves: the engine serves the rest.
         self.assertTrue((PACKAGE / "web" / config["setupPage"]).is_file())
         self.assertTrue((CONFIG.parent / config["icon"]).is_file())
         self.assertEqual(config["pythons"], ["uv"])
-        self.assertEqual(config["engine"]["args"][:3], ["-m", "manims", "app"])
+        self.assertEqual(config["engine"]["args"][:3], ["-m", "manimstudio", "app"])
 
     def test_the_window_has_the_bar_beside_the_lights(self):
         """Zen's shape, as Knuth's and Plass's configs have it: no title bar,
@@ -98,7 +97,7 @@ class ShellConfigTests(unittest.TestCase):
         declared = tomllib.loads((ROOT / "pyproject.toml").read_text())
         self.assertEqual(package["version"], declared["project"]["version"])
         for script in ("app", "app:build", "app:smoke"):
-            self.assertIn("app/manims.json", package["scripts"][script])
+            self.assertIn("app/manimstudio.json", package["scripts"][script])
 
     def test_the_probe_matches_the_landing_page(self):
         page = (PACKAGE / "web" / "static" / "app.html").read_text().lower()
@@ -116,10 +115,10 @@ class ShellConfigTests(unittest.TestCase):
 
 
 class ParentWatchTests(unittest.TestCase):
-    """`manims app --port N --parent PID`: the shell's engine."""
+    """`manimstudio app --port N --parent PID`: the shell's engine."""
 
     def test_parent_alive_tells_a_live_process_from_a_gone_one(self):
-        from manims.web.cli import parent_alive
+        from manimstudio.web.cli import parent_alive
 
         self.assertTrue(parent_alive(os.getpid()))
         child = subprocess.Popen([sys.executable, "-c", "pass"])
@@ -131,7 +130,7 @@ class ParentWatchTests(unittest.TestCase):
         self.addCleanup(lambda: parent.poll() is None and parent.kill())
         with tempfile.TemporaryDirectory() as tmpdir:
             engine = subprocess.Popen(
-                [sys.executable, "-m", "manims", "app", tmpdir,
+                [sys.executable, "-m", "manimstudio", "app", tmpdir,
                  "--port", "0", "--parent", str(parent.pid)],
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                 env={**os.environ, "MANIMS_RECENTS_PATH": os.path.join(tmpdir, "r.json")},
@@ -143,7 +142,7 @@ class ParentWatchTests(unittest.TestCase):
                 line = engine.stdout.readline()
                 if not line:
                     break
-                if line.startswith("manims app: http://"):
+                if line.startswith("manimstudio app: http://"):
                     url = line.split()[2]
             self.assertIsNotNone(url, "the engine never announced its address")
             # --port 0 was honoured: an OS-assigned port, not 8685.
@@ -161,12 +160,12 @@ class RecentsHomeTests(unittest.TestCase):
     def test_the_recents_list_follows_the_shells_config_dir(self):
         from unittest import mock
 
-        from manims.web.library import recents_path
+        from manimstudio.web.library import recents_path
 
         with tempfile.TemporaryDirectory() as home, mock.patch.dict(
             os.environ, {"HOME": home, "MANIMS_RECENTS_PATH": "", "MANIMS_CONFIG_DIR": ""}
         ):
-            current = Path(home) / ".manims_recents.json"
+            current = Path(home) / ".manimstudio_recents.json"
             legacy = Path(home) / ".maniml_recents.json"
             self.assertEqual(recents_path(), str(current))
             legacy.touch()

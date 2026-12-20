@@ -6,10 +6,10 @@ from unittest.mock import patch
 
 import numpy as np
 
-from manims.camera.camera import Camera
-from manims.camera.camera_frame import CameraFrame
-from manims.mobject.geometry import Square
-from manims.mobject.mobject import Group, Point
+from manimstudio.camera.camera import Camera
+from manimstudio.camera.camera_frame import CameraFrame
+from manimstudio.mobject.geometry import Square
+from manimstudio.mobject.mobject import Group, Point
 from tests.gl_reference_shader_wrapper import VShaderWrapper
 from tests.winding_reference_geometry import GeometryCache, parse_geometry_message, serialize_scene
 

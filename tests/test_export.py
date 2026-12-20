@@ -37,7 +37,7 @@ class WebExportE2E(unittest.TestCase):
             with open(scene_path, "w") as f:
                 f.write(SCENE_SOURCE)
             result = subprocess.run(
-                [sys.executable, "-m", "manims", scene_path, "ExportDemo",
+                [sys.executable, "-m", "manimstudio", scene_path, "ExportDemo",
                  "--export"],
                 cwd=tmp, env={**os.environ, "PYTHONPATH": REPO_ROOT,
                               "MANIMS_RENDERER": self.renderer},
@@ -60,7 +60,7 @@ class WebExportE2E(unittest.TestCase):
             with open(os.path.join(out, "scene.json")) as f:
                 meta = json.load(f)
             # The recorder never negotiates format 8: full frames, format 7.
-            from manims.web.geometry import FULL_FRAME_FORMAT_VERSION
+            from manimstudio.web.geometry import FULL_FRAME_FORMAT_VERSION
 
             self.assertEqual(meta["format_version"], FULL_FRAME_FORMAT_VERSION)
             self.assertEqual(meta["scene"], "ExportDemo")
@@ -76,7 +76,7 @@ class WebExportE2E(unittest.TestCase):
             # Replay the delta ledger in order. A cached batch is valid only
             # if an earlier frame supplied its bytes; this is the invariant
             # the player relies on before it can seek directly.
-            from manims.web.geometry import parse_geometry_message
+            from manimstudio.web.geometry import parse_geometry_message
 
             available_batches = set()
             offset = 0
@@ -154,7 +154,7 @@ class PhaseBWebExportE2E(unittest.TestCase):
         import gzip
         import tempfile
         from unittest.mock import patch
-        from manims.web.geometry import FULL_FRAME_FORMAT_VERSION, parse_geometry_message
+        from manimstudio.web.geometry import FULL_FRAME_FORMAT_VERSION, parse_geometry_message
 
         # The records packed (MANIMS_PATCH_SOURCE=records, the override
         # since B5.6 made rows the source wherever patches are drawn): the
@@ -167,7 +167,7 @@ class PhaseBWebExportE2E(unittest.TestCase):
             with open(scene_path, "w") as f:
                 f.write(PHASE_B_SCENE_SOURCE)
             result = subprocess.run(
-                [sys.executable, "-m", "manims", scene_path, "PhaseBDemo", "--export"],
+                [sys.executable, "-m", "manimstudio", scene_path, "PhaseBDemo", "--export"],
                 cwd=tmp, env={**os.environ, "PYTHONPATH": REPO_ROOT},
                 capture_output=True, text=True, timeout=120)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -250,7 +250,7 @@ class PhaseBWebExportE2E(unittest.TestCase):
         import gzip
         import tempfile
         from unittest.mock import patch
-        from manims.web.geometry import parse_geometry_message
+        from manimstudio.web.geometry import parse_geometry_message
 
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ):
             for name in [name for name in os.environ if name.startswith("MANIMS_") and name != "MANIMS_LYON_LIBRARY"]:
@@ -259,7 +259,7 @@ class PhaseBWebExportE2E(unittest.TestCase):
             with open(scene_path, "w") as f:
                 f.write(PHASE_B_SCENE_SOURCE)
             result = subprocess.run(
-                [sys.executable, "-m", "manims", scene_path, "PhaseBDemo", "--export"],
+                [sys.executable, "-m", "manimstudio", scene_path, "PhaseBDemo", "--export"],
                 cwd=tmp, env={**os.environ, "PYTHONPATH": REPO_ROOT},
                 capture_output=True, text=True, timeout=120)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -306,7 +306,7 @@ class PhaseBWebExportE2E(unittest.TestCase):
         import gzip
         import tempfile
         from unittest.mock import patch
-        from manims.web.geometry import parse_geometry_message
+        from manimstudio.web.geometry import parse_geometry_message
 
         with tempfile.TemporaryDirectory() as tmp, patch.dict(
                 os.environ, MANIMS_FILL="patches", MANIMS_SURFACE="nets", MANIMS_PROGRAMS="gpu",
@@ -315,7 +315,7 @@ class PhaseBWebExportE2E(unittest.TestCase):
             with open(scene_path, "w") as f:
                 f.write(PHASE_B_SCENE_SOURCE)
             result = subprocess.run(
-                [sys.executable, "-m", "manims", scene_path, "PhaseBDemo", "--export"],
+                [sys.executable, "-m", "manimstudio", scene_path, "PhaseBDemo", "--export"],
                 cwd=tmp, env={**os.environ, "PYTHONPATH": REPO_ROOT},
                 capture_output=True, text=True, timeout=120)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)

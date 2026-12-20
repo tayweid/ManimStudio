@@ -9,20 +9,20 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from manims.constants import BLUE, GREEN, RED
-from manims.mobject.geometry import Annulus, Circle, Square
-from manims.mobject.types.vectorized_mobject import VMobject
-from manims.web.generated_geometry import serialize_generated_frame
-from manims.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
-from manims.web.gpu_border_geometry import (
+from manimstudio.constants import BLUE, GREEN, RED
+from manimstudio.mobject.geometry import Annulus, Circle, Square
+from manimstudio.mobject.types.vectorized_mobject import VMobject
+from manimstudio.web.generated_geometry import serialize_generated_frame
+from manimstudio.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+from manimstudio.web.gpu_border_geometry import (
     OBJECT_WORDS, PATCH_VERTICES_PER_CURVE, indices_per_curve, patch_draw_count,
 )
-from manims.web.triangle_geometry import LyonFillTessellator
-from manims.web.triangle_scene import TriangleMeshCache, UnsupportedPrototype, prepare_triangle_frame
+from manimstudio.web.triangle_geometry import LyonFillTessellator
+from manimstudio.web.triangle_scene import TriangleMeshCache, UnsupportedPrototype, prepare_triangle_frame
 from tests.renderer_fixtures import build_scene, closed_contours, renderer_cases
 
 HAVE_LYON = bool(os.environ.get("MANIMS_LYON_LIBRARY"))
-no_mesh = patch("manims.web.triangle_scene._generate_mesh",
+no_mesh = patch("manimstudio.web.triangle_scene._generate_mesh",
                 side_effect=AssertionError("the patch fill generated a mesh"))
 
 
@@ -135,7 +135,7 @@ class PatchFillPreparation(unittest.TestCase):
             changed, = current.draws
             for field in ("border_sources", "fill_objects"):
                 self.assertIs(getattr(draw, field), getattr(changed, field))
-            with patch("manims.web.generated_geometry.hashlib.blake2b",
+            with patch("manimstudio.web.generated_geometry.hashlib.blake2b",
                        side_effect=AssertionError("rehashed a camera-only frame")):
                 updated, payload = _encode(current, scene, wire)
             self.assertEqual(payload, b"")
@@ -208,8 +208,8 @@ class PatchFillPreparation(unittest.TestCase):
         self.assertEqual([group for _, _, group in depth[0].patch_layout], [0, 1])
 
     def test_opaque_same_colour_objects_of_one_winding_sign_share_a_group(self):
-        from manims.mobject.geometry import Annulus
-        from manims.web.gpu_border_geometry import patch_groups, winding_sign
+        from manimstudio.mobject.geometry import Annulus
+        from manimstudio.web.gpu_border_geometry import patch_groups, winding_sign
         from tests.renderer_fixtures import get_fixture
         same = [Square(side_length=1, fill_color=RED, fill_opacity=1, stroke_width=0).shift([x, 0, 0])
                 for x in (-1.5, 0, 1.5)]
@@ -270,7 +270,7 @@ class PatchFillCommands(unittest.TestCase):
 
     def setUp(self):
         from tests.test_generated_wgpu import _Device
-        from manims.web.wgpu_renderer import WgpuRenderer
+        from manimstudio.web.wgpu_renderer import WgpuRenderer
         _prepare.tessellator = LyonFillTessellator()
 
         class Device(_Device):
@@ -388,7 +388,7 @@ class PatchFillPixels(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from manims.web.wgpu_renderer import WgpuRenderer
+        from manimstudio.web.wgpu_renderer import WgpuRenderer
         cls.drivers = (WgpuRenderer(), WgpuRenderer())
         _prepare.tessellator = LyonFillTessellator()
 

@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from manims.performance import PerformanceRecorder
+from manimstudio.performance import PerformanceRecorder
 
 
 class PerformanceRecorderTests(unittest.TestCase):

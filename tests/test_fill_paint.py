@@ -7,8 +7,8 @@ from unittest.mock import patch
 import numpy as np
 from scipy.interpolate import RBFInterpolator
 
-from manims.web.fill_paint import build_paint, evaluate_paint, PAINT_EPSILON
-from manims.web.triangle_geometry import TessellationError, TessellationLimitError
+from manimstudio.web.fill_paint import build_paint, evaluate_paint, PAINT_EPSILON
+from manimstudio.web.triangle_geometry import TessellationError, TessellationLimitError
 
 # Writes into public arrays directly to prove the byte comparison sees it:
 # the MANIMS_RENDER_CACHE=bytes policy (see tests/test_render_cache_revision.py).
@@ -66,7 +66,7 @@ class FillPaint(unittest.TestCase):
         np.testing.assert_allclose(evaluate_paint(reordered, points), evaluate_paint(field, points), atol=2e-6)
 
     def test_positive_fallback_preserves_samples_and_color_range(self):
-        with patch("manims.web.fill_paint.MAX_SPLINE_SAMPLES", 3):
+        with patch("manimstudio.web.fill_paint.MAX_SPLINE_SAMPLES", 3):
             field = build_paint(self.points, self.colors)
         self.assertEqual(field.data[2, 3], 1)
         np.testing.assert_allclose(evaluate_paint(field, self.points), self.colors, atol=2e-6)
@@ -90,7 +90,7 @@ class FillPaint(unittest.TestCase):
         for p, c in ((points, colors[:1]), (points * np.nan, colors), (points, np.full_like(colors, np.inf))):
             with self.subTest(), self.assertRaises(TessellationError):
                 build_paint(p, c)
-        with patch("manims.web.fill_paint.MAX_PAINT_SAMPLES", 3), self.assertRaises(TessellationLimitError):
+        with patch("manimstudio.web.fill_paint.MAX_PAINT_SAMPLES", 3), self.assertRaises(TessellationLimitError):
             build_paint(points, colors)
 
 
@@ -98,9 +98,9 @@ class FillPaint(unittest.TestCase):
 class FillPaintScene(unittest.TestCase):
     @bytes_policy
     def test_paint_refresh_reuses_connectivity_and_refinement_preserves_field(self):
-        from manims.mobject.geometry import Circle
-        from manims.web.triangle_geometry import LyonFillTessellator
-        from manims.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
+        from manimstudio.mobject.geometry import Circle
+        from manimstudio.web.triangle_geometry import LyonFillTessellator
+        from manimstudio.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
         from tests.renderer_fixtures import build_scene
         shape = Circle(fill_opacity=1, stroke_width=0, fill_border_width=0)
         points = shape.get_points().copy()
@@ -112,7 +112,7 @@ class FillPaintScene(unittest.TestCase):
         before = frame().draws[0]
         self.assertEqual(before.pipeline, "paint")
         shape.data["fill_rgba"][:, 3] = .3
-        with patch("manims.web.triangle_scene._generate_mesh", side_effect=AssertionError("paint rebuilt mesh")):
+        with patch("manimstudio.web.triangle_scene._generate_mesh", side_effect=AssertionError("paint rebuilt mesh")):
             after = frame().draws[0]
         self.assertIs(before.indices, after.indices)
         self.assertFalse(np.array_equal(before.paint, after.paint))
@@ -124,9 +124,9 @@ class FillPaintScene(unittest.TestCase):
         np.testing.assert_array_equal(shape.get_points(), points)
 
     def test_lighting_uses_fragment_material_without_source_or_topology_changes(self):
-        from manims.mobject.geometry import Square
-        from manims.web.triangle_geometry import LyonFillTessellator
-        from manims.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
+        from manimstudio.mobject.geometry import Square
+        from manimstudio.web.triangle_geometry import LyonFillTessellator
+        from manimstudio.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
         from tests.renderer_fixtures import build_scene
         shape = Square(fill_opacity=1, stroke_width=0, fill_border_width=0)
         scene, cache, tessellator = build_scene(shape), TriangleMeshCache(), LyonFillTessellator()
@@ -141,13 +141,13 @@ class FillPaintScene(unittest.TestCase):
     @bytes_policy
 
     def test_large_nonaffine_paint_reuses_coefficients_and_small_binary_references(self):
-        from manims.constants import RED, GREEN, BLUE
-        from manims.mobject.geometry import RegularPolygon
-        from manims.web.fill_paint import MAX_PAINT_SAMPLES
-        from manims.web.generated_geometry import serialize_generated_frame
-        from manims.web.geometry import GeometryCache, parse_geometry_message
-        from manims.web.triangle_geometry import LyonFillTessellator
-        from manims.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
+        from manimstudio.constants import RED, GREEN, BLUE
+        from manimstudio.mobject.geometry import RegularPolygon
+        from manimstudio.web.fill_paint import MAX_PAINT_SAMPLES
+        from manimstudio.web.generated_geometry import serialize_generated_frame
+        from manimstudio.web.geometry import GeometryCache, parse_geometry_message
+        from manimstudio.web.triangle_geometry import LyonFillTessellator
+        from manimstudio.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
         from tests.renderer_fixtures import build_scene
 
         shape = RegularPolygon(n=400, radius=2, stroke_width=0, fill_border_width=0)
@@ -159,7 +159,7 @@ class FillPaintScene(unittest.TestCase):
         def frame():
             return prepare_triangle_frame(scene, tessellator, mesh_cache=meshes)
 
-        with patch("manims.web.triangle_scene.build_paint", wraps=build_paint) as builder:
+        with patch("manimstudio.web.triangle_scene.build_paint", wraps=build_paint) as builder:
             first = frame()
             header, raw = parse_geometry_message(serialize_generated_frame(first, scene.camera.uniforms, sender))
             paint = first.draws[0].paint
@@ -189,9 +189,9 @@ class FillPaintScene(unittest.TestCase):
             self.assertEqual(len(raw), changed.draws[0].paint.nbytes)
 
     def test_large_affine_field_stays_compact_without_idw_limitation(self):
-        from manims.mobject.geometry import RegularPolygon
-        from manims.web.triangle_geometry import LyonFillTessellator
-        from manims.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
+        from manimstudio.mobject.geometry import RegularPolygon
+        from manimstudio.web.triangle_geometry import LyonFillTessellator
+        from manimstudio.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
         from tests.renderer_fixtures import build_scene
         shape = RegularPolygon(n=400, radius=2, fill_opacity=1, stroke_width=0, fill_border_width=0)
         x, y = shape.get_points()[:, :2].T

@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 
 from websockets.sync.client import connect as ws_connect
 
-from manims.web.app import parse_viewer_launch_line
+from manimstudio.web.app import parse_viewer_launch_line
 
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -59,7 +59,7 @@ class Session:
             "MANIMS_PERF_PATH": str(profile),
         }
         self.proc = subprocess.Popen(
-            [sys.executable, "-m", "manims", str(source), self.args.scene,
+            [sys.executable, "-m", "manimstudio", str(source), self.args.scene,
              "--web", "--no-browser"],
             cwd=source.parent,
             env=env,

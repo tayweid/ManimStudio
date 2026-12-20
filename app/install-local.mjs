@@ -4,11 +4,8 @@
 //   npm run install:local                       # into /Applications/ManimStudio.app
 //   npm run install:local -- ~/Scratch/M.app    # anywhere else
 //
-// The deploy's three steps, in its order. The Lyon helper built into the
-// package by uv sync, as the deploy builds it, but --inexact and with the
-// development group: the checkout's .venv keeps pytest, the gl extra and
-// whatever else it holds (a change to tools/lyon_fill wants `uv sync
-// --reinstall-package manims` first, for the checkout and for this alike).
+// The deploy's two steps, in its order (the package has nothing compiled
+// since the Lyon helper left it, so there is nothing to build first).
 // The bundle packaged by the pinned shell with the package as it stands in
 // the checkout, for this Mac's processor, into a site folder of its own
 // under the temp folder (app/ManimStudio-<arch>.zip and app/latest.json, as
@@ -26,13 +23,13 @@
 // app's Check for Updates… compares with the site's app/latest.json, so the
 // site's next build replaces this one when you take it.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { accessSync, constants, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { accessSync, constants, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const repo = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const configPath = path.join('app', 'manims.json');
+const configPath = path.join('app', 'manimstudio.json');
 const { name, envPrefix } = JSON.parse(readFileSync(path.join(repo, configPath), 'utf8'));
 
 function fail(message) {
@@ -85,11 +82,6 @@ const site = mkdtempSync(path.join(os.tmpdir(), `${name.toLowerCase()}-site-`));
 process.on('exit', () => rmSync(site, { recursive: true, force: true }));
 
 console.log(`install:local: ${name} build ${build} for ${arch}, into ${app}`);
-if (!step('uv', ['sync', '--locked', '--inexact'])) fail('uv did not build the package (above).');
-// The bundle carries the one helper the package holds; the engine refuses
-// a package with two (triangle_geometry._packaged_library).
-const helpers = readdirSync(path.join(repo, 'manims', 'web')).filter((file) => /^manims_lyon_fill.*\.(so|dylib)$/.test(file));
-if (helpers.length !== 1) fail(`manims/web holds ${helpers.length} Lyon helpers (${helpers.join(', ') || 'none'}); it needs exactly one.`);
 const packager = path.join('node_modules', 'claerbout', 'package.mjs');
 if (!step(process.execPath, [packager, '--config', configPath, '--arch', arch, '--zip', path.join(site, 'app')], { CLAERBOUT_BUILD: build })) {
   fail('the app did not package (above).');

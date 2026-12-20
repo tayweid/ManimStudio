@@ -1,5 +1,5 @@
 """Function scenes: a scene written as a function under a scene class used
-as its decorator (manims/scene/function_scene.py).
+as its decorator (manimstudio/scene/function_scene.py).
 
 The source map reads the function's body as it reads construct()'s, the
 verbs reach the running scene, and the checkpoint engine runs the body
@@ -14,16 +14,16 @@ import unittest
 
 import numpy as np
 
-import manims
-from manims import Scene, ThreeDScene
-from manims.__main__ import load_scene_module
-from manims.scene import function_scene
-from manims.scene.source_map import build_units, pause_anchored
-from manims.web.library import find_scene_classes
+import manimstudio
+from manimstudio import Scene, ThreeDScene
+from manimstudio.__main__ import load_scene_module
+from manimstudio.scene import function_scene
+from manimstudio.scene.source_map import build_units, pause_anchored
+from manimstudio.web.library import find_scene_classes
 
 
 CLASS_BODY = textwrap.dedent('''\
-    from manims import *
+    from manimstudio import *
 
     HELPER_SHIFT = 0.5
 
@@ -40,7 +40,7 @@ CLASS_BODY = textwrap.dedent('''\
 ''')
 
 FUNCTION_BODY = textwrap.dedent('''\
-    from manims import *
+    from manimstudio import *
 
     HELPER_SHIFT = 0.5
 
@@ -57,7 +57,7 @@ FUNCTION_BODY = textwrap.dedent('''\
 ''')
 
 PAUSED = textwrap.dedent('''\
-    from manims import *
+    from manimstudio import *
 
     @Scene
     def PauseScene():
@@ -108,9 +108,9 @@ class TestSourceMap(unittest.TestCase):
 
     def test_qualified_animation_verbs_are_boundaries_only_for_the_imported_module(self):
         for statement, name in [
-            ("import manims.animation as anim", "anim"),
-            ("import manims.animation", "manims.animation"),
-            ("from manims import animation", "animation"),
+            ("import manimstudio.animation as anim", "anim"),
+            ("import manimstudio.animation", "manimstudio.animation"),
+            ("from manimstudio import animation", "animation"),
         ]:
             with self.subTest(statement=statement):
                 src = textwrap.dedent(f"""\
@@ -163,8 +163,8 @@ class TestSourceMap(unittest.TestCase):
 class TestDiscovery(unittest.TestCase):
     def test_the_library_scan_lists_function_scenes_in_file_order(self):
         src = textwrap.dedent('''\
-            import manims
-            from manims import *
+            import manimstudio
+            from manimstudio import *
 
             @Scene
             def A():
@@ -181,7 +181,7 @@ class TestDiscovery(unittest.TestCase):
             def also_not():
                 pass
 
-            @manims.ThreeDScene
+            @manimstudio.ThreeDScene
             def C(s):
                 pass
         ''')
@@ -219,10 +219,10 @@ class TestDecorator(unittest.TestCase):
 
     def test_the_verbs_are_exported_and_need_a_running_scene(self):
         for name in function_scene.VERBS:
-            self.assertIn(name, manims.__all__)
+            self.assertIn(name, manimstudio.__all__)
         function_scene._active = None
         with self.assertRaisesRegex(RuntimeError, 'no scene is running'):
-            manims.play()
+            manimstudio.play()
 
 
 class HeadlessScene:
@@ -349,7 +349,7 @@ class TestHelpers(unittest.TestCase):
     one written at module level reaches the scene through the verbs."""
 
     SOURCE = textwrap.dedent('''\
-        from manims import *
+        from manimstudio import *
 
         def fade_in(mob):
             play(FadeIn(mob), run_time=0.05)

@@ -10,23 +10,23 @@ from unittest.mock import patch
 
 import numpy as np
 
-from manims.animation.composition import LaggedStart
-from manims.animation.creation import DrawBorderThenFill, ShowCreation, Uncreate, Write
-from manims.animation.fading import FadeIn, FadeOut, FadeTransform, VFadeIn, VFadeOut
-from manims.animation.indication import ShowPassingFlash
-from manims.animation.rotation import Rotate, Rotating
-from manims.animation.transform import Transform
-from manims.constants import BLUE, DOWN, GREEN, GREY, PINK, RED, RIGHT, UP, YELLOW
-from manims.mobject.functions import FunctionGraph
-from manims.mobject.geometry import Annulus, Circle, DashedLine, Dot, Line, Square
-from manims.mobject.mobject import Mobject
-from manims.mobject.svg.text_mobject import Text
-from manims.mobject.types.vectorized_mobject import VGroup, partial_points
-from manims.scene.checkpoints import DERIVED_DATA_KEYS
-from manims.utils import programs
-from manims.utils.space_ops import rotation_matrix_transpose
-from manims.web import gpu_program_geometry as programs_geometry
-from manims.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+from manimstudio.animation.composition import LaggedStart
+from manimstudio.animation.creation import DrawBorderThenFill, ShowCreation, Uncreate, Write
+from manimstudio.animation.fading import FadeIn, FadeOut, FadeTransform, VFadeIn, VFadeOut
+from manimstudio.animation.indication import ShowPassingFlash
+from manimstudio.animation.rotation import Rotate, Rotating
+from manimstudio.animation.transform import Transform
+from manimstudio.constants import BLUE, DOWN, GREEN, GREY, PINK, RED, RIGHT, UP, YELLOW
+from manimstudio.mobject.functions import FunctionGraph
+from manimstudio.mobject.geometry import Annulus, Circle, DashedLine, Dot, Line, Square
+from manimstudio.mobject.mobject import Mobject
+from manimstudio.mobject.svg.text_mobject import Text
+from manimstudio.mobject.types.vectorized_mobject import VGroup, partial_points
+from manimstudio.scene.checkpoints import DERIVED_DATA_KEYS
+from manimstudio.utils import programs
+from manimstudio.utils.space_ops import rotation_matrix_transpose
+from manimstudio.web import gpu_program_geometry as programs_geometry
+from manimstudio.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
 from tests.renderer_fixtures import build_scene
 
 HAVE_LYON = bool(os.environ.get("MANIMS_LYON_LIBRARY"))
@@ -572,7 +572,7 @@ class LibraryPixels(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from manims.web.wgpu_renderer import WgpuRenderer
+        from manimstudio.web.wgpu_renderer import WgpuRenderer
         cls.driver = WgpuRenderer()
 
     @classmethod
