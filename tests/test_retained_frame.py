@@ -298,6 +298,11 @@ class GoldenFile:
         local = case in MACHINE_DEPENDENT and not on_recording_platform()
         if local:
             moved = [line for line in moved if " phase_a: recorded " not in line]
+        if moved and os.environ.get("GITHUB_ACTIONS"):
+            # The run's annotations carry what this platform produced, so a
+            # machine-dependent case can be recorded from a CI run.
+            now = ";".join(f"{label}={digests.get('phase_a')}" for label, digests in sorted(pin.frames.items()))
+            print(f"\n::error title=golden {case} phase_a::{now}", flush=True)
         test.assertEqual(moved, [], f"{case!r} bytes moved from {self.path.name}:\n  " + "\n  ".join(moved))
 
     def record(self, case, entry):

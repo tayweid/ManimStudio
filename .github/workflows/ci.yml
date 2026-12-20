@@ -225,14 +225,16 @@ jobs:
           rustup default 1.97.0
 
       - name: Install manims
-        run: uv sync --locked --no-dev --extra studio
+        # With the dev group: the harness tests import the frozen GL
+        # reference under tests/, which needs moderngl.
+        run: uv sync --locked
 
       - name: Build the tests' Lyon helper
-        run: uv run --locked --no-dev python tools/lyon_fill/build.py
+        run: uv run --locked python tools/lyon_fill/build.py
 
       - name: Run logic and headless integration tests
         run: >-
-          uv run --locked --no-dev python -m unittest
+          uv run --locked python -m unittest
           tests.test_source_map
           tests.test_function_scene
           tests.test_flat_scene
