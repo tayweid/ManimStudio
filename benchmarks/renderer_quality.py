@@ -26,9 +26,9 @@ from benchmarks.renderer_timing import COMPLETION_SCOPE, completion_distribution
 from benchmarks.triangle_renderer import TrianglePrototype, baseline_frame, environment_metadata
 from benchmarks.triangle_scene import TriangleMeshCache, UnsupportedPrototype, prepare_triangle_frame
 from tests.gl_reference_camera import Camera
-from manimstudio.mobject.types.vectorized_mobject import VMobject
+from manimcanvas.mobject.types.vectorized_mobject import VMobject
 from tests.winding_reference_geometry import _jsonable, parse_geometry_message, serialize_scene
-from manimstudio.web.triangle_geometry import LyonFillTessellator
+from manimcanvas.web.triangle_geometry import LyonFillTessellator
 from tests.winding_reference_renderer import WgpuRenderer
 from tests.renderer_quality_fixtures import quality_cases
 
@@ -308,7 +308,7 @@ def main():
     sources = [*root.glob("benchmarks/*triangle*.py"), *root.glob("benchmarks/*analytic*.py"),
                Path(__file__), root / "benchmarks/ordered_output.py",
                root / "tests/renderer_quality_fixtures.py", root / "benchmarks/renderer_timing.py",
-               root / "manimstudio/utils/space_ops.py"]
+               root / "manimcanvas/utils/space_ops.py"]
     report = {
         "status": "A0 quality experiment; no automatic compatibility acceptance",
         "environment": environment_metadata(tessellator, runner.current, runner.flat),

@@ -5,8 +5,8 @@ ManimStudio speeds up Manim's animation workflow by bringing hot reloading and i
 ## Features
 
 - **ManimCE API compatibility (growing)**: *targets the current ManimCE API; coverage is tracked by a conformance test (`tests/ce_conformance/`) and unsupported settings warn rather than fail silently*
-- **Live preview:** *real-time rendering in the browser (`manimstudio scene.py`), drawn by your GPU with WebGPU*
-- **The app:** *`manimstudio app` serves a local page listing your scene files; each opens in the browser viewer*
+- **Live preview:** *real-time rendering in the browser (`manimcanvas scene.py`), drawn by your GPU with WebGPU*
+- **The app:** *`manimcanvas app` serves a local page listing your scene files; each opens in the browser viewer*
 - **Keyboard navigation:** *arrow keys navigate through the animations, built on dynamic checkpointing; a clickable checkpoint timeline in the browser*
 - **Hot reloading:** *the preview automatically plays edited animations*
 - **Client-side rendering:** *the browser viewer renders scenes with its own GPU via WebGPU, pixel-faithful to the native renderer*
@@ -15,11 +15,11 @@ ManimStudio speeds up Manim's animation workflow by bringing hot reloading and i
 
 ### Graphics in Python and notebooks
 
-For a published release, run `%pip install manimstudio` in a Python notebook
-or `python -m pip install manimstudio` in a terminal. Then try a notebook cell.
+For a published release, run `%pip install manimcanvas` in a Python notebook
+or `python -m pip install manimcanvas` in a terminal. Then try a notebook cell.
 
 ```python
-import manimstudio as m
+import manimcanvas as m
 
 data = {"x": [1, 2, 3, 4, 5, 6, 7, 8], "y": [2, 5, 4, 7, 9, 8, 11, 14]}
 m.plot("y ~ x", data, method="lm")
@@ -31,7 +31,7 @@ It needs no GPU, animation engine, Node or system TeX.
 See the [regression example](#graphics-in-a-notebook-or-script) for more.
 
 Studio adds animation and playback to the same objects. Use the desktop
-app, or install `manimstudio[animation]` for the animation dependencies. The
+app, or install `manimcanvas[studio]` for the animation dependencies. The
 [release guide](https://github.com/tayweid/ManimStudio/blob/main/RELEASING.md)
 covers packaging and browser Python.
 
@@ -91,18 +91,18 @@ uv sync
 
 `uv sync` creates `.venv` with a Python uv manages, builds the helper, and
 installs ManimStudio editable with its development group, so an edit takes
-effect the next time you run a scene (`uv run manimstudio scene.py Demo`). The
+effect the next time you run a scene (`uv run manimcanvas scene.py Demo`). The
 development group includes moderngl and PyOpenGL for the frozen GL
 references under `tests/`; the package itself has no GL. To try ManimStudio in some other environment, `uv pip install
-"manimstudio @ git+https://github.com/tayweid/ManimStudio.git"` into it.
+"manimcanvas @ git+https://github.com/tayweid/ManimStudio.git"` into it.
 
 ## Usage
 
-From the checkout, run `uv run manimstudio --help` or activate the environment
-with `source .venv/bin/activate` and run `manimstudio` directly.
+From the checkout, run `uv run manimcanvas --help` or activate the environment
+with `source .venv/bin/activate` and run `manimcanvas` directly.
 
 ```python
-from manimstudio import *
+from manimcanvas import *
 
 class Example(Scene):
     def construct(self):
@@ -113,23 +113,23 @@ class Example(Scene):
 
 Run with:
 ```bash
-uv run manimstudio example.py Example
+uv run manimcanvas example.py Example
 ```
 
-Existing ManimCE scene files run unmodified: under the `manimstudio`
-command, `from manim import *` resolves to manimstudio (the alias is local
-to the manimstudio process, so a real ManimCE install on the same machine
+Existing ManimCE scene files run unmodified: under the `manimcanvas`
+command, `from manim import *` resolves to manimcanvas (the alias is local
+to the manimcanvas process, so a real ManimCE install on the same machine
 is unaffected).
 
 ### Graphics in a notebook or script
 
-With either package installed, use `import manimstudio as m`
+With either package installed, use `import manimcanvas as m`
 to build and display 2D figures without loading the animation engine or GPU.
 Manims loads names like `m.Circle` and `m.plot` as you use them.
 Leave a mobject as the last expression in a notebook that supports SVG.
 
 ```python
-import manimstudio as m
+import manimcanvas as m
 
 data = {"education": [10, 12, 13, 14, 15, 16, 18, 20],
         "wage": [14, 17, 19, 18, 21, 20, 22, 28]}
@@ -142,8 +142,8 @@ In a script, use `figure.save("wages.svg")`. The file is transparent by
 default. Notebook previews use the configured background. The same
 `figure.points` and `figure.line` can be animated in a scene.
 
-The full install keeps `from manimstudio import *` for existing scenes. You can
-also use `import manimstudio.animation as anim` for `@anim.Scene`, `anim.play`
+The full install keeps `from manimcanvas import *` for existing scenes. You can
+also use `import manimcanvas.animation as anim` for `@anim.Scene`, `anim.play`
 and `anim.pause`.
 
 Studio keeps its original Pango and LaTeX typography. Portable equations
@@ -152,7 +152,7 @@ TeX installation, or notebook extension. To use the notebook typography
 explicitly in Studio, build the objects inside `m.portable_text()`.
 
 ```python
-import manimstudio as m
+import manimcanvas as m
 
 with m.portable_text():
     equation = m.MathTex(r"\hat{y}_i = \beta_0 + \beta_1 x_i")
@@ -166,7 +166,7 @@ supported math subset and the lightweight install.
 
 ## The app
 
-`manimstudio app [dir]` starts a local server and opens a page listing the scene
+`manimcanvas app [dir]` starts a local server and opens a page listing the scene
 files under `dir`. Clicking a scene runs it as its own subprocess and opens the
 browser viewer; **Open…** asks the engine for the platform's native file dialog,
 so a scene anywhere on disk opens by its real path.
@@ -255,7 +255,7 @@ In the browser viewer:
 
 The viewer's **Console** button (or `C`) opens a panel showing everything the
 scene prints, including tracebacks — the only place that output is visible when
-a scene runs under `manimstudio app`. It never opens by itself, and full screen (`F`)
+a scene runs under `manimcanvas app`. It never opens by itself, and full screen (`F`)
 hides it along with the rest of the chrome.
 
 The browser viewer exposes the same reverse/forward behavior in its top
@@ -297,7 +297,7 @@ Only run scenes you trust. Everything ManimStudio serves is bound to loopback,
 and each server serves its page and accepts its WebSocket on one port, so it
 can require its own exact browser Origin — which a website cannot forge, at any
 port it might guess. It does not defend against another program running as you,
-which could equally well run Python itself. By default, `manimstudio app DIR`
+which could equally well run Python itself. By default, `manimcanvas app DIR`
 launches scenes only from `DIR`; a file chosen through the native dialog grants
 access to that file alone. See [SECURITY.md](SECURITY.md) for the trust model
 and vulnerability reporting guidance.

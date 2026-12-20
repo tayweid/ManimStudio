@@ -13,12 +13,12 @@ from typing import Callable
 
 import numpy as np
 
-from manimstudio.camera.camera import Camera
-from manimstudio.camera.camera_frame import CameraFrame
-from manimstudio.constants import BLUE, GREEN, RED, WHITE, YELLOW
-from manimstudio.mobject.geometry import Annulus, Circle, Square
-from manimstudio.mobject.mobject import Group, Mobject, Point
-from manimstudio.mobject.types.vectorized_mobject import VMobject
+from manimcanvas.camera.camera import Camera
+from manimcanvas.camera.camera_frame import CameraFrame
+from manimcanvas.constants import BLUE, GREEN, RED, WHITE, YELLOW
+from manimcanvas.mobject.geometry import Annulus, Circle, Square
+from manimcanvas.mobject.mobject import Group, Mobject, Point
+from manimcanvas.mobject.types.vectorized_mobject import VMobject
 
 
 @dataclass

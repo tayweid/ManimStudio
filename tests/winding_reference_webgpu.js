@@ -1,4 +1,4 @@
-// WebGPU browser driver — the JS mirror of manimstudio/web/wgpu_renderer.py.
+// WebGPU browser driver — the JS mirror of manimcanvas/web/wgpu_renderer.py.
 // Same WGSL (fetched from wgsl/), same pipeline specs, same pass
 // structure; keep the two in sync. Presents via a blit pass because
 // the canvas swapchain format is platform-preferred (bgra8unorm on

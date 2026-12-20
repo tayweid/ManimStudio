@@ -16,8 +16,8 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image
 
-from manimstudio.mobject.geometry import Line
-from manimstudio.mobject.mobject import Group
+from manimcanvas.mobject.geometry import Line
+from manimcanvas.mobject.mobject import Group
 from tests.renderer_fixtures import build_scene
 from tests.renderer_quality_fixtures import build_quality_frame
 

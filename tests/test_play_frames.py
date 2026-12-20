@@ -21,7 +21,7 @@ requires_lyon = unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY"),
 # A path without fill created while a filled square moves: under strokes
 # the ring is a program (docs/phase_b4_plan.md, B5.3), the square the CPU's.
 PLAY_SCENE = textwrap.dedent('''\
-    from manimstudio import *
+    from manimcanvas import *
 
     class PlayScene(Scene):
         def construct(self):

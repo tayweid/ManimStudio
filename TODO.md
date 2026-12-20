@@ -12,7 +12,7 @@ architecture after the beeline lives beside this repo in
 
 As of 2026-09-28, on `b4-integration` (not merged: `main` stays as Taylor
 teaches from it until he runs `git -C
-/Users/taylorjweidman/Projects/ManimStudio/manimstudio merge --no-ff
+/Users/taylorjweidman/Projects/ManimStudio/manimcanvas merge --no-ff
 b4-integration`). The browser and native movie/checkpoint output share the
 Phase A triangle WebGPU backend, and the **Default** renderer draws Phase A's
 stack (Lyon meshes, surface grids, no GPU programs): no Phase B default
@@ -439,7 +439,7 @@ with the orbit gesture (CHANGELOG, "The viewer"; the demo is
   2026-10-01) builds the app on a GitHub Mac and
   publishes it beside the site with the install line and `latest.json`,
   as Knuth's and Plass's deploys do, and the app updates itself from
-  there. The agent and the PWA (`manimstudio agent`, the landing page's install
+  there. The agent and the PWA (`manimcanvas agent`, the landing page's install
   offer and its manifest), which the shell's app had no use for, were
   retired 2026-10-01 (DECISIONS.md); `sw.js` stays as a kill switch for
   the worker browsers installed. Next: Windows, with Knuth's.

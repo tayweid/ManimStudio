@@ -1,6 +1,6 @@
 # The retained frame's golden pin
 
-blake2b-128 digests of the bytes `manimstudio.web.geometry.serialize_scene`
+blake2b-128 digests of the bytes `manimcanvas.web.geometry.serialize_scene`
 produces, frame by frame through one persistent `GeometryCache` per case
 and renderer, for `renderer="phase_a"` (Phase A forced) and `"phase_b"`
 (the Phase B stack forced). They were recorded from the serializer as it

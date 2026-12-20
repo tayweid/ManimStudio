@@ -21,11 +21,11 @@ import tempfile
 
 import numpy as np
 
-from manimstudio.constants import BLUE, BLUE_D, DEGREES, GREEN, LEFT, OUT, RED, RIGHT, YELLOW
-from manimstudio.mobject.coordinate_systems import ThreeDAxes
-from manimstudio.mobject.three_dimensions import Cube, Sphere, Torus
-from manimstudio.mobject.types.surface import Surface, TexturedSurface
-from manimstudio.utils import bezier_net
+from manimcanvas.constants import BLUE, BLUE_D, DEGREES, GREEN, LEFT, OUT, RED, RIGHT, YELLOW
+from manimcanvas.mobject.coordinate_systems import ThreeDAxes
+from manimcanvas.mobject.three_dimensions import Cube, Sphere, Torus
+from manimcanvas.mobject.types.surface import Surface, TexturedSurface
+from manimcanvas.utils import bezier_net
 from tests.renderer_fixtures import build_scene
 
 
@@ -33,7 +33,7 @@ def image_path():
     """A 64x64 gradient, test_wgpu_port's texture."""
     from PIL import Image
 
-    path = os.path.join(tempfile.gettempdir(), "manimstudio_wgpu_port_tex.png")
+    path = os.path.join(tempfile.gettempdir(), "manimcanvas_wgpu_port_tex.png")
     if not os.path.exists(path):
         image = Image.new("RGB", (64, 64))
         for x in range(64):
@@ -156,7 +156,7 @@ def draw(scene, driver, renderer, environment):
     drawn by ``driver``: (straight RGBA as an int array, header)."""
     from unittest.mock import patch
 
-    from manimstudio.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+    from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
 
     with patch.dict(os.environ, environment):
         message = serialize_scene(scene, GeometryCache(), renderer=renderer)
@@ -576,7 +576,7 @@ def reference_frames(scene, driver, camera, resolution, tolerance=REFERENCE_TOLE
     image}, per-surface records)."""
     from unittest.mock import patch
 
-    from manimstudio.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+    from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
 
     images = {}
     with true_surfaces(scene, camera, resolution, tolerance, samples_cache) as surfaces:

@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   notebook-text:
-    name: The basic install, without the animation extra
+    name: The basic install, without the studio extra
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,7 +32,7 @@ jobs:
         run: |
           uv venv --python 3.13 --seed "$RUNNER_TEMP/basic"
           python="$RUNNER_TEMP/basic/bin/python"
-          "$python" -m pip install --only-binary=:all: dist/packages/manimstudio-*-py3-none-any.whl
+          "$python" -m pip install --only-binary=:all: dist/packages/manimcanvas-*-py3-none-any.whl
           cd "$RUNNER_TEMP"
           "$python" -m pip check
           "$python" -I "$GITHUB_WORKSPACE/tests/check_install.py"
@@ -78,7 +78,7 @@ jobs:
         run: uv run --locked python tools/lyon_fill/build.py
 
       - name: Compile Python sources
-        run: uv run --locked python -m compileall -q manimstudio tests
+        run: uv run --locked python -m compileall -q manimcanvas tests
 
       - name: Run display-independent hardening tests
         # YAML folding keeps the test list readable while executing one command.
@@ -176,12 +176,12 @@ jobs:
           uv run --locked python -m twine check --strict dist/packages/*
           uv run --locked python tests/check_wheel.py dist/packages
 
-      - name: Install the animation extra in a fresh environment
+      - name: Install the studio extra in a fresh environment
         run: |
           uv venv --python ${{ matrix.python }} --seed "$RUNNER_TEMP/studio"
           python="$RUNNER_TEMP/studio/bin/python"
           # By name, as from PyPI.
-          "$python" -m pip install --find-links dist/packages --only-binary manimstudio 'manimstudio[animation]'
+          "$python" -m pip install --find-links dist/packages --only-binary manimcanvas 'manimcanvas[studio]'
           cd "$RUNNER_TEMP"
           "$python" -m pip check
           "$python" -I "$GITHUB_WORKSPACE/tests/check_install.py" --studio
@@ -190,7 +190,7 @@ jobs:
         if: matrix.python == '3.14'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: manimstudio-distributions
+          name: manimcanvas-distributions
           path: dist/packages/
           if-no-files-found: error
 
@@ -224,7 +224,7 @@ jobs:
           rustup toolchain install 1.97.0 --profile minimal
           rustup default 1.97.0
 
-      - name: Install manimstudio
+      - name: Install manimcanvas
         # With the dev group: the harness tests import the frozen GL
         # reference under tests/, which needs moderngl.
         run: uv sync --locked

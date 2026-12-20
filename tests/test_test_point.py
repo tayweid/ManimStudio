@@ -25,7 +25,7 @@ requires_lyon = unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY"),
 
 class Stacks(unittest.TestCase):
     def test_each_stack_is_the_variant_the_other_harnesses_measure(self):
-        from manimstudio.web import geometry
+        from manimcanvas.web import geometry
 
         pairs = {name: (image, reference) for name, image, reference in episode_frames.PIXEL_PAIRS}
         for name, stack in test_point.STACKS.items():
@@ -75,7 +75,7 @@ class Stacks(unittest.TestCase):
 
 
 SCENE = textwrap.dedent('''\
-    from manimstudio import *
+    from manimcanvas import *
 
     class Point(Scene):
         def construct(self):
@@ -113,7 +113,7 @@ class Serialize(unittest.TestCase):
         # today's and phase_a's are Phase A's, with or without the retained
         # frame, and the forced Phase B's patches go as the selection sends
         # them (rows, B5.6) and as phase_b_records states (records).
-        from manimstudio.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+        from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
 
         scene = self.scene
         episode_frames.show_frame(scene, episode_frames.select_frames(scene.animation_checkpoints)[0])
@@ -384,12 +384,12 @@ class Page(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             harness, commit = test_point.page_tree("HEAD", Path(tmp))
             paths = subprocess.check_output(
-                ["git", "ls-tree", "-r", "--name-only", commit, "manimstudio/web/static/webgpu.js",
+                ["git", "ls-tree", "-r", "--name-only", commit, "manimcanvas/web/static/webgpu.js", "manimstudio/web/static/webgpu.js",
                  "manims/web/static/webgpu.js", "maniml/web/static/webgpu.js"], cwd=test_point.ROOT, text=True).splitlines()
             self.assertEqual(len(paths), 1)
             committed = subprocess.run(["git", "show", f"{commit}:{paths[0]}"],
                                        cwd=test_point.ROOT, capture_output=True, check=True).stdout
-            self.assertEqual((Path(tmp) / "manimstudio/web/static/webgpu.js").read_bytes(), committed)
+            self.assertEqual((Path(tmp) / "manimcanvas/web/static/webgpu.js").read_bytes(), committed)
             self.assertEqual(harness.read_bytes(), browser_frames.HARNESS.read_bytes())
             self.assertEqual((Path(tmp) / "tests/webgpu_fake_device.cjs").read_bytes(),
                              browser_frames.FAKE_DEVICE.read_bytes())

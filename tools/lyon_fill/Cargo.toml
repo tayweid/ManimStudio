@@ -1,12 +1,12 @@
 [package]
-name = "manimstudio-lyon-fill"
+name = "manimcanvas-lyon-fill"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
 publish = false
 
 [lib]
-name = "manimstudio_lyon_fill"
+name = "manimcanvas_lyon_fill"
 crate-type = ["cdylib"]
 
 [dependencies]

@@ -4,8 +4,8 @@ import unittest
 
 import numpy as np
 
-from manimstudio import AnimatedBoundary, Dot, RIGHT, ORIGIN, Square, TracedPath, UP
-import manimstudio
+from manimcanvas import AnimatedBoundary, Dot, RIGHT, ORIGIN, Square, TracedPath, UP
+import manimcanvas
 
 
 class TracedPathTests(unittest.TestCase):
@@ -36,8 +36,8 @@ class TracedPathTests(unittest.TestCase):
         np.testing.assert_allclose(trace.get_end(), UP * 3, atol=1e-9)
 
     def test_is_exported(self):
-        self.assertIn('TracedPath', manimstudio.__all__)
-        self.assertIn('AnimatedBoundary', manimstudio.__all__)
+        self.assertIn('TracedPath', manimcanvas.__all__)
+        self.assertIn('AnimatedBoundary', manimcanvas.__all__)
 
 
 class AnimatedBoundaryTests(unittest.TestCase):

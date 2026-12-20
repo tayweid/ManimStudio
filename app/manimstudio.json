@@ -2,7 +2,7 @@
   "name": "ManimStudio",
   "id": "io.tayweid.manimstudio",
   "envPrefix": "MANIMS",
-  "package": "manimstudio",
+  "package": "manimcanvas",
   "devPython": "..",
   "site": "https://maniml.tayweid.io",
   "elsewhere": "Elsewhere, see https://github.com/tayweid/ManimStudio#readme.",
@@ -16,7 +16,7 @@
   "engine": {
     "args": [
       "-m",
-      "manimstudio",
+      "manimcanvas",
       "app",
       "--allow-outside-root"
     ],
@@ -37,7 +37,7 @@
       "y": 15
     }
   },
-  "icon": "../manimstudio/web/static/icons/manimstudio-512.png",
+  "icon": "../manimcanvas/web/static/icons/manimstudio-512.png",
   "copyright": "© 2026 Taylor J Weidman. MIT License.",
   "smoke": {
     "document": "smoke.py",

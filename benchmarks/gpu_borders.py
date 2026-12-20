@@ -1,6 +1,6 @@
 """Retained GPU borders against CPU borders and both historical references.
 
-python -m benchmarks.gpu_borders --output /private/tmp/manimstudio-gpu-borders
+python -m benchmarks.gpu_borders --output /private/tmp/manimcanvas-gpu-borders
 Use --cpu-only to validate sources, preparation and wire without a GPU.
 Optional --transport measures a real uncompressed loopback WebSocket echo.
 """
@@ -24,10 +24,10 @@ from benchmarks.generated_output import QueueObserver, StageObserver, source_con
 from benchmarks.paint_retention import difference, stats, wire_metadata
 from benchmarks.renderer_timing import completion_distribution
 from benchmarks.triangle_wordmark import build_wordmark_scene
-from manimstudio.constants import BLUE, RED
-from manimstudio.mobject.geometry import Circle
-from manimstudio.web import geometry, winding_geometry
-from manimstudio.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+from manimcanvas.constants import BLUE, RED
+from manimcanvas.mobject.geometry import Circle
+from manimcanvas.web import geometry, winding_geometry
+from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
 from tests.renderer_fixtures import build_scene, concave_quad
 from tests.renderer_quality_fixtures import _configure_camera, build_quality_frame
 
@@ -203,7 +203,7 @@ def resource_summary(renderer, cache, header):
         def patch_draws(batch):
             # Fan mark, patch mark and cover per instanced group, two more
             # draws when it has strips.
-            from manimstudio.web.gpu_border_geometry import patch_groups
+            from manimcanvas.web.gpu_border_geometry import patch_groups
             layout = batch.get("border", {}).get("layout")
             if layout is None and renderer is not None:
                 layout = renderer._generated_geometry[batch["hash"]]["run_layout"]
@@ -324,7 +324,7 @@ def run_case(name, count, warmups, stages, output, *, cpu_only=False, transport=
     four puts each renderer's readbacks after three others' work; two alone
     is the comparison to trust when one renderer's completion looks slow."""
     from tests.gl_reference_camera import Camera as NativeGLCamera
-    from manimstudio.web.wgpu_renderer import WgpuRenderer
+    from manimcanvas.web.wgpu_renderer import WgpuRenderer
     from tests.winding_reference_renderer import WgpuRenderer as WindingRenderer
 
     variants = tuple(variants)
@@ -479,7 +479,7 @@ def main():
     if args.gpu_timestamps:
         os.environ["MANIMS_GPU_TIMESTAMPS"] = "1"
     args.output.mkdir(parents=True, exist_ok=True)
-    paths = [Path(__file__), *Path("manimstudio/web").glob("*.py"), *Path("manimstudio/web/static/wgsl").glob("*.wgsl"),
+    paths = [Path(__file__), *Path("manimcanvas/web").glob("*.py"), *Path("manimcanvas/web/static/wgsl").glob("*.wgsl"),
              *Path("tests").glob("gl_reference_*.py"), *Path("tests/gl_reference_glsl").rglob("*.glsl"),
              *Path("tests/winding_reference_wgsl").glob("*.wgsl"),
              *[Path(name) for name in (

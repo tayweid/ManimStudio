@@ -9,11 +9,11 @@ import unittest
 
 import numpy as np
 
-from manimstudio.mobject.functions import ParametricCurve
-from manimstudio.mobject.mobject import Mobject
-from manimstudio.mobject.types.dot_cloud import DotCloud
-from manimstudio.mobject.types.vectorized_mobject import VGroup, VMobject
-from manimstudio.utils.iterables import resize_array
+from manimcanvas.mobject.functions import ParametricCurve
+from manimcanvas.mobject.mobject import Mobject
+from manimcanvas.mobject.types.dot_cloud import DotCloud
+from manimcanvas.mobject.types.vectorized_mobject import VGroup, VMobject
+from manimcanvas.utils.iterables import resize_array
 
 
 def add_corners_scalar(mobject, points):
@@ -346,7 +346,7 @@ class ParametricCurveCornerTests(unittest.TestCase):
 
 class ArrowWithoutPoints(unittest.TestCase):
     def test_an_arrow_morphed_into_a_group_still_scales(self):
-        from manimstudio import Arrow, Circle, Square, Transform, LEFT, RIGHT
+        from manimcanvas import Arrow, Circle, Square, Transform, LEFT, RIGHT
 
         arrow = Arrow(LEFT, RIGHT)
         morph = Transform(arrow, VGroup(Square(), Circle()))

@@ -10,9 +10,9 @@ import warnings
 
 import numpy as np
 
-from manimstudio.utils.assignment import linear_sum_assignment
-from manimstudio.utils.banded import solve_banded
-from manimstudio.utils.rotation import Rotation
+from manimcanvas.utils.assignment import linear_sum_assignment
+from manimcanvas.utils.banded import solve_banded
+from manimcanvas.utils.rotation import Rotation
 
 try:
     import scipy.linalg
@@ -128,7 +128,7 @@ class BandedTests(unittest.TestCase):
             np.testing.assert_allclose(solve_banded((l, u), ab, b), scipy.linalg.solve_banded((l, u), ab, b), atol=1e-9)
 
     def test_smooth_handles_still_come_out_the_same(self):
-        from manimstudio.utils.bezier import get_smooth_cubic_bezier_handle_points
+        from manimcanvas.utils.bezier import get_smooth_cubic_bezier_handle_points
         points = np.array([[0, 0, 0], [1, 2, 0], [3, 1, 0], [4, 4, 0], [6, 0, 0]], dtype=float)
         h1, h2 = get_smooth_cubic_bezier_handle_points(points)
         self.assertEqual(h1.shape, (4, 3))

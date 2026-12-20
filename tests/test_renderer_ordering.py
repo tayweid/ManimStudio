@@ -5,11 +5,11 @@ import unittest
 
 import numpy as np
 
-from manimstudio import Scene, Square, VGroup
-from manimstudio.web.geometry import GeometryCache, parse_geometry_message
-from manimstudio.web.triangle_geometry import LyonFillTessellator
-from manimstudio.web.triangle_scene import prepare_triangle_frame
-from manimstudio.web.winding_geometry import serialize_scene as serialize_original
+from manimcanvas import Scene, Square, VGroup
+from manimcanvas.web.geometry import GeometryCache, parse_geometry_message
+from manimcanvas.web.triangle_geometry import LyonFillTessellator
+from manimcanvas.web.triangle_scene import prepare_triangle_frame
+from manimcanvas.web.winding_geometry import serialize_scene as serialize_original
 
 
 def authored_bytes(objects):

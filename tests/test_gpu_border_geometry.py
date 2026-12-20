@@ -8,21 +8,21 @@ from unittest.mock import patch
 
 import numpy as np
 
-from manimstudio.mobject.geometry import Circle, Square
-from manimstudio.web.border_geometry import BorderSource
-from manimstudio.constants import BLUE, RED
-from manimstudio.web.generated_geometry import serialize_generated_frame
-from manimstudio.web.geometry import (
+from manimcanvas.mobject.geometry import Circle, Square
+from manimcanvas.web.border_geometry import BorderSource
+from manimcanvas.constants import BLUE, RED
+from manimcanvas.web.generated_geometry import serialize_generated_frame
+from manimcanvas.web.geometry import (
     GeometryCache, SURFACE_DTYPE, parse_geometry_message, serialize_scene,
 )
-from manimstudio.web.gpu_border_geometry import (
+from manimcanvas.web.gpu_border_geometry import (
     BorderRecipeCache, CURVE_BYTES, CURVE_WORDS, INDICES_PER_CURVE, MAX_VERTICES_PER_CURVE,
     MIN_VERTICES_PER_CURVE, VERTICES_PER_CURVE, border_indices, indices_per_curve,
     pack_source, readonly, required_capacity, reserve_capacity, validate_capacity,
 )
 from tests.test_border_geometry import UNIFORMS
-from manimstudio.web.triangle_geometry import LyonFillTessellator
-from manimstudio.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
+from manimcanvas.web.triangle_geometry import LyonFillTessellator
+from manimcanvas.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
 from tests.renderer_fixtures import build_scene
 
 # These tests write into public arrays directly, on purpose, to prove the
@@ -78,9 +78,9 @@ class GpuBorderRecipe(unittest.TestCase):
         # The CPU emitter's triangle budget bounds its own output arrays. GPU
         # output is fixed capacity and checked against device limits by the
         # drivers, so the budget only turned a deep zoom into a render error.
-        from manimstudio.constants import TAU
-        from manimstudio.mobject.geometry import Arc
-        from manimstudio.web.triangle_geometry import TessellationLimitError
+        from manimcanvas.constants import TAU
+        from manimcanvas.mobject.geometry import Arc
+        from manimcanvas.web.triangle_geometry import TessellationLimitError
         shape = Arc(angle=TAU, n_components=1500, fill_opacity=.5, stroke_width=0, fill_border_width=4)
         deep = dict(UNIFORMS, frame_scale=UNIFORMS["frame_scale"] / 1e4)
         with self.assertRaises(TessellationLimitError):
@@ -307,9 +307,9 @@ class GpuBorderPreparation(unittest.TestCase):
     def test_opaque_coalescing_keeps_fill_border_order_and_object_colors_without_cpu_emission(self):
         scene, cache = self.scene(), TriangleMeshCache()
         before = self.authored_bytes(scene)
-        with patch("manimstudio.web.triangle_scene._prepare_border_geometry",
+        with patch("manimcanvas.web.triangle_scene._prepare_border_geometry",
                    side_effect=AssertionError("expanded borders on CPU")), \
-             patch("manimstudio.web.border_geometry.emit_border_triangles",
+             patch("manimcanvas.web.border_geometry.emit_border_triangles",
                    side_effect=AssertionError("expanded borders on CPU")):
             separate = self.prepare(scene, cache, coalesce=False)
             together = self.prepare(scene, cache)
@@ -352,7 +352,7 @@ class GpuBorderPreparation(unittest.TestCase):
             changed, = current.draws
             for field in ("vertices", "indices", "border_sources"):
                 self.assertIs(getattr(draw, field), getattr(changed, field))
-            with patch("manimstudio.web.generated_geometry.hashlib.blake2b",
+            with patch("manimcanvas.web.generated_geometry.hashlib.blake2b",
                        side_effect=AssertionError("rehashed immutable camera-only recipe")):
                 updated, payload = self.encode(current, scene, wire)
             self.assertEqual(payload, b"")
@@ -446,7 +446,7 @@ class GpuBorderPreparation(unittest.TestCase):
         separate = self.prepare(scene, cache, coalesce=False)
         one_object_bytes = max((len(draw.vertices) + draw.border_capacity * len(draw.border_sources)) * 40
                                for draw in separate.draws)
-        with patch("manimstudio.web.triangle_scene.MAX_RUN_OUTPUT_BYTES", one_object_bytes):
+        with patch("manimcanvas.web.triangle_scene.MAX_RUN_OUTPUT_BYTES", one_object_bytes):
             split = self.prepare(scene, cache)
         self.assertEqual(len(split.draws), 2)
         for before, after in zip(separate.draws, split.draws):

@@ -1,8 +1,8 @@
 """plot(): statistical pictures as mobjects, after flexplot
-(manimstudio/plotting/, docs/plot_package_plan.md).
+(manimcanvas/plotting/, docs/plot_package_plan.md).
 
 The statistics are numpy's alone and held to scipy's numbers here, as
-tests/test_trimmed_dependencies.py holds manimstudio's other replacements;
+tests/test_trimmed_dependencies.py holds manimcanvas's other replacements;
 scipy is a development dependency and never the package's.
 """
 
@@ -10,15 +10,15 @@ import unittest
 
 import numpy as np
 
-import manimstudio
-from manimstudio import RED, RIGHT, VGroup, VMobject
-from manimstudio.plotting import lm, plot
-from manimstudio.plotting.data import binned, variable
-from manimstudio.plotting.formula import FormulaError, parse
-from manimstudio.plotting.labels import number
-from manimstudio.plotting.model import ModelError, model_terms
-from manimstudio.plotting.plot import column
-from manimstudio.plotting.stats import (
+import manimcanvas
+from manimcanvas import RED, RIGHT, VGroup, VMobject
+from manimcanvas.plotting import lm, plot
+from manimcanvas.plotting.data import binned, variable
+from manimcanvas.plotting.formula import FormulaError, parse
+from manimcanvas.plotting.labels import number
+from manimcanvas.plotting.model import ModelError, model_terms
+from manimcanvas.plotting.plot import column
+from manimcanvas.plotting.stats import (
     LinearFit, LoessFit, PolynomialFit, fit_curve, fit_line, fit_loess,
     fit_polynomial, least_squares, nice_ticks, spread_of, t_cdf, t_quantile)
 
@@ -212,10 +212,10 @@ class TestScatter(unittest.TestCase):
     def test_it_is_a_group_of_ordinary_mobjects(self):
         p = self.plot
         self.assertIsInstance(p, VGroup)
-        self.assertIsInstance(p.axes, manimstudio.Axes)
-        self.assertIsInstance(p.line, manimstudio.Line)
+        self.assertIsInstance(p.axes, manimcanvas.Axes)
+        self.assertIsInstance(p.line, manimcanvas.Line)
         self.assertEqual(len(p.points), 60)
-        self.assertTrue(all(isinstance(dot, manimstudio.Dot) for dot in p.points))
+        self.assertTrue(all(isinstance(dot, manimcanvas.Dot) for dot in p.points))
         self.assertIsInstance(p.band, VMobject)
         self.assertEqual(len(p.panels), 1)
         self.assertIs(p.panels[0].line, p.line)
@@ -234,7 +234,7 @@ class TestScatter(unittest.TestCase):
     def test_the_default_curve_is_loess_with_its_band(self):
         p = plot("wage ~ educ", self.data)
         self.assertIsInstance(p.fit, LoessFit)
-        self.assertNotIsInstance(p.line, manimstudio.Line)
+        self.assertNotIsInstance(p.line, manimcanvas.Line)
         self.assertIsNotNone(p.band)
         middle = 14.0
         on_curve = p.axes.c2p(middle, p.fit.predict([middle])[0])
@@ -279,7 +279,7 @@ class TestScatter(unittest.TestCase):
         self.assertIn("Scatter plot of wage against educ, 60 points, with the "
                       "least-squares line wage = ", svg)
         self.assertEqual(self.plot._repr_svg_(),
-                         self.plot.to_svg(background=manimstudio.config.background_color))
+                         self.plot.to_svg(background=manimcanvas.config.background_color))
         self.assertEqual(self.plot.to_svg(), svg)
 
     def test_any_table_that_gives_a_column_by_name_serves(self):
@@ -290,9 +290,9 @@ class TestScatter(unittest.TestCase):
         with self.assertRaisesRegex(KeyError, "no column 'tenure'.*educ, wage"):
             column(self.data, "tenure")
 
-    def test_it_is_manimstudio_plot(self):
-        self.assertIs(manimstudio.plot, plot)
-        self.assertIs(manimstudio.lm, lm)
+    def test_it_is_manimcanvas_plot(self):
+        self.assertIs(manimcanvas.plot, plot)
+        self.assertIs(manimcanvas.lm, lm)
 
 
 class TestTheOtherCases(unittest.TestCase):
@@ -510,7 +510,7 @@ class TestModels(unittest.TestCase):
 
 class TestInAScene(unittest.TestCase):
     def test_a_part_animates_by_name_and_is_checkpointed(self):
-        from manimstudio import Scene
+        from manimcanvas import Scene
 
         scene = Scene(window=None)
         scene.skip_animations = True

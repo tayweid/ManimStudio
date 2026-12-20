@@ -1183,6 +1183,94 @@ wheels = [
 ]
 
 [[package]]
+name = "manimcanvas"
+version = "0.0.1"
+source = { editable = "." }
+dependencies = [
+    { name = "addict" },
+    { name = "appdirs" },
+    { name = "colour" },
+    { name = "fonttools" },
+    { name = "isosurfaces" },
+    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "numpy", version = "2.5.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "pillow" },
+    { name = "pygments" },
+    { name = "pyyaml" },
+    { name = "quickjs-ng", marker = "sys_platform != 'emscripten'" },
+    { name = "svgelements" },
+    { name = "validators" },
+]
+
+[package.optional-dependencies]
+studio = [
+    { name = "audioop-lts", marker = "python_full_version >= '3.13'" },
+    { name = "manimpango" },
+    { name = "mapbox-earcut" },
+    { name = "pydub" },
+    { name = "websockets" },
+    { name = "wgpu" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "black" },
+    { name = "flake8" },
+    { name = "isort" },
+    { name = "manimcanvas", extra = ["studio"] },
+    { name = "matplotlib" },
+    { name = "moderngl" },
+    { name = "mypy" },
+    { name = "pyopengl" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "resvg-py" },
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
+    { name = "scipy", version = "1.18.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "twine" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "addict", specifier = ">=2.4.0" },
+    { name = "appdirs", specifier = ">=1.4.0" },
+    { name = "audioop-lts", marker = "python_full_version >= '3.13' and extra == 'studio'", specifier = ">=0.2.1" },
+    { name = "colour", specifier = ">=0.1.5" },
+    { name = "fonttools", specifier = ">=4.0.0" },
+    { name = "isosurfaces", specifier = ">=0.1.0" },
+    { name = "manimpango", marker = "extra == 'studio'", specifier = "==0.6.1" },
+    { name = "mapbox-earcut", marker = "extra == 'studio'", specifier = ">=1.0.0" },
+    { name = "numpy", specifier = ">=1.19.0" },
+    { name = "pillow", specifier = ">=8.0.0" },
+    { name = "pydub", marker = "extra == 'studio'", specifier = ">=0.25.1" },
+    { name = "pygments", specifier = ">=2.6.0" },
+    { name = "pyyaml", specifier = ">=5.3.0" },
+    { name = "quickjs-ng", marker = "sys_platform != 'emscripten'", specifier = "==0.18.0.2" },
+    { name = "svgelements", specifier = ">=1.0.0" },
+    { name = "validators", specifier = ">=0.18.0" },
+    { name = "websockets", marker = "extra == 'studio'", specifier = ">=13.0" },
+    { name = "wgpu", marker = "extra == 'studio'", specifier = ">=0.32" },
+]
+provides-extras = ["studio"]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "black", specifier = ">=24.0.0" },
+    { name = "flake8", specifier = ">=5.0.0" },
+    { name = "isort", specifier = ">=5.10.0" },
+    { name = "manimcanvas", extras = ["studio"] },
+    { name = "matplotlib", specifier = ">=3.0.0" },
+    { name = "moderngl", specifier = ">=5.6.0" },
+    { name = "mypy", specifier = ">=1.10.0" },
+    { name = "pyopengl", specifier = ">=3.1.0" },
+    { name = "pytest", specifier = ">=8.0.0" },
+    { name = "pytest-cov", specifier = ">=5.0.0" },
+    { name = "resvg-py", specifier = ">=0.5.0" },
+    { name = "scipy", specifier = ">=1.5.0" },
+    { name = "twine", specifier = ">=5.1.0" },
+]
+
+[[package]]
 name = "manimpango"
 version = "0.6.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1204,94 +1292,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/d1/83/f0a05e3e6312ca9673bc8b470c6a743cf2d0bd7f08b218efc993226e72e4/manimpango-0.6.1-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:ffe2f8353857f0ca9a16894430d871051da450bc2d19beb969cf8b57b032f580", size = 7063387, upload-time = "2025-10-23T06:04:36.877Z" },
     { url = "https://files.pythonhosted.org/packages/13/76/0748323341647e8c338bd7af6fb527ffdc43d676003b57743740bdfcffcc/manimpango-0.6.1-cp314-cp314-win32.whl", hash = "sha256:c294ab801c8ffc217342dfeff7aeca97cbea86cd8b4e6e8c9a8d7da020b820e1", size = 3737933, upload-time = "2025-10-23T06:04:38.775Z" },
     { url = "https://files.pythonhosted.org/packages/2b/e9/42b995549cfd137780045e44b3bfba2cb1247b18bd2fb9f97079048e78ac/manimpango-0.6.1-cp314-cp314-win_amd64.whl", hash = "sha256:d8b0ee675eb30bbb67097cecb2be469847c3ccf574291f2bd43360caeb5f62ed", size = 4357908, upload-time = "2025-10-23T06:04:40.641Z" },
-]
-
-[[package]]
-name = "manimstudio"
-version = "0.0.1"
-source = { editable = "." }
-dependencies = [
-    { name = "addict" },
-    { name = "appdirs" },
-    { name = "colour" },
-    { name = "fonttools" },
-    { name = "isosurfaces" },
-    { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "pillow" },
-    { name = "pygments" },
-    { name = "pyyaml" },
-    { name = "quickjs-ng", marker = "sys_platform != 'emscripten'" },
-    { name = "svgelements" },
-    { name = "validators" },
-]
-
-[package.optional-dependencies]
-animation = [
-    { name = "audioop-lts", marker = "python_full_version >= '3.13'" },
-    { name = "manimpango" },
-    { name = "mapbox-earcut" },
-    { name = "pydub" },
-    { name = "websockets" },
-    { name = "wgpu" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "black" },
-    { name = "flake8" },
-    { name = "isort" },
-    { name = "manimstudio", extra = ["animation"] },
-    { name = "matplotlib" },
-    { name = "moderngl" },
-    { name = "mypy" },
-    { name = "pyopengl" },
-    { name = "pytest" },
-    { name = "pytest-cov" },
-    { name = "resvg-py" },
-    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "scipy", version = "1.18.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "twine" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "addict", specifier = ">=2.4.0" },
-    { name = "appdirs", specifier = ">=1.4.0" },
-    { name = "audioop-lts", marker = "python_full_version >= '3.13' and extra == 'animation'", specifier = ">=0.2.1" },
-    { name = "colour", specifier = ">=0.1.5" },
-    { name = "fonttools", specifier = ">=4.0.0" },
-    { name = "isosurfaces", specifier = ">=0.1.0" },
-    { name = "manimpango", marker = "extra == 'animation'", specifier = "==0.6.1" },
-    { name = "mapbox-earcut", marker = "extra == 'animation'", specifier = ">=1.0.0" },
-    { name = "numpy", specifier = ">=1.19.0" },
-    { name = "pillow", specifier = ">=8.0.0" },
-    { name = "pydub", marker = "extra == 'animation'", specifier = ">=0.25.1" },
-    { name = "pygments", specifier = ">=2.6.0" },
-    { name = "pyyaml", specifier = ">=5.3.0" },
-    { name = "quickjs-ng", marker = "sys_platform != 'emscripten'", specifier = "==0.18.0.2" },
-    { name = "svgelements", specifier = ">=1.0.0" },
-    { name = "validators", specifier = ">=0.18.0" },
-    { name = "websockets", marker = "extra == 'animation'", specifier = ">=13.0" },
-    { name = "wgpu", marker = "extra == 'animation'", specifier = ">=0.32" },
-]
-provides-extras = ["animation"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "black", specifier = ">=24.0.0" },
-    { name = "flake8", specifier = ">=5.0.0" },
-    { name = "isort", specifier = ">=5.10.0" },
-    { name = "manimstudio", extras = ["animation"] },
-    { name = "matplotlib", specifier = ">=3.0.0" },
-    { name = "moderngl", specifier = ">=5.6.0" },
-    { name = "mypy", specifier = ">=1.10.0" },
-    { name = "pyopengl", specifier = ">=3.1.0" },
-    { name = "pytest", specifier = ">=8.0.0" },
-    { name = "pytest-cov", specifier = ">=5.0.0" },
-    { name = "resvg-py", specifier = ">=0.5.0" },
-    { name = "scipy", specifier = ">=1.5.0" },
-    { name = "twine", specifier = ">=5.1.0" },
 ]
 
 [[package]]

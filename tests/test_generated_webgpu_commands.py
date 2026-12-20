@@ -109,7 +109,7 @@ class GeneratedWebGPUCommands(unittest.TestCase):
         self.run_case("overlap")
 
     def test_python_encoder_wire_is_consumed_without_repacking(self):
-        from manimstudio.web.generated_geometry import serialize_generated_frame
+        from manimcanvas.web.generated_geometry import serialize_generated_frame
 
         surface = np.zeros(3, dtype=[("point", "<f4", (3,)),
                                     ("normal", "<f4", (3,)), ("color", "<f4", (4,))])
@@ -171,19 +171,19 @@ class GeneratedWebGPUPhaseB(unittest.TestCase):
 
     @staticmethod
     def _frames(scene, cache, wire, **kwargs):
-        from manimstudio.web.generated_geometry import serialize_generated_frame
-        from manimstudio.web.triangle_geometry import LyonFillTessellator
-        from manimstudio.web.triangle_scene import prepare_triangle_frame
+        from manimcanvas.web.generated_geometry import serialize_generated_frame
+        from manimcanvas.web.triangle_geometry import LyonFillTessellator
+        from manimcanvas.web.triangle_scene import prepare_triangle_frame
         frame = prepare_triangle_frame(scene, LyonFillTessellator(), mesh_cache=cache,
                                        fill_borders=True, gpu_borders=True, **kwargs)
         frame.samples, frame.supersample = 4, 2
         return serialize_generated_frame(frame, scene.camera.uniforms, wire)
 
     def test_patch_fill_wire_draws_instanced_groups_marks_and_covers(self):
-        from manimstudio.constants import BLUE, RED
-        from manimstudio.mobject.geometry import Square
-        from manimstudio.web.geometry import GeometryCache
-        from manimstudio.web.triangle_scene import TriangleMeshCache
+        from manimcanvas.constants import BLUE, RED
+        from manimcanvas.mobject.geometry import Square
+        from manimcanvas.web.geometry import GeometryCache
+        from manimcanvas.web.triangle_scene import TriangleMeshCache
         from tests.renderer_fixtures import build_scene
         squares = [Square(side_length=1, fill_color=RED, fill_opacity=1, stroke_width=0,
                           fill_border_width=4).shift([x, 0, 0]) for x in (-2, 0, 2)]
@@ -198,11 +198,11 @@ class GeneratedWebGPUPhaseB(unittest.TestCase):
     def test_program_wire_blends_finalizes_and_reuses_sources(self):
         import os
         from unittest.mock import patch
-        from manimstudio.animation.transform import Transform
-        from manimstudio.constants import BLUE, GREEN, RED
-        from manimstudio.mobject.geometry import Circle, Square
-        from manimstudio.mobject.three_dimensions import Sphere, Torus
-        from manimstudio.web.geometry import GeometryCache, serialize_scene
+        from manimcanvas.animation.transform import Transform
+        from manimcanvas.constants import BLUE, GREEN, RED
+        from manimcanvas.mobject.geometry import Circle, Square
+        from manimcanvas.mobject.three_dimensions import Sphere, Torus
+        from manimcanvas.web.geometry import GeometryCache, serialize_scene
         from tests.renderer_fixtures import build_scene
         with patch.dict(os.environ, MANIMS_FILL="patches", MANIMS_BORDER_GENERATOR="gpu", MANIMS_SURFACE="nets",
                         MANIMS_PROGRAMS="gpu"):
@@ -229,12 +229,12 @@ class GeneratedWebGPUPhaseB(unittest.TestCase):
     def test_program_kinds_wire_runs_every_row_kernel(self):
         import os
         from unittest.mock import patch
-        from manimstudio.animation.creation import ShowCreation
-        from manimstudio.animation.fading import VFadeIn
-        from manimstudio.animation.rotation import Rotate
-        from manimstudio.constants import BLUE, GREEN, RED
-        from manimstudio.mobject.geometry import Circle, Square
-        from manimstudio.web.geometry import GeometryCache, serialize_scene
+        from manimcanvas.animation.creation import ShowCreation
+        from manimcanvas.animation.fading import VFadeIn
+        from manimcanvas.animation.rotation import Rotate
+        from manimcanvas.constants import BLUE, GREEN, RED
+        from manimcanvas.mobject.geometry import Circle, Square
+        from manimcanvas.web.geometry import GeometryCache, serialize_scene
         from tests.renderer_fixtures import build_scene
         with patch.dict(os.environ, MANIMS_FILL="patches", MANIMS_BORDER_GENERATOR="gpu", MANIMS_PROGRAMS="gpu"):
             shapes = [Circle(radius=1, fill_color=BLUE, fill_opacity=.6, stroke_color=RED, stroke_width=6).shift([-3, 0, 0]),
@@ -254,8 +254,8 @@ class GeneratedWebGPUPhaseB(unittest.TestCase):
                 anim.finish()
 
     def test_row_sources_are_finalized_and_draw_what_records_draw(self):
-        from manimstudio.web.geometry import GeometryCache
-        from manimstudio.web.triangle_scene import TriangleMeshCache
+        from manimcanvas.web.geometry import GeometryCache
+        from manimcanvas.web.triangle_scene import TriangleMeshCache
         from tests.test_patch_rows import _shapes
         from tests.renderer_fixtures import build_scene
         shapes = _shapes()
@@ -278,8 +278,8 @@ class GeneratedWebGPUPhaseB(unittest.TestCase):
             self.run_case("rowsWire", *files)
 
     def test_rows_as_a_recording_before_b58_names_them_draw_the_same_draws(self):
-        from manimstudio.web.geometry import GeometryCache, parse_geometry_message
-        from manimstudio.web.triangle_scene import TriangleMeshCache
+        from manimcanvas.web.geometry import GeometryCache, parse_geometry_message
+        from manimcanvas.web.triangle_scene import TriangleMeshCache
         from tests.test_patch_rows import _shapes, legacy_rows_message
         from tests.renderer_fixtures import build_scene
         scene = build_scene(*_shapes(), resolution=(480, 270))
@@ -311,13 +311,13 @@ class GeneratedWebGPUPhaseB(unittest.TestCase):
 
     def _stream_equals_full(self):
         import os
-        from manimstudio.animation.animation import prepare_animation
-        from manimstudio.animation.creation import ShowCreation
-        from manimstudio.animation.rotation import Rotate
-        from manimstudio.constants import LEFT, RIGHT, UP, YELLOW
-        from manimstudio.mobject.geometry import Square
-        from manimstudio.utils import programs
-        from manimstudio.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+        from manimcanvas.animation.animation import prepare_animation
+        from manimcanvas.animation.creation import ShowCreation
+        from manimcanvas.animation.rotation import Rotate
+        from manimcanvas.constants import LEFT, RIGHT, UP, YELLOW
+        from manimcanvas.mobject.geometry import Square
+        from manimcanvas.utils import programs
+        from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
         from tests.test_retained_frame import synthetic_scene
         scene, family, path, cloud, globe = synthetic_scene()
         full, stream = GeometryCache(), GeometryCache()
@@ -400,10 +400,10 @@ class GeneratedWebGPUPhaseB(unittest.TestCase):
         Python's rule (gpu_net_geometry.evaluation_steps, the native
         driver's) gives, in one dispatch."""
         import json
-        from manimstudio.web import gpu_net_geometry
-        from manimstudio.web.geometry import GeometryCache, parse_geometry_message
-        from manimstudio.web.triangle_scene import TriangleMeshCache
-        from manimstudio.web.wgpu_renderer import pack_uniforms
+        from manimcanvas.web import gpu_net_geometry
+        from manimcanvas.web.geometry import GeometryCache, parse_geometry_message
+        from manimcanvas.web.triangle_scene import TriangleMeshCache
+        from manimcanvas.web.wgpu_renderer import pack_uniforms
         from tests.test_wgpu_port import build_surfaces_scene
         scene, cache, wire = build_surfaces_scene(), TriangleMeshCache(), GeometryCache()
 
@@ -467,13 +467,13 @@ class GeneratedWebGPUPhaseB(unittest.TestCase):
         that moves some members' steps at the reservations standing
         evaluates those and draws the new pattern."""
         import json
-        from manimstudio.mobject.three_dimensions import Sphere
-        from manimstudio.mobject.types.surface import TexturedSurface
-        from manimstudio.constants import LEFT, RIGHT, UP
-        from manimstudio.web import gpu_net_geometry
-        from manimstudio.web.geometry import GeometryCache, parse_geometry_message
-        from manimstudio.web.triangle_scene import TriangleMeshCache
-        from manimstudio.web.wgpu_renderer import pack_uniforms
+        from manimcanvas.mobject.three_dimensions import Sphere
+        from manimcanvas.mobject.types.surface import TexturedSurface
+        from manimcanvas.constants import LEFT, RIGHT, UP
+        from manimcanvas.web import gpu_net_geometry
+        from manimcanvas.web.geometry import GeometryCache, parse_geometry_message
+        from manimcanvas.web.triangle_scene import TriangleMeshCache
+        from manimcanvas.web.wgpu_renderer import pack_uniforms
         from tests.renderer_fixtures import build_scene
         from tests.surface_fixtures import image_path
         spheres = [Sphere(radius=.6, resolution=(9, 7)).shift(2.4 * LEFT), Sphere(radius=.4, resolution=(7, 5)).shift(LEFT),
@@ -564,13 +564,13 @@ class GeneratedWebGPUStrokePrograms(unittest.TestCase):
         """A static axis; a curve's creation, a ring's fade in, a triangle's
         rotation and a square outline's blend into a circle's, programs all;
         and a filled square's move, the CPU's."""
-        from manimstudio.animation.creation import ShowCreation
-        from manimstudio.animation.fading import VFadeIn
-        from manimstudio.animation.rotation import Rotate
-        from manimstudio.animation.transform import Transform
-        from manimstudio.constants import BLUE, DOWN, GREEN, LEFT, RED, RIGHT, UP, YELLOW
-        from manimstudio.mobject.functions import FunctionGraph
-        from manimstudio.mobject.geometry import Circle, Line, Square, Triangle
+        from manimcanvas.animation.creation import ShowCreation
+        from manimcanvas.animation.fading import VFadeIn
+        from manimcanvas.animation.rotation import Rotate
+        from manimcanvas.animation.transform import Transform
+        from manimcanvas.constants import BLUE, DOWN, GREEN, LEFT, RED, RIGHT, UP, YELLOW
+        from manimcanvas.mobject.functions import FunctionGraph
+        from manimcanvas.mobject.geometry import Circle, Line, Square, Triangle
         from tests.renderer_fixtures import build_scene
         axis = Line(4 * LEFT + 2.5 * DOWN, 4 * RIGHT + 2.5 * DOWN, stroke_width=3)
         curve = FunctionGraph(lambda x: .3 * x * x - 1.5, x_range=(-2.5, 2.5, .25), color=YELLOW, stroke_width=5)
@@ -587,8 +587,8 @@ class GeneratedWebGPUStrokePrograms(unittest.TestCase):
     def test_stroke_programs_draw_their_finalized_instances(self):
         import os
         from unittest.mock import patch
-        from manimstudio.animation.animation import prepare_animation
-        from manimstudio.web.geometry import GeometryCache, serialize_scene
+        from manimcanvas.animation.animation import prepare_animation
+        from manimcanvas.web.geometry import GeometryCache, serialize_scene
         with patch.dict(os.environ, MANIMS_FILL="meshes", MANIMS_BORDER_GENERATOR="gpu", MANIMS_PROGRAMS="strokes"):
             scene, animations = self._play()
             animations = [prepare_animation(animation) for animation in animations]
@@ -613,9 +613,9 @@ class GeneratedWebGPUStrokePrograms(unittest.TestCase):
         # stroke programs: their scalars travel as scalars ops.
         import os
         from unittest.mock import patch
-        from manimstudio.animation.animation import prepare_animation
-        from manimstudio.constants import RIGHT
-        from manimstudio.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+        from manimcanvas.animation.animation import prepare_animation
+        from manimcanvas.constants import RIGHT
+        from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
         with patch.dict(os.environ, MANIMS_FILL="meshes", MANIMS_BORDER_GENERATOR="gpu", MANIMS_PROGRAMS="strokes"):
             scene, animations = self._play()
             full, stream = GeometryCache(), GeometryCache()

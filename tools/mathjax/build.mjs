@@ -2,7 +2,7 @@ import {build} from 'esbuild'
 
 await build({
   entryPoints: ['entry.mjs'],
-  outfile: '../../manimstudio/fonts/mathjax/tex-svg.js',
+  outfile: '../../manimcanvas/fonts/mathjax/tex-svg.js',
   bundle: true,
   minify: true,
   // Select the TeX outlines at build time so the NewCM defaults stay out.

@@ -11,10 +11,10 @@ from unittest.mock import Mock, PropertyMock, patch
 
 import numpy as np
 
-from manimstudio.constants import BLUE, RED
-from manimstudio.mobject.geometry import Square
-from manimstudio.web.generated_geometry import serialize_generated_frame
-from manimstudio.web.geometry import GeometryCache, parse_geometry_message
+from manimcanvas.constants import BLUE, RED
+from manimcanvas.mobject.geometry import Square
+from manimcanvas.web.generated_geometry import serialize_generated_frame
+from manimcanvas.web.geometry import GeometryCache, parse_geometry_message
 from tests.renderer_fixtures import build_scene
 
 HAVE_LYON = bool(os.environ.get("MANIMS_LYON_LIBRARY"))
@@ -30,7 +30,7 @@ def _squares(border=4):
 
 
 def _frame(scene, cache, tessellator, *, samples=4, supersample=2, **kwargs):
-    from manimstudio.web.triangle_scene import prepare_triangle_frame
+    from manimcanvas.web.triangle_scene import prepare_triangle_frame
     frame = prepare_triangle_frame(scene, tessellator, mesh_cache=cache,
                                    fill_borders=True, gpu_borders=True, **kwargs)
     frame.samples, frame.supersample = samples, supersample
@@ -82,7 +82,7 @@ class DeviceRequest(unittest.TestCase):
 
     def construct(self, features):
         import wgpu
-        from manimstudio.web import wgpu_renderer
+        from manimcanvas.web import wgpu_renderer
         device = SimpleNamespace(create_shader_module=Mock(), create_sampler=Mock(), queue=object())
         adapter = SimpleNamespace(features=set(features), request_device_sync=Mock(return_value=device))
         with patch.object(wgpu.gpu, "request_adapter_sync", return_value=adapter), \
@@ -123,7 +123,7 @@ class TimestampCommands(unittest.TestCase):
     PERIOD_NS = 2.5
 
     def setUp(self):
-        from manimstudio.web.triangle_geometry import LyonFillTessellator
+        from manimcanvas.web.triangle_geometry import LyonFillTessellator
         from tests.test_generated_wgpu import _Buffer, _Device, _Encoder, _Pass
         self.tessellator = LyonFillTessellator()
         sets = []
@@ -188,7 +188,7 @@ class TimestampCommands(unittest.TestCase):
         self.Device = Device
 
     def renderer(self, timestamps, capacity=64):
-        from manimstudio.web.wgpu_renderer import WgpuRenderer, _PassTimestamps
+        from manimcanvas.web.wgpu_renderer import WgpuRenderer, _PassTimestamps
         renderer = WgpuRenderer.__new__(WgpuRenderer)
         renderer.device = self.Device()
         for name in ("_generated_geometry", "_generated_uniforms", "_generated_textures",
@@ -221,7 +221,7 @@ class TimestampCommands(unittest.TestCase):
 
     def test_off_stamps_nothing_and_makes_no_query_set(self):
         renderer = self.renderer(timestamps=False)
-        from manimstudio.web.triangle_scene import TriangleMeshCache
+        from manimcanvas.web.triangle_scene import TriangleMeshCache
         header, raw = _frame(_squares(), TriangleMeshCache(), self.tessellator, patch_fills=True)
         renderer.render(header, raw)
         events = renderer.device.events
@@ -232,7 +232,7 @@ class TimestampCommands(unittest.TestCase):
         self.assertFalse(hasattr(renderer, "gpu_timings"))
 
     def test_each_pass_gets_two_slots_resolved_on_the_first_read(self):
-        from manimstudio.web.triangle_scene import TriangleMeshCache
+        from manimcanvas.web.triangle_scene import TriangleMeshCache
         renderer, cache = self.renderer(timestamps=True), TriangleMeshCache()
         scene = _squares()
         header, raw = _frame(scene, cache, self.tessellator, patch_fills=True)
@@ -283,7 +283,7 @@ class TimestampCommands(unittest.TestCase):
     def test_a_pass_that_ended_inside_earlier_work_is_attributed_nothing(self):
         """Metal finishes independent compute passes out of order; the
         attribution stays non-negative and adds up to the frame."""
-        from manimstudio.web.wgpu_renderer import _PassTimestamps
+        from manimcanvas.web.wgpu_renderer import _PassTimestamps
         timestamps = _PassTimestamps(self.Device(), self.PERIOD_NS)
         timestamps.begin_frame()
         for label in ("borders", "borders", "borders", "out", "resolve"):
@@ -341,8 +341,8 @@ class TimestampFrames(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from manimstudio.web.triangle_geometry import LyonFillTessellator
-        from manimstudio.web.wgpu_renderer import WgpuRenderer
+        from manimcanvas.web.triangle_geometry import LyonFillTessellator
+        from manimcanvas.web.wgpu_renderer import WgpuRenderer
         cls.tessellator = LyonFillTessellator()
         with timestamps_on:
             cls.timed = WgpuRenderer()
@@ -361,7 +361,7 @@ class TimestampFrames(unittest.TestCase):
         return image, 1000 * (perf_counter() - start)
 
     def test_patch_frame_passes_in_order_and_below_the_wall_clock(self):
-        from manimstudio.web.triangle_scene import TriangleMeshCache
+        from manimcanvas.web.triangle_scene import TriangleMeshCache
         if self.timed._timestamps is None:
             self.skipTest("the adapter offers no timestamp queries")
         scene, cache = _squares(), TriangleMeshCache()
@@ -391,7 +391,7 @@ class TimestampFrames(unittest.TestCase):
         instrumented renderer takes what the plain one's does."""
         from statistics import median
         from benchmarks.generated_output import QueueObserver
-        from manimstudio.web.triangle_scene import TriangleMeshCache
+        from manimcanvas.web.triangle_scene import TriangleMeshCache
         if self.timed._timestamps is None:
             self.skipTest("the adapter offers no timestamp queries")
         renderers = {"timed": self.timed, "plain": self.plain}
@@ -425,7 +425,7 @@ class TimestampFrames(unittest.TestCase):
         and finishes them out of order (a few dozen of these 256 end before
         an earlier one on the M3), which once read as negative exclusive
         time. The frame's attribution must still be non-negative and add up."""
-        from manimstudio.web.wgpu_renderer import WgpuRenderer
+        from manimcanvas.web.wgpu_renderer import WgpuRenderer
         from tests.test_generated_wgpu import _border_wire
         if self.timed._timestamps is None:
             self.skipTest("the adapter offers no timestamp queries")
@@ -447,7 +447,7 @@ class TimestampFrames(unittest.TestCase):
         self.assertLessEqual(borders, timings["total_ms"])
 
     def test_mesh_frame_and_no_resolve_pass(self):
-        from manimstudio.web.triangle_scene import TriangleMeshCache
+        from manimcanvas.web.triangle_scene import TriangleMeshCache
         if self.timed._timestamps is None:
             self.skipTest("the adapter offers no timestamp queries")
         header, raw = _frame(_squares(), TriangleMeshCache(), self.tessellator)
@@ -460,7 +460,7 @@ class TimestampFrames(unittest.TestCase):
         _invariants(self, self.timed.gpu_timings)
 
     def test_off_asks_nothing_of_the_device(self):
-        from manimstudio.web.triangle_scene import TriangleMeshCache
+        from manimcanvas.web.triangle_scene import TriangleMeshCache
         self.assertNotIn("timestamp-query", self.plain.device.features)
         self.assertIsNone(self.plain._timestamps)
         self.assertFalse(hasattr(self.plain, "gpu_timings"))
@@ -470,8 +470,8 @@ class TimestampFrames(unittest.TestCase):
         self.assertFalse(hasattr(self.plain, "gpu_timings"))
 
     def test_without_the_feature_the_renderer_draws_without_timings(self):
-        from manimstudio.web.triangle_scene import TriangleMeshCache
-        from manimstudio.web.wgpu_renderer import WgpuRenderer
+        from manimcanvas.web.triangle_scene import TriangleMeshCache
+        from manimcanvas.web.wgpu_renderer import WgpuRenderer
         from wgpu.backends.wgpu_native._api import GPUAdapter
         with timestamps_on, patch.object(GPUAdapter, "features", new_callable=PropertyMock, return_value=frozenset()):
             renderer = WgpuRenderer()

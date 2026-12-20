@@ -8,8 +8,8 @@ from unittest.mock import patch
 
 from PIL import Image
 
-from manimstudio.mobject.types.image_mobject import ImageMobject
-from manimstudio.web import geometry
+from manimcanvas.mobject.types.image_mobject import ImageMobject
+from manimcanvas.web import geometry
 
 
 class TextureRetention(unittest.TestCase):
@@ -26,7 +26,7 @@ class TextureRetention(unittest.TestCase):
                 opened_files.append(image.fp)
                 return image
 
-            with patch("manimstudio.mobject.types.image_mobject.Image.open", side_effect=tracked_open):
+            with patch("manimcanvas.mobject.types.image_mobject.Image.open", side_effect=tracked_open):
                 mobject = ImageMobject(str(filename), height=2)
             self.assertEqual(len(opened_files), 1)
             self.assertTrue(opened_files[0].closed)

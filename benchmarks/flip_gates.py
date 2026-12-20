@@ -341,7 +341,7 @@ def measure_serializers(scene, indices, serializers, *, samples=12, warmups=3, r
     every message each serializer made, in order (None where a format 8
     stream sent nothing), with what it was: its stream, as a page is sent
     it (write_streams). Returns one block per frame."""
-    from manimstudio.web.geometry import GeometryCache, serialize_scene
+    from manimcanvas.web.geometry import GeometryCache, serialize_scene
 
     keys = list(serializers)
     caches = {key: GeometryCache() for key in keys}
@@ -464,7 +464,7 @@ def measure_first_visits(scene, indices, serializer, record=None, log=None):
     each message as measure_serializers records it. Returns one block per
     frame after the first: its first visit's serialize_ms and whether it
     sent a message."""
-    from manimstudio.web.geometry import GeometryCache, serialize_scene
+    from manimcanvas.web.geometry import GeometryCache, serialize_scene
 
     ((key, (renderer, environment, _)),) = serializer.items()
     cache = GeometryCache()
@@ -1119,7 +1119,7 @@ def run_fixtures(args):
     """tests.surface_fixtures' accuracy on every fixture (against_reference:
     grids, nets and the true surface, one native driver each for the whole
     run)."""
-    from manimstudio.web.wgpu_renderer import WgpuRenderer
+    from manimcanvas.web.wgpu_renderer import WgpuRenderer
     from tests.surface_fixtures import REFERENCE_SUPERSAMPLE, REFERENCE_TOLERANCE, SURFACE_FIXTURES, against_reference
 
     for key in CLEARED:
@@ -1145,13 +1145,13 @@ def run_fixtures(args):
 def accuracy_sources():
     """The files that make the pixels the accuracy and fixtures commands
     judge, which each hashes: the reference's code, the serializer and the
-    native driver (manimstudio/web), the net's evaluation (bezier_net, which the
+    native driver (manimcanvas/web), the net's evaluation (bezier_net, which the
     reference evaluates directly, and the Surface that samples it) and the
     WGSL the native driver compiles (net_compute, surface and texsurface
     draw the nets and the reference)."""
-    return sorted([ROOT / "tests/surface_fixtures.py", ROOT / "manimstudio/utils/bezier_net.py",
-                   ROOT / "manimstudio/mobject/types/surface.py", *(ROOT / "manimstudio/web").glob("*.py"),
-                   *(ROOT / "manimstudio/web/static/wgsl").glob("*.wgsl")])
+    return sorted([ROOT / "tests/surface_fixtures.py", ROOT / "manimcanvas/utils/bezier_net.py",
+                   ROOT / "manimcanvas/mobject/types/surface.py", *(ROOT / "manimcanvas/web").glob("*.py"),
+                   *(ROOT / "manimcanvas/web/static/wgsl").glob("*.wgsl")])
 
 
 def play_picks(count, fps, run_time, per_play):
@@ -1262,7 +1262,7 @@ def run_accuracy(args):
     serialize command and episode_frames choose them) and, with
     --play-frames N, N frames inside each play into them, each drawn by
     grids, nets and the true surface (measure_accuracy)."""
-    from manimstudio.web.wgpu_renderer import WgpuRenderer
+    from manimcanvas.web.wgpu_renderer import WgpuRenderer
     from tests.surface_fixtures import REFERENCE_SUPERSAMPLE, REFERENCE_TOLERANCE
 
     scene_path = Path(os.path.abspath(args.scene[0]))
@@ -1588,15 +1588,15 @@ def run_serialize(args):
     for key in CLEARED:
         os.environ.pop(key, None)
     args.output.mkdir(parents=True, exist_ok=True)
-    from manimstudio.web.geometry import _jsonable
+    from manimcanvas.web.geometry import _jsonable
 
     with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
         scene, error = load_episode(scene_path, args.scene[1])
     checkpoints = scene.animation_checkpoints
     indices = select_frames(checkpoints, args.every, args.max_frames)
     hashes = source_hashes([Path(__file__), ROOT / "benchmarks/episode_frames.py",
-                            ROOT / "benchmarks/browser_frames.py", *(ROOT / "manimstudio/web").glob("*.py"),
-                            ROOT / "manimstudio/utils/programs.py", scene_path])
+                            ROOT / "benchmarks/browser_frames.py", *(ROOT / "manimcanvas/web").glob("*.py"),
+                            ROOT / "manimcanvas/utils/programs.py", scene_path])
     report = {
         "recorded_utc": datetime.now(timezone.utc).isoformat(), "command": sys.argv, "flip": args.flip,
         "stacks": {name: {"renderer": renderer, "environment": environment}

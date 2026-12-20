@@ -5,26 +5,33 @@ deleted — with the reasoning, so none of it gets re-litigated by
 accident. The forward roadmap lives in `TODO.md`; the architecture as
 it stands lives in `CLAUDE.md`. Commit messages carry the finer grain.
 
-## The package is manimstudio (2026-12-20)
+## The package is manimcanvas (2026-12-20)
 
-The PyPI project, the import and the command are `manimstudio`, the name
-the app, the repository and the site already had. It was `manims` for the
-weeks since ManimLive became ManimStudio, and `maniml` before that; Taylor
-preferred the longer name before the first PyPI release ("it takes longer
-to write, but no one is actually writing it out, and it's more
-expressive"; `mstudio` was taken). The animation dependencies are the
-`animation` extra (`pip install "manimstudio[animation]"`), a word for what
-it adds; `studio` read as a repeat of the name, and the `webgpu` alias
-went with it.
+The PyPI project, the import and the command are `manimcanvas`; the app,
+the repository and the site stay ManimStudio. The plain install draws
+plots and stills, which is what the name says, and the animation
+dependencies are the `studio` extra, named for the app:
+`pip install "manimcanvas[studio]"`.
+
+It was `manims` for the weeks since ManimLive became ManimStudio, and
+`maniml` before that. Taylor preferred the app's own name before the first
+PyPI release, and the package was `manimstudio` (with an `animation`
+extra) for a few hours, long enough to reach TestPyPI as 0.0.1. PyPI then
+refused the name as too similar to `manim-studio`, an existing GUI for
+Manim: it treats names that differ only by a separator as one name, which
+a lookup of the exact name does not show. Check a name in PyPI's
+pending-publisher form before building on it. Taylor asked for a base name
+that reads as static with `[studio]` for animation, and chose `manimcanvas`.
 
 No old name is kept: the `maniml` package and command, the import finder
 that mapped `maniml.*` to the package, and the `MANIML_*` settings fallback
-are deleted, and `manims` is not an alias either ("no one has ever used
-them"). Nothing had been published under either. What stays as it was:
-the `MANIMS_*` settings (internal switches, and the shell's `envPrefix`),
-the `Manims*` globals of the page's scripts, the `maniml.*` prefixes inside
-content hashes (a recording and the golden pin name them), the
-`~/.maniml_recents.json` fallback, and the site's address. This file,
+are deleted, and neither `manims` nor `manimstudio` is an alias ("no one
+has ever used them"). What stays as it was: the `MANIMS_*` settings
+(internal switches, and the shell's `envPrefix`), the `Manims*` globals of
+the page's scripts, the `maniml.*` prefixes inside content hashes (a
+recording and the golden pin name them), the `~/.maniml_recents.json`
+fallback, the site's address, and what is the app's rather than the
+package's: `app/manimstudio.json`, its id, scheme and icons. This file,
 `docs/` and the archived benchmark results keep the names they were
 written with.
 

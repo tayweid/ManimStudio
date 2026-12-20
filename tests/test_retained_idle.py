@@ -10,12 +10,12 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-from manimstudio.constants import BLUE, DOWN, GREEN, RED, RIGHT, UP, YELLOW
-from manimstudio.mobject.geometry import Square
-from manimstudio.mobject.three_dimensions import Sphere
-from manimstudio.utils import programs
-from manimstudio.web import generated_geometry
-from manimstudio.web.geometry import parse_geometry_message
+from manimcanvas.constants import BLUE, DOWN, GREEN, RED, RIGHT, UP, YELLOW
+from manimcanvas.mobject.geometry import Square
+from manimcanvas.mobject.three_dimensions import Sphere
+from manimcanvas.utils import programs
+from manimcanvas.web import generated_geometry
+from manimcanvas.web.geometry import parse_geometry_message
 from tests.renderer_fixtures import build_scene
 from tests.test_retained_frame import RENDERERS, GoldenCase, Lockstep, requires_lyon, tick, updater_scene
 

@@ -60,7 +60,7 @@ import time
 from benchmarks.episode_frames import ROOT, git_state
 
 PAGE = Path(__file__).with_name("device_frames.html")
-STATIC = ROOT / "manimstudio/web/static"
+STATIC = ROOT / "manimcanvas/web/static"
 # The page's files, copied from this tree.
 FILES = ("webgpu.js", "renderer_selection.js")
 
@@ -143,7 +143,7 @@ def prepare(serve, streams, runs=3, rounds=5):
     (serve / "campaign.json").write_text(json.dumps(
         [{**job, "run": run} for run in range(runs) for job in jobs], indent=1) + "\n")
     sources = page_sources(serve)
-    tree = {str(Path("manimstudio/web/static") / path): digest for path, digest in sources.items()
+    tree = {str(Path("manimcanvas/web/static") / path): digest for path, digest in sources.items()
             if path != "device_frames.html"}
     tree["benchmarks/device_frames.html"] = sources["device_frames.html"]
     tree["benchmarks/device_frames.py"] = sha256(Path(__file__).read_bytes()).hexdigest()

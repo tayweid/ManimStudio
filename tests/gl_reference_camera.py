@@ -4,27 +4,27 @@ from __future__ import annotations
 
 import moderngl
 
-from manimstudio.mobject.types.vectorized_mobject import VMobject
-from manimstudio.utils.family_ops import assemble_draw_batches
+from manimcanvas.mobject.types.vectorized_mobject import VMobject
+from manimcanvas.utils.family_ops import assemble_draw_batches
 from tests.gl_reference_shader_wrapper import ShaderWrapper, VShaderWrapper
 import numpy as np
 import OpenGL.GL as gl
 from PIL import Image
 
-from manimstudio.camera.camera_frame import CameraFrame
-from manimstudio.constants import BLACK
-from manimstudio.constants import DEFAULT_RESOLUTION
-from manimstudio.constants import FRAME_HEIGHT
-from manimstudio.constants import FRAME_WIDTH
-from manimstudio.mobject.mobject import Mobject
-from manimstudio.mobject.mobject import Point
-from manimstudio.utils.color import color_to_rgba
+from manimcanvas.camera.camera_frame import CameraFrame
+from manimcanvas.constants import BLACK
+from manimcanvas.constants import DEFAULT_RESOLUTION
+from manimcanvas.constants import FRAME_HEIGHT
+from manimcanvas.constants import FRAME_WIDTH
+from manimcanvas.mobject.mobject import Mobject
+from manimcanvas.mobject.mobject import Point
+from manimcanvas.utils.color import color_to_rgba
 
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from typing import Optional
-    from manimstudio.typing import ManimColor, Vect3
+    from manimcanvas.typing import ManimColor, Vect3
 
 
 class Camera(object):

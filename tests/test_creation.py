@@ -6,10 +6,10 @@ from unittest.mock import patch
 
 import numpy as np
 
-from manimstudio import Circle, Text, VGroup
-from manimstudio.animation.creation import (
+from manimcanvas import Circle, Text, VGroup
+from manimcanvas.animation.creation import (
     AddTextLetterByLetter, AddTextWordByWord, DrawBorderThenFill, Unwrite, Write)
-from manimstudio.utils.rate_functions import linear, there_and_back
+from manimcanvas.utils.rate_functions import linear, there_and_back
 
 
 def glyph():
@@ -172,9 +172,9 @@ class LetterByLetterTests(unittest.TestCase):
     2026-09-09)."""
 
     def test_the_name_is_exported(self):
-        import manimstudio
-        self.assertIs(manimstudio.AddTextLetterByLetter, AddTextLetterByLetter)
-        self.assertIn('AddTextLetterByLetter', manimstudio.__all__)
+        import manimcanvas
+        self.assertIs(manimcanvas.AddTextLetterByLetter, AddTextLetterByLetter)
+        self.assertIn('AddTextLetterByLetter', manimcanvas.__all__)
         self.assertIsNot(AddTextLetterByLetter, AddTextWordByWord)
 
     def test_glyphs_appear_one_per_step(self):

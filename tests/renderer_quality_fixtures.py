@@ -16,12 +16,12 @@ from typing import Callable, Iterator
 
 import numpy as np
 
-from manimstudio.constants import BLUE, FRAME_HEIGHT, FRAME_WIDTH, RED, WHITE, YELLOW
-from manimstudio.mobject.geometry import Annulus, Circle, Line, Rectangle
-from manimstudio.mobject.mobject import Group
-from manimstudio.mobject.svg.tex_mobject import MathTex, Tex
-from manimstudio.mobject.types.vectorized_mobject import VMobject
-from manimstudio.utils.tex_file_writing import get_tex_config
+from manimcanvas.constants import BLUE, FRAME_HEIGHT, FRAME_WIDTH, RED, WHITE, YELLOW
+from manimcanvas.mobject.geometry import Annulus, Circle, Line, Rectangle
+from manimcanvas.mobject.mobject import Group
+from manimcanvas.mobject.svg.tex_mobject import MathTex, Tex
+from manimcanvas.mobject.types.vectorized_mobject import VMobject
+from manimcanvas.utils.tex_file_writing import get_tex_config
 from tests.renderer_fixtures import FixtureScene, build_scene
 
 

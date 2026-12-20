@@ -2,7 +2,7 @@ name: Deploy the site and the app
 
 # The hosted origin is a preview and the app's download, nothing more: it
 # shows what ManimStudio is and how to install it, and it reaches no engine
-# (one artifact, local only; never publish manimstudio/web/static here, which
+# (one artifact, local only; never publish manimcanvas/web/static here, which
 # tests/check_site.py enforces). The application is ManimStudio.app, built
 # here on a Mac from app/manimstudio.json by the Claerbout shell (the
 # `claerbout` package, pinned to a tag in package.json) and published
@@ -46,7 +46,7 @@ jobs:
         with:
           version: "0.12.5"
           enable-cache: true
-      # The bundle carries the manimstudio package as it is in the checkout:
+      # The bundle carries the manimcanvas package as it is in the checkout:
       # nothing in it is compiled, and the app installs the engine's
       # dependencies on its first launch.
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7

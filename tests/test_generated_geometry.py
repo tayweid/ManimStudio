@@ -13,12 +13,12 @@ from unittest.mock import patch
 
 import numpy as np
 
-from manimstudio.web.generated_geometry import (
+from manimcanvas.web.generated_geometry import (
     BatchRecord, MessageParts, assemble_message, encode_draw, held_batch, serialize_generated_frame,
 )
-from manimstudio.web.fill_paint import MAX_PAINT_SAMPLES, PAINT_HASH_PREFIX
-from manimstudio.web.geometry import GeometryCache, SURFACE_DTYPE, parse_geometry_message, serialize_scene
-from manimstudio.web.triangle_scene import TriangleDraw, TriangleFrame
+from manimcanvas.web.fill_paint import MAX_PAINT_SAMPLES, PAINT_HASH_PREFIX
+from manimcanvas.web.geometry import GeometryCache, SURFACE_DTYPE, parse_geometry_message, serialize_scene
+from manimcanvas.web.triangle_scene import TriangleDraw, TriangleFrame
 
 # Writes into public arrays directly to prove the byte comparison sees it:
 # the MANIMS_RENDER_CACHE=bytes policy (see tests/test_render_cache_revision.py).
@@ -40,7 +40,7 @@ def encode(draws, cache=None):
 
 
 def painted_quad(color=(1, 0, 0, .5)):
-    from manimstudio.web.triangle_scene import _readonly
+    from manimcanvas.web.triangle_scene import _readonly
     draw = quad()
     paint = np.zeros(24, dtype="<f4")
     paint[3] = paint[4] = paint[9] = 1
@@ -201,14 +201,14 @@ class GeneratedGeometryWire(unittest.TestCase):
         self.assertEqual((len(cache.generated_payloads), len(cache.generated_paints)), (2, 2))
 
     def test_immutable_mesh_digest_is_reused_and_absent_entries_retire(self):
-        from manimstudio.web.triangle_scene import _readonly
+        from manimcanvas.web.triangle_scene import _readonly
         for dtype in (np.dtype("u4"), np.dtype("u4").newbyteorder("<")):
             with self.subTest(byteorder=dtype.byteorder):
                 draw, cache = quad(), GeometryCache()
                 draw = replace(draw, vertices=_readonly(draw.vertices),
                                indices=_readonly(draw.indices.astype(dtype)))
                 first = encode([draw], cache)
-                with patch("manimstudio.web.generated_geometry.hashlib.blake2b",
+                with patch("manimcanvas.web.generated_geometry.hashlib.blake2b",
                            side_effect=AssertionError("rehashed frozen mesh")):
                     header, raw = parse_geometry_message(encode([draw], cache))
                 self.assertTrue(header["batches"][0]["cached"])
@@ -221,9 +221,9 @@ class GeneratedGeometryWire(unittest.TestCase):
     @bytes_policy
 
     def test_nine_production_fills_reuse_digests_only_for_immutable_draws(self):
-        from manimstudio.mobject.geometry import Square
-        from manimstudio.web.triangle_geometry import LyonFillTessellator
-        from manimstudio.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
+        from manimcanvas.mobject.geometry import Square
+        from manimcanvas.web.triangle_geometry import LyonFillTessellator
+        from manimcanvas.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
         from tests.renderer_fixtures import build_scene
 
         tessellator = LyonFillTessellator()
@@ -247,7 +247,7 @@ class GeneratedGeometryWire(unittest.TestCase):
                     for before, after in zip(first.draws, second.draws):
                         self.assertIs(before.vertices, after.vertices)
                         self.assertIs(before.indices, after.indices)
-                with patch("manimstudio.web.generated_geometry.hashlib.blake2b",
+                with patch("manimcanvas.web.generated_geometry.hashlib.blake2b",
                            wraps=hashlib.blake2b) as digest:
                     header, raw = parse_geometry_message(serialize_generated_frame(
                         second, scene.camera.uniforms, cache))
@@ -267,7 +267,7 @@ class GeneratedGeometryWire(unittest.TestCase):
                 self.assertTrue(raw)
 
     def test_mutable_and_converted_indices_hash_actual_content(self):
-        from manimstudio.web.triangle_scene import _readonly
+        from manimcanvas.web.triangle_scene import _readonly
         values = [0, 1, 2, 0, 2, 3]
         for layout, indices in (
             ("native", np.array(values, dtype="u4")),
@@ -282,7 +282,7 @@ class GeneratedGeometryWire(unittest.TestCase):
                 first, payload = parse_geometry_message(encode([draw], cache))
                 batch = first["batches"][0]
                 self.assertEqual(payload[batch["index_offset"]:], np.array(values, dtype="<u4").tobytes())
-                with patch("manimstudio.web.generated_geometry.hashlib.blake2b",
+                with patch("manimcanvas.web.generated_geometry.hashlib.blake2b",
                            wraps=hashlib.blake2b) as digest:
                     same, raw = parse_geometry_message(encode([draw], cache))
                 self.assertEqual(digest.call_count, 1)
@@ -309,7 +309,7 @@ class GeneratedGeometryWire(unittest.TestCase):
         first, cache = painted_quad(), GeometryCache()
         second = replace(first, paint=painted_quad((0, 0, 1, .75)).paint)
         header, raw = parse_geometry_message(encode([first, second, first], cache))
-        from manimstudio.web.geometry import FULL_FRAME_FORMAT_VERSION
+        from manimcanvas.web.geometry import FULL_FRAME_FORMAT_VERSION
         self.assertEqual(header["format_version"], FULL_FRAME_FORMAT_VERSION)
         self.assertEqual(len({batch["hash"] for batch in header["batches"]}), 1)
         self.assertEqual(len(header["paint_data"]), 2)
@@ -320,7 +320,7 @@ class GeneratedGeometryWire(unittest.TestCase):
             ref = header["paint_data"][digest]
             self.assertEqual(ref["nbytes"], 96)
             self.assertEqual(raw[ref["offset"]:ref["offset"] + ref["nbytes"]], draw.paint.tobytes())
-        with patch("manimstudio.web.generated_geometry.hashlib.blake2b",
+        with patch("manimcanvas.web.generated_geometry.hashlib.blake2b",
                    side_effect=AssertionError("rehashed immutable geometry or paint")):
             unchanged, raw = parse_geometry_message(encode([first, second], cache))
         self.assertEqual(raw, b"")
@@ -367,7 +367,7 @@ class GeneratedGeometryWire(unittest.TestCase):
                 draw, cache = replace(original, paint=coefficients), GeometryCache()
                 first, _ = parse_geometry_message(encode([draw], cache))
                 self.assertEqual(cache.generated_paints, {})
-                with patch("manimstudio.web.generated_geometry.hashlib.blake2b", wraps=hashlib.blake2b) as digest:
+                with patch("manimcanvas.web.generated_geometry.hashlib.blake2b", wraps=hashlib.blake2b) as digest:
                     same, raw = parse_geometry_message(encode([draw], cache))
                 self.assertEqual(digest.call_count, 1)
                 self.assertEqual(same["paint_data"], {})
@@ -403,7 +403,7 @@ class GeneratedGeometryWire(unittest.TestCase):
         cache = GeometryCache()
         cache.sent.add("stale")
         with patch.dict(os.environ, {}, clear=True), \
-                patch("manimstudio.web.geometry._serialize_triangle_scene", return_value=b"frame") as generate:
+                patch("manimcanvas.web.geometry._serialize_triangle_scene", return_value=b"frame") as generate:
             self.assertEqual(serialize_scene(object(), cache), b"frame")
             generate.assert_called_once()
         self.assertEqual(cache.sent, set())
@@ -416,7 +416,7 @@ class GeneratedGeometryWire(unittest.TestCase):
 class RecordedGeometryReplay(unittest.TestCase):
     @staticmethod
     def border_draw(color=(1, 0, 0, .5), *, fill=True, capacity=64):
-        from manimstudio.web.gpu_border_geometry import indices_per_curve, readonly
+        from manimcanvas.web.gpu_border_geometry import indices_per_curve, readonly
         draw = painted_quad()
         curves = np.zeros((1, 44), dtype="<f4")
         curves[0, 37] = 1
@@ -555,7 +555,7 @@ class RecordedGeometryReplay(unittest.TestCase):
                 elif failure == "old_version": header["format_version"] = 4
                 elif failure == "descriptor": batch["border"] = []
                 elif failure in ("curves", "curve_limit"):
-                    from manimstudio.web.gpu_border_geometry import MAX_BORDER_CURVES
+                    from manimcanvas.web.gpu_border_geometry import MAX_BORDER_CURVES
                     batch["border"]["num_curves"] = .5 if failure == "curves" else MAX_BORDER_CURVES + 1
                 elif failure in ("fill", "output", "stride", "pipeline", "indexed", "instances", "index_count", "count"):
                     key, value = {"fill": ("fill_num_verts", -1), "output": ("num_verts", 67),
@@ -735,7 +735,7 @@ class RecordedGeometryReplay(unittest.TestCase):
         self.assertEqual(payload, raw)
 
     def run_recording(self, messages, order, *, error=None):
-        module = Path(__file__).parents[1] / "manimstudio/web/static/geometry_recording.js"
+        module = Path(__file__).parents[1] / "manimcanvas/web/static/geometry_recording.js"
         script = """
           require(process.argv[1]);
           const input = JSON.parse(require('fs').readFileSync(0, 'utf8'));

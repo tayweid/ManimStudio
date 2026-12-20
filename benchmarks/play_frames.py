@@ -11,7 +11,7 @@ play (B5.4's programs gate, benchmarks/flip_gates.py programs).
 episode_frames.py and browser_frames.py sample the middle of the play into
 a pausepoint, their variants rotating frame by frame. A MANIMS_PROGRAMS
 mode cannot rotate frame by frame: an animation decides at its begin
-whether it records programs (manimstudio/utils/programs.py), so a play is drawn
+whether it records programs (manimcanvas/utils/programs.py), so a play is drawn
 under one mode from its first frame to its last. Here each replay of a
 play runs under one mode, the modes taking turns replay by replay (off,
 strokes, off, strokes, ...), each through a GeometryCache of its own kept
@@ -98,8 +98,8 @@ def replay(scene, target, cache, renderer, *, first, images=None):
     one row per frame of the play. ``first`` adds what each message
     carries and the movers at the middle frame, outside every timer;
     ``images`` receives each frame's picture under --render."""
-    from manimstudio.web.geometry import parse_geometry_message, serialize_scene
-    from manimstudio.web.triangle_scene import draw_order
+    from manimcanvas.web.geometry import parse_geometry_message, serialize_scene
+    from manimcanvas.web.triangle_scene import draw_order
 
     middle = play_frame_count(scene.camera.fps, scene.animation_checkpoints[target]["run_time"]) // 2
     stamps = os.environ.get("MANIMS_GPU_TIMESTAMPS") == "1"
@@ -178,15 +178,15 @@ def measure_play(scene, target, modes, replays, fmt, render, opener=0):
     the per-frame medians, the first replay's carried counts and the middle
     frame's movers; under ``render`` each mode's pixels against the first
     mode's, whichever opened."""
-    from manimstudio.utils import programs
-    from manimstudio.web.geometry import GeometryCache
+    from manimcanvas.utils import programs
+    from manimcanvas.web.geometry import GeometryCache
 
     caches, renderers = {}, {}
     for mode in modes:
         caches[mode] = GeometryCache()
         caches[mode].negotiate(fmt == 8)
         if render:
-            from manimstudio.web.wgpu_renderer import WgpuRenderer
+            from manimcanvas.web.wgpu_renderer import WgpuRenderer
             renderers[mode] = WgpuRenderer()
     runs = {mode: [] for mode in modes}
     pictures = {mode: [] for mode in modes} if render else {}
@@ -225,7 +225,7 @@ def record_browser(scene, target, modes, output):
     format 8 stream serialized in lockstep from the scene: the checkpoint
     before it, then every frame, one segment. Returns the stream folders
     by (mode, format)."""
-    from manimstudio.web.geometry import GeometryCache, serialize_scene
+    from manimcanvas.web.geometry import GeometryCache, serialize_scene
 
     folders = {}
     for mode in modes:
@@ -322,13 +322,13 @@ def main(argv=None):
     os.environ.update(ENVIRONMENT)
     for key in CLEARED:
         os.environ.pop(key, None)
-    from manimstudio.utils import programs
+    from manimcanvas.utils import programs
     for mode in args.modes:
         if mode not in programs.MODES:
             parser.error(f"--modes: {mode} is not one of {programs.MODES}")
     args.output.mkdir(parents=True, exist_ok=True)
 
-    from manimstudio.web.geometry import _jsonable
+    from manimcanvas.web.geometry import _jsonable
 
     with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
         scene, error = load_episode(scene_path, args.scene[1])
@@ -342,9 +342,9 @@ def main(argv=None):
         if not 0 < target < len(checkpoints) or checkpoints[target].get("run_time") is None:
             parser.error(f"checkpoint {target} saved no play")
     paths = [Path(__file__), ROOT / "benchmarks/episode_frames.py", ROOT / "benchmarks/browser_frames.py",
-             HARNESS, ROOT / "manimstudio/web/static/webgpu.js", *(ROOT / "manimstudio/web").glob("*.py"),
-             *(ROOT / "manimstudio/animation").glob("*.py"), ROOT / "manimstudio/utils/programs.py",
-             *(ROOT / "manimstudio/web/static/wgsl").glob("*.wgsl"), scene_path]
+             HARNESS, ROOT / "manimcanvas/web/static/webgpu.js", *(ROOT / "manimcanvas/web").glob("*.py"),
+             *(ROOT / "manimcanvas/animation").glob("*.py"), ROOT / "manimcanvas/utils/programs.py",
+             *(ROOT / "manimcanvas/web/static/wgsl").glob("*.wgsl"), scene_path]
     hashes = {str(path.relative_to(ROOT) if path.is_relative_to(ROOT) else path): sha256(path.read_bytes()).hexdigest()
               for path in paths}
     report = {

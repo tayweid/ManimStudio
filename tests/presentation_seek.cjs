@@ -9,7 +9,7 @@
 "use strict";
 const path = require("path");
 const assert = require("assert");
-const ManimsPresentation = require(path.join(__dirname, "..", "manimstudio", "web", "static", "presentation.js"));
+const ManimsPresentation = require(path.join(__dirname, "..", "manimcanvas", "web", "static", "presentation.js"));
 
 const video = { currentTime: 0 };
 const meta = { fps: 24, checkpoints: [

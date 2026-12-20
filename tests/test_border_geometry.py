@@ -5,9 +5,9 @@ from unittest.mock import patch
 
 import numpy as np
 
-from manimstudio.mobject.geometry import Circle, Square
-from manimstudio.web.border_geometry import BorderSource, _border_density, border_step_counts, emit_border_triangles
-from manimstudio.web.triangle_geometry import TessellationLimitError
+from manimcanvas.mobject.geometry import Circle, Square
+from manimcanvas.web.border_geometry import BorderSource, _border_density, border_step_counts, emit_border_triangles
+from manimcanvas.web.triangle_geometry import TessellationLimitError
 
 
 DTYPE = np.dtype([("point", "f4", 3), ("fill_rgba", "f4", 4),
@@ -37,7 +37,7 @@ class BorderGeometry(unittest.TestCase):
         path = Circle(fill_opacity=.5, fill_border_width=2)
         first = BorderSource.read(path, UNIFORMS).frozen()
         original = path.data.tobytes()
-        with patch("manimstudio.web.border_geometry._border_density",
+        with patch("manimcanvas.web.border_geometry._border_density",
                    side_effect=AssertionError("unchanged curves recomputed density")):
             self.assertIs(BorderSource.read(path, UNIFORMS, previous=first), first)
             zoom = BorderSource.read(path, dict(UNIFORMS, frame_scale=.1), previous=first).frozen()
@@ -62,12 +62,12 @@ class BorderGeometry(unittest.TestCase):
         self.assertNotEqual(previous, changed)
         self.assertEqual(changed.data["fill_border_width"][0], 7)
         path.needs_new_joint_angles = True
-        with patch("manimstudio.web.border_geometry._border_density", wraps=_border_density) as density:
+        with patch("manimcanvas.web.border_geometry._border_density", wraps=_border_density) as density:
             BorderSource.read(path, UNIFORMS, previous=changed)
         self.assertEqual(density.call_count, 1)
         self.assertFalse(path.needs_new_joint_angles)
         path.needs_new_unit_normal = True
-        with patch("manimstudio.web.border_geometry._border_density", wraps=_border_density) as density:
+        with patch("manimcanvas.web.border_geometry._border_density", wraps=_border_density) as density:
             BorderSource.read(path, UNIFORMS, previous=changed)
         self.assertEqual(density.call_count, 1)
         self.assertFalse(path.needs_new_unit_normal)
@@ -191,7 +191,7 @@ class BorderGeometry(unittest.TestCase):
     def test_bounded_failure_does_not_change_source(self):
         data = segment()
         original = data.tobytes()
-        with patch("manimstudio.web.border_geometry.MAX_BORDER_TRIANGLES", 1):
+        with patch("manimcanvas.web.border_geometry.MAX_BORDER_TRIANGLES", 1):
             with self.assertRaises(TessellationLimitError):
                 border(data)
         self.assertEqual(data.tobytes(), original)

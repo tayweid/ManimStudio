@@ -41,26 +41,26 @@ class HeadlessImportTests(unittest.TestCase):
         )
 
     def test_package_and_star_import_touch_no_window_toolkit(self):
-        # The pyglet window is retired (2026-09-02): importing manimstudio must
+        # The pyglet window is retired (2026-09-02): importing manimcanvas must
         # not pull in pyglet or moderngl-window, which would try to reach
         # a display and are no longer dependencies.
         script = textwrap.dedent("""
             import sys
-            import manimstudio
-            from manimstudio import *
+            import manimcanvas
+            from manimcanvas import *
 
             assert "pyglet" not in sys.modules
             assert "moderngl_window" not in sys.modules
-            assert not hasattr(manimstudio, "Window")
-            assert Scene.__module__ == "manimstudio.scene.scene"
+            assert not hasattr(manimcanvas, "Window")
+            assert Scene.__module__ == "manimcanvas.scene.scene"
             """)
         self.assert_succeeded(self.run_without_display("-c", script))
 
     def test_named_graphics_imports_and_stills_never_load_the_runtime(self):
         script = textwrap.dedent("""
             import sys
-            import manimstudio as m
-            from manimstudio import Circle, RIGHT, VGroup, lm, plot
+            import manimcanvas as m
+            from manimcanvas import Circle, RIGHT, VGroup, lm, plot
 
             assert "Scene" in dir(m) and "plot" in dir(m)
             assert "manimpango" not in sys.modules
@@ -73,14 +73,14 @@ class HeadlessImportTests(unittest.TestCase):
             for name in m._GRAPHICS:
                 getattr(m, name)
             forbidden = (
-                "manimstudio.animation", "manimstudio.camera", "manimstudio.scene",
-                "manimstudio.web", "pydub", "wgpu", "websockets", "mapbox_earcut", "isosurfaces",
+                "manimcanvas.animation", "manimcanvas.camera", "manimcanvas.scene",
+                "manimcanvas.web", "pydub", "wgpu", "websockets", "mapbox_earcut", "isosurfaces",
             )
             loaded = [n for n in sys.modules if n.startswith(forbidden)]
             assert not loaded, loaded
 
             # The very same mobject can enter a full scene after display.
-            from manimstudio.animation import Scene, Create
+            from manimcanvas.animation import Scene, Create
             scene = Scene(window=None)
             try:
                 scene.skip_animations = True
@@ -94,7 +94,7 @@ class HeadlessImportTests(unittest.TestCase):
         self.assert_succeeded(self.run_without_display("-c", script))
 
     def test_the_star_import_and_stills_need_none_of_the_studio_extra(self):
-        # The basic install is this package with the animation extra's
+        # The basic install is this package with the studio extra's
         # dependencies absent. None in sys.modules is an absent module to
         # both the import statement and find_spec.
         with tempfile.TemporaryDirectory() as tmp:
@@ -103,10 +103,10 @@ class HeadlessImportTests(unittest.TestCase):
                 from pathlib import Path
                 extra = ("manimpango", "wgpu", "websockets", "pydub", "mapbox_earcut")
                 sys.modules.update(dict.fromkeys(extra))
-                import manimstudio
-                from manimstudio import *
+                import manimcanvas
+                from manimcanvas import *
 
-                assert Scene is manimstudio.Scene and callable(play)
+                assert Scene is manimcanvas.Scene and callable(play)
                 assert "<path" in Circle().shift(UP).to_svg()
                 assert callable(lm) and callable(plot)
                 assert "<path" in Text("Wages").to_svg()
@@ -123,7 +123,7 @@ class HeadlessImportTests(unittest.TestCase):
                 try:
                     Circle().get_triangulation()
                 except ImportError as exc:
-                    assert "manimstudio[animation]" in str(exc)
+                    assert "manimcanvas[studio]" in str(exc)
                 else:
                     raise AssertionError("triangulated without Earcut")
                 assert all(sys.modules[name] is None for name in extra)
@@ -133,13 +133,13 @@ class HeadlessImportTests(unittest.TestCase):
 
     def test_animation_first_and_studio_star_import_share_real_exports(self):
         script = textwrap.dedent("""
-            import manimstudio.animation as anim
-            from manimstudio.animation import *
-            import manimstudio as m
-            from manimstudio import *
-            from manimstudio import compatibility, ce_config
-            from manimstudio.config import manim_config
-            from manimstudio.mobject.geometry import Circle as RealCircle
+            import manimcanvas.animation as anim
+            from manimcanvas.animation import *
+            import manimcanvas as m
+            from manimcanvas import *
+            from manimcanvas import compatibility, ce_config
+            from manimcanvas.config import manim_config
+            from manimcanvas.mobject.geometry import Circle as RealCircle
 
             assert all(getattr(anim, name) is globals()[name] for name in anim.__all__)
             assert Circle is RealCircle and Scene is MovingCameraScene
@@ -162,33 +162,33 @@ class HeadlessImportTests(unittest.TestCase):
             """))
             script = textwrap.dedent("""
                 import sys
-                from manimstudio.__main__ import load_scene_module
+                from manimcanvas.__main__ import load_scene_module
                 scene = load_scene_module(sys.argv[1])
-                import manimstudio, manim
-                assert scene.Implicit.__bases__ == (manimstudio.Scene,)
+                import manimcanvas, manim
+                assert scene.Implicit.__bases__ == (manimcanvas.Scene,)
                 assert scene.play is manim.play
-                assert scene.exports == (manimstudio.np, manimstudio.TexText, manimstudio.FlickerIn,
-                                         manimstudio.ShowPassingFlashCreation, manimstudio.plot, manimstudio.lm)
+                assert scene.exports == (manimcanvas.np, manimcanvas.TexText, manimcanvas.FlickerIn,
+                                         manimcanvas.ShowPassingFlashCreation, manimcanvas.plot, manimcanvas.lm)
             """)
             self.assert_succeeded(self.run_without_display("-c", script, str(probe)))
 
     def test_the_renderer_loads_no_viewer(self):
         # A headless render, the checkpoint stills and native capture draw
-        # with the renderer under manimstudio.web and serve nothing. The package's
+        # with the renderer under manimcanvas.web and serve nothing. The package's
         # __init__ once imported the viewer, so importing any module beside
         # it loaded the viewer, its server and websockets
         # (docs/renderer_and_session_plan.md, 1a).
         script = textwrap.dedent("""
             import sys
-            import manimstudio.web.geometry
-            import manimstudio.web.wgpu_renderer
+            import manimcanvas.web.geometry
+            import manimcanvas.web.wgpu_renderer
 
             loaded = [
                 name for name in sys.modules
                 if name == "websockets" or name.startswith("websockets.")
                 or name in (
-                    "manimstudio.web.viewer", "manimstudio.web.server",
-                    "manimstudio.web.app", "manimstudio.web.assets",
+                    "manimcanvas.web.viewer", "manimcanvas.web.server",
+                    "manimcanvas.web.app", "manimcanvas.web.assets",
                 )
             ]
             assert not loaded, loaded
@@ -196,36 +196,36 @@ class HeadlessImportTests(unittest.TestCase):
         self.assert_succeeded(self.run_without_display("-c", script))
 
     def test_host_flags_are_not_engine_flags(self):
-        # The config is parsed when manimstudio is imported, from manimstudio's own
+        # The config is parsed when manimcanvas is imported, from manimcanvas's own
         # command line only. Under unittest discover's -t every scene the
         # suite built used to get --transparent's background.
         result = self.run_without_display(
-            "-c", "from manimstudio.config import manim_config; print(manim_config.camera.background_opacity)",
+            "-c", "from manimcanvas.config import manim_config; print(manim_config.camera.background_opacity)",
             "discover", "-s", "tests", "-t", ".", "-p", "test_x.py")
         self.assert_succeeded(result)
         self.assertEqual(result.stdout.split(), ["1.0"])
 
     def test_cli_help_does_not_require_a_display(self):
-        result = self.run_without_display("-m", "manimstudio", "--help")
+        result = self.run_without_display("-m", "manimcanvas", "--help")
         self.assert_succeeded(result)
-        self.assertIn("Usage: manimstudio ", result.stdout)
+        self.assertIn("Usage: manimcanvas ", result.stdout)
 
     def test_module_and_console_scripts_parse_the_scene_command_line_at_import(self):
-        # The app and the viewer launch a scene as ``python -m manimstudio``,
+        # The app and the viewer launch a scene as ``python -m manimcanvas``,
         # a terminal as the console script; the config each builds at
         # import is the same one. The probe scene reports it as it is
         # loaded and stops there.
         with tempfile.TemporaryDirectory() as tmp:
             probe = Path(tmp) / "probe.py"
             probe.write_text(textwrap.dedent("""\
-                from manimstudio.config import manim_config
+                from manimcanvas.config import manim_config
                 print("PROBE", manim_config.run.file_name, *manim_config.run.scene_names)
                 raise SystemExit(0)
                 """))
-            launches = {f"python -m {name}": ("-m", name) for name in ("manimstudio",)}
-            for name in ("manimstudio",):
+            launches = {f"python -m {name}": ("-m", name) for name in ("manimcanvas",)}
+            for name in ("manimcanvas",):
                 script = Path(tmp) / name
-                script.write_text("import sys\nfrom manimstudio.__main__ import main\nsys.exit(main())\n")
+                script.write_text("import sys\nfrom manimcanvas.__main__ import main\nsys.exit(main())\n")
                 launches[name] = (str(script),)
             for launch, command in launches.items():
                 with self.subTest(launch):
@@ -238,11 +238,11 @@ class HeadlessImportTests(unittest.TestCase):
 
 
 class CliArguments(unittest.TestCase):
-    """manimstudio.config parses manimstudio's own command line, never the program
+    """manimcanvas.config parses manimcanvas's own command line, never the program
     that imported it."""
 
     def arguments(self, argv, orig_argv=(), **main):
-        from manimstudio.config import cli_arguments
+        from manimcanvas.config import cli_arguments
         with patch.dict(sys.modules, {"__main__": SimpleNamespace(**main)}), \
                 patch.object(sys, "argv", argv), patch.object(sys, "orig_argv", list(orig_argv)):
             return cli_arguments()
@@ -251,7 +251,7 @@ class CliArguments(unittest.TestCase):
         # The state runpy imports a package in: argv[0] is "-m", and no
         # __main__ has a spec or a file yet.
         self.assertEqual(self.arguments(["-m", "scene.py", "Demo"],
-                                        orig_argv=["python", "-X", "dev", "-m", "manimstudio", "scene.py", "Demo"]),
+                                        orig_argv=["python", "-X", "dev", "-m", "manimcanvas", "scene.py", "Demo"]),
                          ["scene.py", "Demo"])
         self.assertEqual(self.arguments(["-m", "--fps", "30"],
                                         orig_argv=["python", "-m", "benchmarks.episode_frames", "--fps", "30"]), [])

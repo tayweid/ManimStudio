@@ -16,7 +16,7 @@ it, with one GeometryCache per variant so cached batches and retained
 sources carry between messages as they do on a socket. The stream is
 written in the export recorder's format (scene.json + scene.bin.gz, which
 geometry_recording.js and the player read) and then played in order through
-the real manimstudio/web/static/webgpu.js in Node on the counting fake device
+the real manimcanvas/web/static/webgpu.js in Node on the counting fake device
 (benchmarks/browser_frames.cjs on tests/webgpu_fake_device.cjs), through the
 viewer's renderer selection as a page draws it: per frame, the JavaScript
 milliseconds around the driver's render and around the page's (the
@@ -177,7 +177,7 @@ def record_stream(scene, indices, samples, warmups, *, tick_updaters=False, play
     stream's message (None where it sends nothing) and its serialize time,
     each serialized right after the format 7 one from the scene as that
     left it (delta_entries makes its stream entries)."""
-    from manimstudio.web.geometry import GeometryCache, serialize_scene
+    from manimcanvas.web.geometry import GeometryCache, serialize_scene
 
     cache = GeometryCache()
     stream = GeometryCache()
@@ -326,7 +326,7 @@ def write_stream(directory, scene, messages, entries, **about):
     holding None where it sent nothing, a length-0 entry) is format 8's
     folder, which browser_frames.cjs plays in order and the player does not
     read: a delta is no frame to seek to."""
-    from manimstudio.web.geometry import FULL_FRAME_FORMAT_VERSION, GEOMETRY_FORMAT_VERSION
+    from manimcanvas.web.geometry import FULL_FRAME_FORMAT_VERSION, GEOMETRY_FORMAT_VERSION
 
     delta = any(entry.get("delta") for entry in entries)
     directory.mkdir(parents=True, exist_ok=True)
@@ -556,7 +556,7 @@ def scope(tick_updaters, play_frames, realm="sandbox", play_edges=False, camera_
             + "Not in either: Dawn's validation and "
             "command encoding behind each call, the GPU, the canvas present, texture decoding (createImageBitmap "
             "is a stub), the socket and the viewer's queue; the live viewer's "
-            "performance.measure('manimstudio:render') spans the queue wait as well. Node's garbage "
+            "performance.measure('manimcanvas:render') spans the queue wait as well. Node's garbage "
             "collector runs where it runs and V8 warms over the first frames of the stream: read medians with "
             "minima, and the warmup rounds are excluded. serialize_ms is Python's serialize_scene for the same "
             "message in the recording process, unpaced, cache warm after the first round; episode_frames.py owns "
@@ -628,14 +628,14 @@ def main(argv=None):
         parser.error(f"no scene file at {scene_path}")
     args.output.mkdir(parents=True, exist_ok=True)
 
-    from manimstudio.web.geometry import _jsonable, parse_geometry_message
+    from manimcanvas.web.geometry import _jsonable, parse_geometry_message
 
     scene, error = load_episode(scene_path, args.scene[1])
     checkpoints = scene.animation_checkpoints
     indices = select_frames(checkpoints, args.every, args.max_frames)
     paths = [Path(__file__), HARNESS, FAKE_DEVICE, ROOT / "benchmarks/episode_frames.py",
-             ROOT / "manimstudio/web/static/webgpu.js", ROOT / "manimstudio/web/static/renderer_selection.js",
-             *(ROOT / "manimstudio/web").glob("*.py"), *(ROOT / "manimstudio/web/static/wgsl").glob("*.wgsl"), scene_path]
+             ROOT / "manimcanvas/web/static/webgpu.js", ROOT / "manimcanvas/web/static/renderer_selection.js",
+             *(ROOT / "manimcanvas/web").glob("*.py"), *(ROOT / "manimcanvas/web/static/wgsl").glob("*.wgsl"), scene_path]
     hashes = {str(path.relative_to(ROOT) if path.is_relative_to(ROOT) else path): sha256(path.read_bytes()).hexdigest()
               for path in paths}
     selection = {"samples": args.samples, "warmups": args.warmups, "every": args.every, "max_frames": args.max_frames,

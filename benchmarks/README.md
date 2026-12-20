@@ -271,7 +271,7 @@ it, `scene.json`'s frame entries also say what each frame is, and its
 `lines` name each recorded group's line, the checkpoint's or the play's, so
 the player's chips name the frames), then played in order through the
 viewer's renderer selection (`renderer_selection.js`) into the real
-`manimstudio/web/static/webgpu.js` in Node (`benchmarks/browser_frames.cjs`) on
+`manimcanvas/web/static/webgpu.js` in Node (`benchmarks/browser_frames.cjs`) on
 the counting fake device the command tests use
 (`tests/webgpu_fake_device.cjs`, with its validation off so the timed frame
 pays for nothing but the page's JavaScript).
@@ -344,7 +344,7 @@ main realm's `page_ms` for what a browser pays; gates are set there.
 
 What it is not: Dawn's validation and command encoding behind each call, the
 GPU, the canvas present, texture decoding (a stub), the socket or the
-viewer's queue. The live viewer marks each drawn frame as a `manimstudio:render`
+viewer's queue. The live viewer marks each drawn frame as a `manimcanvas:render`
 span (`performance.measure`) that DevTools' Performance panel shows; that
 span is `page_ms` plus any wait behind an earlier frame. Node's garbage collector lands where it lands and
 V8 warms over the first frames, so read medians with minima. A repeated
@@ -816,7 +816,7 @@ tracker value), tagged by phase (`play`, `updater`, `idle`) and calling site.
 `read_report.py` tabulates one or more profiles as markdown:
 
 ```bash
-MANIMS_PERF_PATH=/tmp/reads_B0.json python -m manimstudio 03_Code.py EpisodeB0 --render
+MANIMS_PERF_PATH=/tmp/reads_B0.json python -m manimcanvas 03_Code.py EpisodeB0 --render
 python -m benchmarks.read_report /tmp/reads_B0.json
 ```
 

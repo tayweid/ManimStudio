@@ -1,7 +1,7 @@
-name: manimstudio-codeql
+name: manimcanvas-codeql
 
 paths:
-  - manimstudio
+  - manimcanvas
 
 paths-ignore:
   - tests

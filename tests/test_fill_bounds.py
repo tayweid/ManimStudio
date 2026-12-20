@@ -12,12 +12,12 @@ import unittest
 
 import numpy as np
 
-from manimstudio.camera.camera import Camera
-from manimstudio.camera.camera_frame import CameraFrame
-from manimstudio.constants import BLUE, GREEN, RED, WHITE, YELLOW
-from manimstudio.mobject.geometry import Annulus, Circle, Line, Polygon, Square
-from manimstudio.mobject.mobject import Group, Point
-from manimstudio.mobject.types.vectorized_mobject import VGroup
+from manimcanvas.camera.camera import Camera
+from manimcanvas.camera.camera_frame import CameraFrame
+from manimcanvas.constants import BLUE, GREEN, RED, WHITE, YELLOW
+from manimcanvas.mobject.geometry import Annulus, Circle, Line, Polygon, Square
+from manimcanvas.mobject.mobject import Group, Point
+from manimcanvas.mobject.types.vectorized_mobject import VGroup
 from tests.winding_reference_geometry import GeometryCache, parse_geometry_message, serialize_scene
 
 try:
@@ -135,7 +135,7 @@ class FillBoundsMetadata(unittest.TestCase):
                 self.assertNotIn("fill_rect", header["batches"][0])
 
     def test_triangulated_and_nonvector_batches_have_no_fill_rectangle(self):
-        from manimstudio.mobject.types.dot_cloud import DotCloud
+        from manimcanvas.mobject.types.dot_cloud import DotCloud
         for mob in (Square(fill_opacity=1, use_triangulated_fill=True),
                     DotCloud(points=np.array([[0., 0., 0.]]))):
             with self.subTest(mobject=type(mob).__name__):
@@ -143,7 +143,7 @@ class FillBoundsMetadata(unittest.TestCase):
                 self.assertNotIn("fill_rect", header["batches"][0])
 
     def test_fan_base_outside_boundary_is_included(self):
-        from manimstudio.web.fill_bounds import fill_composite_rect
+        from manimcanvas.web.fill_bounds import fill_composite_rect
         square = Square(side_length=0.5, fill_opacity=1)
         scene = _scene(square)
         scene.camera.refresh_uniforms()
@@ -158,7 +158,7 @@ class FillBoundsMetadata(unittest.TestCase):
                                 baseline[0] + baseline[2])
 
     def test_nonfinite_projection_declines_optimization(self):
-        from manimstudio.web.fill_bounds import fill_composite_rect
+        from manimcanvas.web.fill_bounds import fill_composite_rect
         square = Square(fill_opacity=1)
         scene = _scene(square)
         scene.camera.refresh_uniforms()
@@ -212,7 +212,7 @@ class BoundedFillFidelity(unittest.TestCase):
         self.assertSamePicture(*_payload(_scene(ring, circle, clipped)))
 
     def test_glyphs_with_holes_and_fill_borders(self):
-        from manimstudio.mobject.svg.text_mobject import Text
+        from manimcanvas.mobject.svg.text_mobject import Text
         glyphs = Text("B8g OQ", color=WHITE).scale(1.8).shift([1.1, 0.6, 0])
         background = Square(side_length=3, color=BLUE, fill_opacity=0.6)
         # Rescaling into the smaller scratch target can move f16/filter

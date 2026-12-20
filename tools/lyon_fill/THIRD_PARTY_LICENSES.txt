@@ -1,4 +1,4 @@
-Dependency notices for the manimstudio Lyon fill helper.
+Dependency notices for the manimcanvas Lyon fill helper.
 MIT is selected where upstream offers MIT OR Apache-2.0.
 Generated binaries are not committed to this repository.
 The Rust 1.97.0 standard-library notices are included separately in

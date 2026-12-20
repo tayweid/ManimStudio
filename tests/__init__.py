@@ -9,6 +9,6 @@ named already.
 import os
 from pathlib import Path
 
-_built = sorted(path for path in (Path(__file__).parent / "lyon").glob("*manimstudio_lyon_fill.*") if path.is_file())
+_built = sorted(path for path in (Path(__file__).parent / "lyon").glob("*manimcanvas_lyon_fill.*") if path.is_file())
 if _built and not os.environ.get("MANIMS_LYON_LIBRARY"):
     os.environ["MANIMS_LYON_LIBRARY"] = str(_built[0])

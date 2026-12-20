@@ -15,12 +15,12 @@ from unittest.mock import MagicMock, patch
 
 import numpy as np
 
-from manimstudio import Square
-from manimstudio.__main__ import load_scene_module
-from manimstudio.event_constants import WindowKeys
+from manimcanvas import Square
+from manimcanvas.__main__ import load_scene_module
+from manimcanvas.event_constants import WindowKeys
 
 BASE = textwrap.dedent('''\
-    from manimstudio import *
+    from manimcanvas import *
 
     HELPER_SHIFT = 0.5
 
@@ -225,7 +225,7 @@ class TestNavigation(CheckpointSceneTest):
         with observe_playback(scene) as plays, \
                 patch.object(scene, 'begin_animations', side_effect=fail_on_visible_loop_play), \
                 patch.object(scene, 'run_next_animation', wraps=scene.run_next_animation) as execute, \
-                patch('manimstudio.scene.checkpoints.traceback.print_exc'):
+                patch('manimcanvas.scene.checkpoints.traceback.print_exc'):
             scene.on_key_press(WindowKeys.RIGHT, 0)
 
         self.assertEqual(failure_cursors, [2], "failure must follow the hidden checkpoint save")
@@ -377,7 +377,7 @@ class TestRecordedSpans(CheckpointSceneTest):
 
 class TestRandomReplay(CheckpointSceneTest):
     scene_source = textwrap.dedent('''\
-        from manimstudio import *
+        from manimcanvas import *
         import random
         import numpy as np
 
@@ -414,7 +414,7 @@ class TestRandomReplay(CheckpointSceneTest):
 
 class TestUpdaterReplay(CheckpointSceneTest):
     scene_source = textwrap.dedent('''\
-        from manimstudio import *
+        from manimcanvas import *
         import random
 
         class EditScene(Scene):
@@ -431,7 +431,7 @@ class TestUpdaterReplay(CheckpointSceneTest):
     ''')
 
     def test_hidden_loop_prefix_keeps_simulation_steps_and_random_draws(self):
-        from manimstudio.mobject.value_tracker import ValueTracker
+        from manimcanvas.mobject.value_tracker import ValueTracker
 
         scene = self.scene
         with observe_playback(scene):
@@ -526,7 +526,7 @@ class TestFileChange(CheckpointSceneTest):
     def _unlayer_on_cleanup(self):
         """Undo what a header's environment does to this process."""
         import sys
-        from manimstudio import environment
+        from manimcanvas import environment
         path_before = list(sys.path)
 
         def restore():
@@ -539,7 +539,7 @@ class TestFileChange(CheckpointSceneTest):
         rebuild fails on it, the package (in uv's cache) goes into the
         file's header, and the rebuild goes on from the reloaded module,
         back on the unit the user was on."""
-        from manimstudio import environment
+        from manimcanvas import environment
         from tests.uv_fixtures import cached, importable
         if environment.find_uv() is None:
             self.skipTest("uv is not installed")
@@ -565,7 +565,7 @@ class TestFileChange(CheckpointSceneTest):
         """The rebuild stops with the offer in `_load_error`, the state
         and the file as they were; `install_missing` takes only the
         offered name, and a name that is nowhere leaves the file alone."""
-        from manimstudio import environment
+        from manimcanvas import environment
         if environment.find_uv() is None:
             self.skipTest("uv is not installed")
         self.run_all()
@@ -616,7 +616,7 @@ class TestFileChange(CheckpointSceneTest):
 
 
 PAUSE_BASE = textwrap.dedent('''\
-    from manimstudio import *
+    from manimcanvas import *
 
     class PauseScene(Scene):
         def construct(self):
@@ -771,7 +771,7 @@ class PauseAnchoredSceneTest(unittest.TestCase):
 
 class TestPauseInsideLoop(CheckpointSceneTest):
     scene_source = textwrap.dedent('''\
-        from manimstudio import *
+        from manimcanvas import *
 
         class EditScene(Scene):
             def construct(self):
@@ -828,7 +828,7 @@ if __name__ == '__main__':
 
 
 TRACKER = textwrap.dedent('''\
-    from manimstudio import *
+    from manimcanvas import *
 
     class TrackerScene(Scene):
         def construct(self):
@@ -908,7 +908,7 @@ class TestTrackerAcrossUnits(unittest.TestCase):
 
 
 REDRAW_EDIT = textwrap.dedent('''\
-    from manimstudio import *
+    from manimcanvas import *
 
     class EditScene(Scene):
         def construct(self):
@@ -936,7 +936,7 @@ class TestEditWithLiveUpdaters(CheckpointSceneTest):
     scene_source = REDRAW_EDIT
 
     def texts(self):
-        from manimstudio.mobject.svg.text_mobject import Text
+        from manimcanvas.mobject.svg.text_mobject import Text
         return sorted({f.text for m in self.scene.mobjects
                        for f in m.get_family() if isinstance(f, Text)})
 
@@ -984,7 +984,7 @@ class TestEditWithLiveUpdaters(CheckpointSceneTest):
 
 
 GHOST = textwrap.dedent('''\
-    from manimstudio import *
+    from manimcanvas import *
 
     class GhostScene(Scene):
         def construct(self):
@@ -1025,7 +1025,7 @@ class TestGhostMobjects(unittest.TestCase):
         self.tmpdir.cleanup()
 
     def content(self):
-        from manimstudio.camera.camera_frame import CameraFrame
+        from manimcanvas.camera.camera_frame import CameraFrame
         return [m for m in self.scene.mobjects
                 if not isinstance(m, CameraFrame)]
 

@@ -13,7 +13,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-from manimstudio.web.triangle_geometry import (
+from manimcanvas.web.triangle_geometry import (
     LyonFillTessellator, TessellationError, TessellationLimitError,
 )
 
@@ -58,8 +58,8 @@ class OptionalLyonLoading(unittest.TestCase):
         """The serializer's tessellator loads the helper for the first mesh
         asked for, and the default stack (patch fills) asks for none: a
         platform no helper was built for still draws. Meshes name it."""
-        from manimstudio import Circle, Scene, Square
-        from manimstudio.web.geometry import GeometryCache, serialize_scene
+        from manimcanvas import Circle, Scene, Square
+        from manimcanvas.web.geometry import GeometryCache, serialize_scene
 
         with patch.dict(os.environ, {}, clear=True):
             lazy = LyonFillTessellator(lazy=True)
@@ -79,8 +79,8 @@ class OptionalLyonLoading(unittest.TestCase):
         """The package ships no helper and finds none on its own: a file
         beside the module is not loaded, only one that is named."""
         with TemporaryDirectory() as folder:
-            (Path(folder) / "manimstudio_lyon_fill.abi3.so").touch()
-            with patch("manimstudio.web.triangle_geometry.__file__", str(Path(folder) / "triangle_geometry.py")), \
+            (Path(folder) / "manimcanvas_lyon_fill.abi3.so").touch()
+            with patch("manimcanvas.web.triangle_geometry.__file__", str(Path(folder) / "triangle_geometry.py")), \
                     patch.dict(os.environ, {}, clear=True):
                 self.assertIsNone(LyonFillTessellator(lazy=True).library_path)
 
@@ -262,7 +262,7 @@ class LyonFillGeometry(unittest.TestCase):
         np.testing.assert_array_equal(curve, original)
 
     def test_small_curved_holes_survive_or_close_at_the_geometric_width(self):
-        from manimstudio.mobject.geometry import Annulus
+        from manimcanvas.mobject.geometry import Annulus
         # Manim's quadratic circle is not an exact mathematical circle. Use
         # its actual convex contour area/perimeter in the parallel-body formula,
         # evaluated independently by high-order quadrature, not pi*radius**2.
@@ -320,7 +320,7 @@ class LyonFillGeometry(unittest.TestCase):
         from tests.renderer_quality_fixtures import (
             build_quality_frame, QualityFixtureUnavailable,
         )
-        from manimstudio.mobject.types.vectorized_mobject import VMobject
+        from manimcanvas.mobject.types.vectorized_mobject import VMobject
         try:
             frame = build_quality_frame("tex")
         except QualityFixtureUnavailable as error:

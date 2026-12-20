@@ -11,20 +11,20 @@ from unittest.mock import patch
 
 import numpy as np
 
-from manimstudio.animation.transform import Transform
-from manimstudio.constants import BLUE, GREEN, RED, YELLOW
-from manimstudio.mobject.functions import FunctionGraph
-from manimstudio.mobject.geometry import Circle, DashedLine, Square
-from manimstudio.mobject.mobject import Mobject, copy_mode
-from manimstudio.mobject.svg.text_mobject import Text
-from manimstudio.mobject.three_dimensions import Sphere, Torus
-from manimstudio.scene.checkpoints import DERIVED_DATA_KEYS, ledger_stale_attribute
-from manimstudio.utils import programs
-from manimstudio.web import gpu_program_geometry as programs_geometry
-from manimstudio.web.generated_geometry import serialize_generated_frame
-from manimstudio.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
-from manimstudio.web.triangle_geometry import LyonFillTessellator
-from manimstudio.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
+from manimcanvas.animation.transform import Transform
+from manimcanvas.constants import BLUE, GREEN, RED, YELLOW
+from manimcanvas.mobject.functions import FunctionGraph
+from manimcanvas.mobject.geometry import Circle, DashedLine, Square
+from manimcanvas.mobject.mobject import Mobject, copy_mode
+from manimcanvas.mobject.svg.text_mobject import Text
+from manimcanvas.mobject.three_dimensions import Sphere, Torus
+from manimcanvas.scene.checkpoints import DERIVED_DATA_KEYS, ledger_stale_attribute
+from manimcanvas.utils import programs
+from manimcanvas.web import gpu_program_geometry as programs_geometry
+from manimcanvas.web.generated_geometry import serialize_generated_frame
+from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+from manimcanvas.web.triangle_geometry import LyonFillTessellator
+from manimcanvas.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
 from tests.renderer_fixtures import build_scene
 
 HAVE_LYON = bool(os.environ.get("MANIMS_LYON_LIBRARY"))
@@ -374,7 +374,7 @@ class ProgramPixels(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from manimstudio.web.wgpu_renderer import WgpuRenderer
+        from manimcanvas.web.wgpu_renderer import WgpuRenderer
         cls.drivers = {mode: WgpuRenderer() for mode in programs.MODES}
 
     @classmethod

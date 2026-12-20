@@ -2,7 +2,7 @@
 // work=$(mktemp -d)
 // npm install --prefix "$work" --no-save --no-package-lock --ignore-scripts pyodide@0.29.5
 // NODE_PATH="$work/node_modules" node tests/check_pyodide.cjs \
-//   dist/manimstudio-*-py3-none-any.whl
+//   dist/manimcanvas-*-py3-none-any.whl
 // Browser Python gets the universal wheel. It carries no QuickJS (upstream
 // has no WebAssembly build); equations run the bundled MathJax in the
 // JavaScript engine Pyodide itself runs in.
@@ -16,9 +16,9 @@ const { loadPyodide } = require('pyodide');
 
 async function main() {
   const files = process.argv.slice(2);
-  assert.equal(files.length, 1, 'Pass the universal manimstudio wheel');
+  assert.equal(files.length, 1, 'Pass the universal manimcanvas wheel');
   const wheel = basename(files[0]);
-  assert.match(wheel, /^manimstudio-.*-py3-none-any\.whl$/);
+  assert.match(wheel, /^manimcanvas-.*-py3-none-any\.whl$/);
   const py = await loadPyodide();
   await py.loadPackage('micropip');
   py.FS.writeFile('check_install.py', readFileSync(join(__dirname, 'check_install.py')));
@@ -53,7 +53,7 @@ async function main() {
     py.globals.set('index', origin + '/simple');
     await py.runPythonAsync(`
 import micropip
-await micropip.install("manimstudio", index_urls=[index, "PYPI"])
+await micropip.install("manimcanvas", index_urls=[index, "PYPI"])
 from check_install import basic
 basic()
 `);

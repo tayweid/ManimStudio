@@ -13,15 +13,15 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image
 
-from manimstudio.constants import BLUE, GREEN, LEFT, RED, RIGHT
-from manimstudio.mobject.geometry import Circle, Square
-from manimstudio.mobject.types.vectorized_mobject import VMobject
-from manimstudio.mobject.types.image_mobject import ImageMobject
-from manimstudio.mobject.types.surface import Surface, TexturedSurface
-from manimstudio.web.generated_geometry import serialize_generated_frame
-from manimstudio.web.geometry import GeometryCache, _jsonable, parse_geometry_message, serialize_scene
-from manimstudio.web.triangle_geometry import LyonFillTessellator
-from manimstudio.web.triangle_scene import (
+from manimcanvas.constants import BLUE, GREEN, LEFT, RED, RIGHT
+from manimcanvas.mobject.geometry import Circle, Square
+from manimcanvas.mobject.types.vectorized_mobject import VMobject
+from manimcanvas.mobject.types.image_mobject import ImageMobject
+from manimcanvas.mobject.types.surface import Surface, TexturedSurface
+from manimcanvas.web.generated_geometry import serialize_generated_frame
+from manimcanvas.web.geometry import GeometryCache, _jsonable, parse_geometry_message, serialize_scene
+from manimcanvas.web.triangle_geometry import LyonFillTessellator
+from manimcanvas.web.triangle_scene import (
     LeafContext, TriangleFrame, TriangleMeshCache, UnsupportedPrototype, _border_hull, draw_order,
     mesh_mobject, planar_coordinates, prepare_leaf, prepare_triangle_frame, projection_scale_bound,
 )
@@ -111,7 +111,7 @@ class GeneratedSceneGeometry(unittest.TestCase):
         before = self.prepare().draws[0]
         old_vertices = before.vertices.copy()
         self.path.data["fill_rgba"][:] = [.2, .4, .8, .3]
-        with patch("manimstudio.web.triangle_scene._generate_mesh",
+        with patch("manimcanvas.web.triangle_scene._generate_mesh",
                    side_effect=AssertionError("paint regenerated geometry")):
             updated = self.prepare()
         after = updated.draws[0]
@@ -258,13 +258,13 @@ class GeneratedSceneGeometry(unittest.TestCase):
         self.assertEqual(source.raw_data.tobytes(), self.path.data.tobytes())
         self.assertEqual(previous.nbytes, sum(a.nbytes for a in (
             *source.arrays(), previous.vertices, previous.indices)))
-        with patch("manimstudio.web.border_geometry._border_density",
+        with patch("manimcanvas.web.border_geometry._border_density",
                    side_effect=AssertionError("fresh canonical snapshot was discarded")):
             self.scene.camera.frame.scale(.92)
             self.prepare()
 
     def test_nonplanar_outline_requires_defined_surface_and_preserves_world_z(self):
-        from manimstudio.mobject.types.vmobject_3d import VMobject3D
+        from manimcanvas.mobject.types.vmobject_3d import VMobject3D
         path = VMobject(fill_opacity=.5, stroke_width=0).set_points_as_corners(
             [[-1, -1, 0], [1, -1, 0], [1, 1, 1], [-1, 1, 0], [-1, -1, 0]])
         path.get_shader_data()
@@ -287,13 +287,13 @@ class GeneratedSceneGeometry(unittest.TestCase):
         self.assertEqual(path.data.tobytes(), source)
 
     def test_border_cpu_batch_chunks_do_not_reject_valid_individual_objects(self):
-        from manimstudio.web.border_geometry import emit_border_triangles
+        from manimcanvas.web.border_geometry import emit_border_triangles
         other = self.path.copy().shift([.2, .1, 0])
         scene = build_scene(self.path, other)
         # Each square has eight border triangles; the shared CPU operation must
         # split a sixteen-triangle aggregate when its chunk capacity is eight.
-        with patch("manimstudio.web.triangle_scene.MAX_BORDER_TRIANGLES", 8), patch(
-                "manimstudio.web.triangle_scene.emit_border_triangles", wraps=emit_border_triangles) as emit:
+        with patch("manimcanvas.web.triangle_scene.MAX_BORDER_TRIANGLES", 8), patch(
+                "manimcanvas.web.triangle_scene.emit_border_triangles", wraps=emit_border_triangles) as emit:
             frame = prepare_triangle_frame(scene, self.tessellator, mesh_cache=self.cache,
                                            fill_borders=True)
             self.assertEqual(emit.call_count, 2)
@@ -301,7 +301,7 @@ class GeneratedSceneGeometry(unittest.TestCase):
         self.assertTrue(all(draw.coverage for draw in frame.draws))
         # Reuse does not invoke vector emission at all, including its grouped
         # preparation path. Each object retains its own immutable output.
-        with patch("manimstudio.web.triangle_scene.emit_border_triangles",
+        with patch("manimcanvas.web.triangle_scene.emit_border_triangles",
                    side_effect=AssertionError("cached border was emitted")):
             repeated = prepare_triangle_frame(scene, self.tessellator, mesh_cache=self.cache,
                                                fill_borders=True)
@@ -380,7 +380,7 @@ class GeneratedSceneGeometry(unittest.TestCase):
                 assembled.add_leaf(leaf)
             self.assertEqual((assembled.limitations, assembled.texture_data, assembled.source_bytes),
                              (frame.limitations, frame.texture_data, frame.source_bytes))
-            with patch.dict("manimstudio.web.geometry._TEXTURE_BY_HASH", clear=True):
+            with patch.dict("manimcanvas.web.geometry._TEXTURE_BY_HASH", clear=True):
                 message = serialize_generated_frame(frame, scene.camera.uniforms)
                 self.assertEqual(serialize_generated_frame(assembled, scene.camera.uniforms), message)
             header, data = parse_geometry_message(message)

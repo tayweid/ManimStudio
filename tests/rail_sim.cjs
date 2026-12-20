@@ -6,7 +6,7 @@
 // instead of asserted in prose. Run by tests/test_rail_sim.py.
 "use strict";
 const path = require("path");
-const STATIC = path.join(__dirname, "..", "manimstudio", "web", "static");
+const STATIC = path.join(__dirname, "..", "manimcanvas", "web", "static");
 const ManimsRail = require(path.join(STATIC, "rail.js"));
 const ManimsPresentation = require(path.join(STATIC, "presentation.js"));
 

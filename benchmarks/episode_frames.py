@@ -226,7 +226,7 @@ def load_episode(path, name):
     present mode does. An error inside the episode's own construct() comes
     back with the checkpoint it reached instead of being raised: the frames
     before it are still real frames."""
-    from manimstudio.__main__ import load_scene_module
+    from manimcanvas.__main__ import load_scene_module
 
     module = load_scene_module(str(path))
     scene = getattr(module, name)(window=None)
@@ -284,7 +284,7 @@ def source_contract(scene):
     """generated_output.source_contract taken over the authored mobject
     list: a real Scene's render_groups are _RenderBatch wrappers derived
     from it, not mobjects with families of their own."""
-    from manimstudio.web import geometry
+    from manimcanvas.web import geometry
     from tests.renderer_quality_fixtures import _source_digest
 
     identities, style = [], []
@@ -309,7 +309,7 @@ def sample_round(scene, order, sampler, failed, errors, fields, *, check_sources
     materializes the pending programs (writes the rows they describe),
     work the stack's own frame does not do, which a read inside the
     variant's frame would then find done."""
-    from manimstudio.web import geometry
+    from manimcanvas.web import geometry
 
     expected = source_contract(scene) if check_sources else None
     pose = geometry._jsonable(scene.camera.uniforms)
@@ -388,7 +388,7 @@ def play_mode(variant):
     """The program mode ``variant``'s plays record under: PLAY_PROGRAMS'
     (None the programs' default), else the run's (MANIMS_PROGRAMS, "off"
     as main sets it)."""
-    from manimstudio.utils import programs
+    from manimcanvas.utils import programs
 
     if variant not in PLAY_PROGRAMS:
         return programs.env_mode()
@@ -424,7 +424,7 @@ def measure_play(scene, index, variants, samples, warmups, sampler, counter, fie
     window = min(frames, warmups + samples)
     first, warm = (frames - window) // 2, min(warmups, max(window - 1, 0))
     failed, pictures, inside = set(), {}, {}
-    from manimstudio.utils import programs
+    from manimcanvas.utils import programs
 
     run_mode, groups = programs.env_mode(), {}
     for variant in variants:
@@ -477,7 +477,7 @@ def measure(scene, indices, variants, samples, warmups, sampler, output, report,
     consecutive frames of the play that leads into it. report.json is
     rewritten after each frame so an interrupted run keeps the frames it
     finished."""
-    from manimstudio.web import geometry
+    from manimcanvas.web import geometry
 
     variants = tuple(variants)
     report["frames"] = []
@@ -581,8 +581,8 @@ def run(scene, indices, variants, samples, warmups, stages, output, report, *, i
     whole run as a viewer session keeps one: a frame's retained geometry
     carries into the next as it does on screen."""
     from benchmarks.generated_output import QueueObserver
-    from manimstudio.web.geometry import GeometryCache
-    from manimstudio.web.wgpu_renderer import WgpuRenderer
+    from manimcanvas.web.geometry import GeometryCache
+    from manimcanvas.web.wgpu_renderer import WgpuRenderer
     from tests.winding_reference_renderer import WgpuRenderer as WindingRenderer
 
     variants = tuple(variants)
@@ -782,22 +782,22 @@ def main(argv=None):
     # Every variant draws programs off but where PLAY_PROGRAMS says (the
     # forced Phase B's "gpu", the default stack's programs.DEFAULT_MODE), in
     # a replay of its own, and a play's animations decide at their begin
-    # whether they write programs (manimstudio/utils/programs.py): stated, so no
+    # whether they write programs (manimcanvas/utils/programs.py): stated, so no
     # default that flips changes what the other variants' plays record.
     os.environ["MANIMS_PROGRAMS"] = "off"
     args.output.mkdir(parents=True, exist_ok=True)
 
     import wgpu
     from benchmarks.generated_output import StageObserver
-    from manimstudio.web import geometry, winding_geometry
+    from manimcanvas.web import geometry, winding_geometry
 
     scene, error = load_episode(scene_path, args.scene[1])
     checkpoints = scene.animation_checkpoints
     indices = select_frames(checkpoints, args.every, args.max_frames)
     paths = [Path(__file__), ROOT / "benchmarks/gpu_borders.py", ROOT / "benchmarks/generated_output.py",
              ROOT / "benchmarks/paint_retention.py", ROOT / "tests/winding_reference_renderer.py",
-             ROOT / "tests/winding_reference_geometry.py", *(ROOT / "manimstudio/web").glob("*.py"),
-             *(ROOT / "manimstudio/web/static/wgsl").glob("*.wgsl"), *(ROOT / "tests/winding_reference_wgsl").glob("*.wgsl"),
+             ROOT / "tests/winding_reference_geometry.py", *(ROOT / "manimcanvas/web").glob("*.py"),
+             *(ROOT / "manimcanvas/web/static/wgsl").glob("*.wgsl"), *(ROOT / "tests/winding_reference_wgsl").glob("*.wgsl"),
              scene_path]
     hashes = {str(path.relative_to(ROOT) if path.is_relative_to(ROOT) else path): sha256(path.read_bytes()).hexdigest()
               for path in paths}

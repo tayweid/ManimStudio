@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from manimstudio.web.viewer import WebViewer
+from manimcanvas.web.viewer import WebViewer
 
 
 class ExportDemo:
@@ -53,15 +53,15 @@ class ViewerExportTests(unittest.TestCase):
         process.stdout = iter(())
 
         with (
-            patch("manimstudio.web.viewer.subprocess.Popen", return_value=process) as popen,
-            patch("manimstudio.web.viewer.threading.Thread", _ImmediateThread),
+            patch("manimcanvas.web.viewer.subprocess.Popen", return_value=process) as popen,
+            patch("manimcanvas.web.viewer.threading.Thread", _ImmediateThread),
         ):
             self.viewer._start_export("video")
 
         args, kwargs = popen.call_args
         self.assertEqual(
             args[0][-4:],
-            ["manimstudio", str(self.source), "ExportDemo", "--export-present"],
+            ["manimcanvas", str(self.source), "ExportDemo", "--export-present"],
         )
         self.assertNotIn("shell", kwargs)
         self.assertEqual(kwargs["cwd"], self.tempdir.name)
@@ -78,15 +78,15 @@ class ViewerExportTests(unittest.TestCase):
         process.stdout = iter(())
 
         with (
-            patch("manimstudio.web.viewer.subprocess.Popen", return_value=process) as popen,
-            patch("manimstudio.web.viewer.threading.Thread", _ImmediateThread),
+            patch("manimcanvas.web.viewer.subprocess.Popen", return_value=process) as popen,
+            patch("manimcanvas.web.viewer.threading.Thread", _ImmediateThread),
         ):
             self.viewer._start_export("transparent")
 
         args, _kwargs = popen.call_args
         self.assertEqual(
             args[0][-5:],
-            ["manimstudio", str(self.source), "ExportDemo", "--render", "--transparent"],
+            ["manimcanvas", str(self.source), "ExportDemo", "--render", "--transparent"],
         )
         self.viewer.server.broadcast_json.assert_any_call(
             {"type": "export_status", "format": "transparent", "status": "complete"}
@@ -97,7 +97,7 @@ class ViewerExportTests(unittest.TestCase):
         running.poll.return_value = None
         self.viewer._export_process = running
 
-        with patch("manimstudio.web.viewer.subprocess.Popen") as popen:
+        with patch("manimcanvas.web.viewer.subprocess.Popen") as popen:
             self.viewer._start_export("web")
 
         popen.assert_not_called()

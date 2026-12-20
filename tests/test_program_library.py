@@ -10,23 +10,23 @@ from unittest.mock import patch
 
 import numpy as np
 
-from manimstudio.animation.composition import LaggedStart
-from manimstudio.animation.creation import DrawBorderThenFill, ShowCreation, Uncreate, Write
-from manimstudio.animation.fading import FadeIn, FadeOut, FadeTransform, VFadeIn, VFadeOut
-from manimstudio.animation.indication import ShowPassingFlash
-from manimstudio.animation.rotation import Rotate, Rotating
-from manimstudio.animation.transform import Transform
-from manimstudio.constants import BLUE, DOWN, GREEN, GREY, PINK, RED, RIGHT, UP, YELLOW
-from manimstudio.mobject.functions import FunctionGraph
-from manimstudio.mobject.geometry import Annulus, Circle, DashedLine, Dot, Line, Square
-from manimstudio.mobject.mobject import Mobject
-from manimstudio.mobject.svg.text_mobject import Text
-from manimstudio.mobject.types.vectorized_mobject import VGroup, partial_points
-from manimstudio.scene.checkpoints import DERIVED_DATA_KEYS
-from manimstudio.utils import programs
-from manimstudio.utils.space_ops import rotation_matrix_transpose
-from manimstudio.web import gpu_program_geometry as programs_geometry
-from manimstudio.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+from manimcanvas.animation.composition import LaggedStart
+from manimcanvas.animation.creation import DrawBorderThenFill, ShowCreation, Uncreate, Write
+from manimcanvas.animation.fading import FadeIn, FadeOut, FadeTransform, VFadeIn, VFadeOut
+from manimcanvas.animation.indication import ShowPassingFlash
+from manimcanvas.animation.rotation import Rotate, Rotating
+from manimcanvas.animation.transform import Transform
+from manimcanvas.constants import BLUE, DOWN, GREEN, GREY, PINK, RED, RIGHT, UP, YELLOW
+from manimcanvas.mobject.functions import FunctionGraph
+from manimcanvas.mobject.geometry import Annulus, Circle, DashedLine, Dot, Line, Square
+from manimcanvas.mobject.mobject import Mobject
+from manimcanvas.mobject.svg.text_mobject import Text
+from manimcanvas.mobject.types.vectorized_mobject import VGroup, partial_points
+from manimcanvas.scene.checkpoints import DERIVED_DATA_KEYS
+from manimcanvas.utils import programs
+from manimcanvas.utils.space_ops import rotation_matrix_transpose
+from manimcanvas.web import gpu_program_geometry as programs_geometry
+from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
 from tests.renderer_fixtures import build_scene
 
 HAVE_LYON = bool(os.environ.get("MANIMS_LYON_LIBRARY"))
@@ -572,7 +572,7 @@ class LibraryPixels(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from manimstudio.web.wgpu_renderer import WgpuRenderer
+        from manimcanvas.web.wgpu_renderer import WgpuRenderer
         cls.driver = WgpuRenderer()
 
     @classmethod

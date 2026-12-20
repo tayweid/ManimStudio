@@ -1,12 +1,12 @@
 # One project, one wheel for every platform, no compiled code. `pip install
-# manimstudio` draws stills; the animation extra adds what animation needs. The Lyon
+# manimcanvas` draws stills; the studio extra adds what animation needs. The Lyon
 # helper is the tests' (tools/lyon_fill/build.py), not the package's.
 [build-system]
 requires = ["setuptools>=77.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "manimstudio"
+name = "manimcanvas"
 version = "0.0.1"
 description = "Animation engine for explanatory math videos with a shared WebGPU renderer"
 readme = "README.md"
@@ -46,21 +46,21 @@ dependencies = [
     "fonttools>=4.0.0",
     # Runs the bundled MathJax renderer in-process, only for portable equations.
     # Upstream has no WebAssembly wheel: browser Python installs without it
-    # and runs MathJax in its own engine (manimstudio/mobject/svg/portable_math.py).
+    # and runs MathJax in its own engine (manimcanvas/mobject/svg/portable_math.py).
     "quickjs-ng==0.18.0.2; sys_platform != 'emscripten'",
 ]
 
 [project.optional-dependencies]
 # Animation: scenes drawn, the viewer, the CLI's render modes, sound, Pango
 # text. The Python code is the base install's; this adds only dependencies.
-animation = [
+studio = [
     "audioop-lts>=0.2.1; python_version >= '3.13'",
     "pydub>=0.25.1",
     "mapbox-earcut>=1.0.0",
     # A newer ManimPango moved glyph paths and Write's intermediate frames:
     # the app's locked version, which tests/check_wheel.py holds this to.
     "manimpango==0.6.1",
-    # manimstudio uses the new websockets.asyncio implementation added in 13.0.
+    # manimcanvas uses the new websockets.asyncio implementation added in 13.0.
     "websockets>=13.0",
     "wgpu>=0.32",
 ]
@@ -68,9 +68,9 @@ animation = [
 [dependency-groups]
 dev = [
     # A plain `uv sync` in the checkout is the whole engine.
-    "manimstudio[animation]",
+    "manimcanvas[studio]",
     # scipy and matplotlib left the dependencies on 2026-09-30 (the trim);
-    # the tests still hold manimstudio's replacements to scipy's numbers, and
+    # the tests still hold manimcanvas's replacements to scipy's numbers, and
     # test_fill_paint's reference interpolates with it.
     "scipy>=1.5.0",
     "matplotlib>=3.0.0",
@@ -102,13 +102,13 @@ Repository = "https://github.com/tayweid/ManimStudio.git"
 Changelog = "https://github.com/tayweid/ManimStudio/blob/main/CHANGELOG.md"
 
 [project.scripts]
-manimstudio = "manimstudio.__main__:main"
+manimcanvas = "manimcanvas.__main__:main"
 
 [tool.setuptools.packages.find]
-include = ["manimstudio*"]  # never ship tests/ or example_scenes/
+include = ["manimcanvas*"]  # never ship tests/ or example_scenes/
 
 [tool.setuptools.package-data]
-manimstudio = [
+manimcanvas = [
     "*.yml",
     "fonts/*.ttf",
     "fonts/*.txt",

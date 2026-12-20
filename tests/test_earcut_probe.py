@@ -9,7 +9,7 @@ from benchmarks.earcut_probe import (
     evaluate_case, flatten_contours, mesh_coverage, probe_cases,
     source_oracle, tessellate_existing_earcut, tessellate_single_ring_earcut,
 )
-from manimstudio.web.triangle_geometry import LyonFillTessellator
+from manimcanvas.web.triangle_geometry import LyonFillTessellator
 
 
 def _case(name):

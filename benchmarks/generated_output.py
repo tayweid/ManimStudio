@@ -1,7 +1,7 @@
 """Production Phase A comparison with full RGBA readback on both paths.
 
     python -m benchmarks.generated_output --samples 12 \
-        --output /private/tmp/manimstudio-a1-performance
+        --output /private/tmp/manimcanvas-a1-performance
 
 Requires the packaged Lyon helper (or MANIMS_LYON_LIBRARY), wgpu and real TeX
 fixture tools. Sources/devices/caches are fresh for each case and renderer.
@@ -27,9 +27,9 @@ from benchmarks.renderer_quality import difference_metrics
 from benchmarks.renderer_timing import completion_distribution
 from benchmarks.triangle_renderer import environment_metadata
 from benchmarks.triangle_wordmark import build_wordmark_scene
-from manimstudio.web import geometry
-from manimstudio.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
-from manimstudio.web.wgpu_renderer import WgpuRenderer
+from manimcanvas.web import geometry
+from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+from manimcanvas.web.wgpu_renderer import WgpuRenderer
 from tests import winding_reference_geometry
 from tests.winding_reference_geometry import serialize_scene as serialize_winding
 from tests.winding_reference_renderer import WgpuRenderer as WindingRenderer
@@ -277,7 +277,7 @@ def run_case(name, count, stages):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--samples", type=int, default=12)
-    parser.add_argument("--output", type=Path, default=Path("/private/tmp/manimstudio-a1-performance"))
+    parser.add_argument("--output", type=Path, default=Path("/private/tmp/manimcanvas-a1-performance"))
     args = parser.parse_args()
     if not 10 <= args.samples <= 15:
         parser.error("--samples must be between 10 and 15 for this bounded integration run")
@@ -289,10 +289,10 @@ def main():
     geometry.performance = observer
     winding_reference_geometry.performance = observer
     root = Path(__file__).resolve().parents[1]
-    sources = [Path(__file__), root / "manimstudio/web/geometry.py", root / "manimstudio/web/generated_geometry.py",
-               root / "manimstudio/web/triangle_scene.py", root / "manimstudio/web/triangle_geometry.py",
-               root / "manimstudio/web/wgpu_renderer.py", root / "manimstudio/web/border_geometry.py",
-               root / "manimstudio/web/fill_paint.py", root / "tests/winding_reference_geometry.py",
+    sources = [Path(__file__), root / "manimcanvas/web/geometry.py", root / "manimcanvas/web/generated_geometry.py",
+               root / "manimcanvas/web/triangle_scene.py", root / "manimcanvas/web/triangle_geometry.py",
+               root / "manimcanvas/web/wgpu_renderer.py", root / "manimcanvas/web/border_geometry.py",
+               root / "manimcanvas/web/fill_paint.py", root / "tests/winding_reference_geometry.py",
                root / "tests/winding_reference_renderer.py", root / "tools/lyon_fill/src/lib.rs"]
     report = {
         "purpose": "Phase A default versus preserved original winding renderer; full serialization-to-image comparison",

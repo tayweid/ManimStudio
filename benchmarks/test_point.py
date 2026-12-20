@@ -143,7 +143,7 @@ PYTHON_COLUMNS = ("scene_ms", "serialize_ms", "prepare_ms", "encode_ms", "lyon_m
                   "leaves_adopted", "batches_encoded", "batches_reused", "programs", "wire_bytes", "sent")
 # The page's files a revision's page is made of, and this tree's replay
 # harness and fake device beside them.
-PAGE = "manimstudio/web/static"
+PAGE = "manimcanvas/web/static"
 
 
 def serializers():
@@ -184,12 +184,12 @@ def load(args):
         scene, error = load_episode(scene_path, args.scene[1])
     indices = select_frames(scene.animation_checkpoints, args.every, args.max_frames)
     paths = [Path(__file__), ROOT / "benchmarks/flip_gates.py", ROOT / "benchmarks/episode_frames.py",
-             *(ROOT / "manimstudio/web").glob("*.py"), ROOT / "manimstudio/utils/programs.py", scene_path]
+             *(ROOT / "manimcanvas/web").glob("*.py"), ROOT / "manimcanvas/utils/programs.py", scene_path]
     return scene, indices, about(scene_path, args.scene[1], scene.animation_checkpoints, indices, error, paths), paths
 
 
 def run_serialize(args):
-    from manimstudio.web.geometry import _jsonable
+    from manimcanvas.web.geometry import _jsonable
 
     scene, indices, report, paths = load(args)
 
@@ -235,9 +235,9 @@ class Instrument:
         return timed
 
     def patches(self):
-        from manimstudio.web import generated_geometry, geometry
-        from manimstudio.web.retained_frame import RetainedFrame
-        from manimstudio.web.triangle_geometry import LyonFillTessellator
+        from manimcanvas.web import generated_geometry, geometry
+        from manimcanvas.web.retained_frame import RetainedFrame
+        from manimcanvas.web.triangle_geometry import LyonFillTessellator
 
         return (patch.object(geometry, "performance", self.stages),
                 patch.object(LyonFillTessellator, "tessellate", self.timed("lyon", LyonFillTessellator.tessellate)),
@@ -267,7 +267,7 @@ def measure_python(scene, indices, instrument, *, samples=12, warmups=3, replays
     the frame before, as play_frames measures it). The serializers take
     turns as measure_serializers has them, so each is the first reader of
     what moved. Returns one block per frame."""
-    from manimstudio.web.geometry import GeometryCache, serialize_scene
+    from manimcanvas.web.geometry import GeometryCache, serialize_scene
 
     keys = list(INSTRUMENTED)
     caches = {key: GeometryCache() for key in keys}
@@ -320,7 +320,7 @@ def python_play(scene, target, keys, serialize, samples, warmups, replays):
     """The play into ``target``, episode_frames' window, one serializer per
     replay under its stack's play environment, the serializers taking turns
     replay by replay: each serializer's rows, the warmups left out."""
-    from manimstudio.web.triangle_scene import draw_order
+    from manimcanvas.web.triangle_scene import draw_order
 
     count = play_frame_count(scene.camera.fps, scene.animation_checkpoints[target]["run_time"])
     window = min(count, warmups + samples)
@@ -376,7 +376,7 @@ def reduce_python_by_checkpoint(frames):
 
 
 def run_python(args):
-    from manimstudio.web.geometry import _jsonable
+    from manimcanvas.web.geometry import _jsonable
 
     instrument = Instrument()
     with ExitStack() as stack:
@@ -403,7 +403,7 @@ def run_python(args):
 
 
 def page_tree(revision, into):
-    """The page of ``revision`` (its manimstudio/web/static: webgpu.js, the WGSL
+    """The page of ``revision`` (its manimcanvas/web/static: webgpu.js, the WGSL
     and renderer_selection.js) with this tree's replay harness and fake
     device beside it, laid out as the harness expects, under ``into``.
     Returns the harness to run and the revision's commit."""
@@ -411,7 +411,7 @@ def page_tree(revision, into):
                             check=True).stdout.strip()
     # Revisions before a rename have the same assets under the package's
     # name then. Extract whichever tree where the replay harness expects it.
-    source = next(path for path in (PAGE, "manims/web/static", "maniml/web/static")
+    source = next(path for path in (PAGE, "manimstudio/web/static", "manims/web/static", "maniml/web/static")
                   if subprocess.run(["git", "cat-file", "-e", f"{commit}:{path}"], cwd=ROOT,
                                     stderr=subprocess.DEVNULL).returncode == 0)
     archive = subprocess.run(["git", "archive", f"--prefix={PAGE}/", f"{commit}:{source}"],

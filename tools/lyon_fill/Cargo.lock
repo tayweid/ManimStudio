@@ -68,7 +68,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "manimstudio-lyon-fill"
+name = "manimcanvas-lyon-fill"
 version = "0.1.0"
 dependencies = [
  "lyon_tessellation",

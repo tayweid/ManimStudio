@@ -7,8 +7,8 @@ import unittest
 
 import numpy as np
 
-from manimstudio.web.border_geometry import _border_density, border_step_counts, emit_border_triangles
-from manimstudio.web.geometry import SURFACE_DTYPE
+from manimcanvas.web.border_geometry import _border_density, border_step_counts, emit_border_triangles
+from manimcanvas.web.geometry import SURFACE_DTYPE
 from tests.test_border_geometry import DTYPE, UNIFORMS, segment
 
 
@@ -56,7 +56,7 @@ class BorderComputePixels(unittest.TestCase):
         import wgpu
         cls.wgpu = wgpu
         cls.device = wgpu.gpu.request_adapter_sync(power_preference="high-performance").request_device_sync()
-        directory = Path(__file__).parents[1] / "manimstudio/web/static/wgsl"
+        directory = Path(__file__).parents[1] / "manimcanvas/web/static/wgsl"
         shader = cls.device.create_shader_module(code="\n".join(
             (directory / name).read_text() for name in ("common.wgsl", "border_compute.wgsl")))
         cls.pipeline = cls.device.create_compute_pipeline(layout="auto", compute={"module": shader, "entry_point": "cs_main"})
@@ -67,7 +67,7 @@ class BorderComputePixels(unittest.TestCase):
 
     def dispatch(self, records, uniforms, *, normal_offset=True, curve_offset=0, count=None, output_base=0,
                  capacity=64):
-        from manimstudio.web.wgpu_renderer import pack_uniforms
+        from manimcanvas.web.wgpu_renderer import pack_uniforms
         wgpu, device = self.wgpu, self.device
         count = len(records) - curve_offset if count is None else count
         buffers = []

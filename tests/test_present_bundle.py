@@ -17,7 +17,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from manimstudio.web.present_bundle import build_meta, write_pausepoints
+from manimcanvas.web.present_bundle import build_meta, write_pausepoints
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -84,7 +84,7 @@ class PresentBundleTests(unittest.TestCase):
     the cache, never part of it."""
 
     def test_bundle_is_complete_and_standalone(self):
-        from manimstudio.web.present_bundle import write_present_bundle
+        from manimcanvas.web.present_bundle import write_present_bundle
 
         with tempfile.TemporaryDirectory() as d:
             scene = stub_scene(d)
@@ -112,7 +112,7 @@ class PresentBundleTests(unittest.TestCase):
                           (dest / "index.html").read_text())
 
     def test_republish_replaces_atomically(self):
-        from manimstudio.web.present_bundle import write_present_bundle
+        from manimcanvas.web.present_bundle import write_present_bundle
 
         with tempfile.TemporaryDirectory() as d:
             scene = stub_scene(d)
@@ -129,7 +129,7 @@ class PresentBundleTests(unittest.TestCase):
                              "a republish must be a clean replacement")
 
     def test_consume_movie_leaves_only_the_bundle(self):
-        from manimstudio.web.present_bundle import write_present_bundle
+        from manimcanvas.web.present_bundle import write_present_bundle
 
         with tempfile.TemporaryDirectory() as d:
             scene = stub_scene(d)
@@ -147,7 +147,7 @@ class PresentBundleTests(unittest.TestCase):
             self.assertEqual((dest / "scene.mp4").read_bytes(), b"movie")
 
     def test_missing_movie_is_an_error(self):
-        from manimstudio.web.present_bundle import write_present_bundle
+        from manimcanvas.web.present_bundle import write_present_bundle
 
         with tempfile.TemporaryDirectory() as d:
             scene = stub_scene(d)
@@ -176,7 +176,7 @@ class PresentationSourcesTests(unittest.TestCase):
         return scene, media
 
     def test_bundle_alone_is_a_complete_source(self):
-        from manimstudio.web.present_bundle import presentation_sources
+        from manimcanvas.web.present_bundle import presentation_sources
 
         with tempfile.TemporaryDirectory() as d:
             scene, media = self.make(d, bundle=True)
@@ -185,7 +185,7 @@ class PresentationSourcesTests(unittest.TestCase):
             self.assertEqual(movie, media / "FakeScene_present" / "scene.mp4")
 
     def test_newer_table_wins(self):
-        from manimstudio.web.present_bundle import presentation_sources
+        from manimcanvas.web.present_bundle import presentation_sources
 
         with tempfile.TemporaryDirectory() as d:
             scene, media = self.make(d, root=True, bundle=True)
@@ -201,7 +201,7 @@ class PresentationSourcesTests(unittest.TestCase):
             self.assertEqual(table, media / "FakeScene_present" / "present.json")
 
     def test_nothing_rendered_falls_back_to_root_paths(self):
-        from manimstudio.web.present_bundle import presentation_sources
+        from manimcanvas.web.present_bundle import presentation_sources
 
         with tempfile.TemporaryDirectory() as d:
             scene, media = self.make(d)
@@ -210,7 +210,7 @@ class PresentationSourcesTests(unittest.TestCase):
             self.assertEqual(movie, media / "FakeScene.mp4")
 
     def test_table_without_movie_is_not_a_source(self):
-        from manimstudio.web.present_bundle import presentation_sources
+        from manimcanvas.web.present_bundle import presentation_sources
 
         with tempfile.TemporaryDirectory() as d:
             scene, media = self.make(d, root=True, bundle=True)
@@ -248,7 +248,7 @@ class RenderAlignmentE2E(unittest.TestCase):
         with open(scene_path, "w") as f:
             f.write(RENDER_SCENE)
         result = subprocess.run(
-            [sys.executable, "-m", "manimstudio", scene_path, "Tiny",
+            [sys.executable, "-m", "manimcanvas", scene_path, "Tiny",
              "--render", "--export-checkpoints"],
             cwd=cls.tmpdir.name,
             env={**os.environ, "PYTHONPATH": REPO_ROOT},
@@ -321,7 +321,7 @@ class TransparentRenderE2E(unittest.TestCase):
         with open(scene_path, "w") as f:
             f.write(RENDER_SCENE)
         result = subprocess.run(
-            [sys.executable, "-m", "manimstudio", scene_path, "Tiny",
+            [sys.executable, "-m", "manimcanvas", scene_path, "Tiny",
              "--render", "--export-checkpoints", "--transparent"],
             cwd=cls.tmpdir.name,
             env={**os.environ, "PYTHONPATH": REPO_ROOT},
@@ -378,7 +378,7 @@ class TransparentRenderE2E(unittest.TestCase):
         for flags in ([], ["--present"], ["--export-present"], ["--render", "--export-present"]):
             with self.subTest(flags=flags):
                 result = subprocess.run(
-                    [sys.executable, "-m", "manimstudio", scene_path, "Tiny",
+                    [sys.executable, "-m", "manimcanvas", scene_path, "Tiny",
                      "--transparent", *flags],
                     cwd=self.tmpdir.name,
                     env={**os.environ, "PYTHONPATH": REPO_ROOT},
@@ -411,7 +411,7 @@ class PrintStillsE2E(unittest.TestCase):
         with open(cls.scene_path, "w") as f:
             f.write(PRINT_SCENE)
         result = subprocess.run(
-            [sys.executable, "-m", "manimstudio", cls.scene_path, "Paper",
+            [sys.executable, "-m", "manimcanvas", cls.scene_path, "Paper",
              "--export-checkpoints", "--print"],
             cwd=cls.tmpdir.name,
             env={**os.environ, "PYTHONPATH": REPO_ROOT},
@@ -447,7 +447,7 @@ class PrintStillsE2E(unittest.TestCase):
                       ["--present"]):
             with self.subTest(flags=flags):
                 result = subprocess.run(
-                    [sys.executable, "-m", "manimstudio", self.scene_path, "Paper",
+                    [sys.executable, "-m", "manimcanvas", self.scene_path, "Paper",
                      "--print", *flags],
                     cwd=self.tmpdir.name,
                     env={**os.environ, "PYTHONPATH": REPO_ROOT},

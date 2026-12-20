@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from manimstudio import Square, VGroup
+from manimcanvas import Square, VGroup
 from tests.winding_reference_geometry import parse_geometry_message, serialize_scene
 from tests.winding_reference_renderer import WgpuRenderer
 from tests.test_fill_bounds import _wordmark

@@ -16,23 +16,23 @@ from unittest.mock import patch
 
 import numpy as np
 
-from manimstudio.constants import BLUE, GREEN, RED, RIGHT, UP, YELLOW
-from manimstudio.mobject.geometry import Annulus, Circle, Square
-from manimstudio.mobject.types.vectorized_mobject import VMobject
-from manimstudio.web.border_geometry import BorderSource, _border_density
-from manimstudio.web.generated_geometry import serialize_generated_frame
-from manimstudio.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
-from manimstudio.web.gpu_border_geometry import pack_source
-from manimstudio.web.gpu_program_geometry import (
+from manimcanvas.constants import BLUE, GREEN, RED, RIGHT, UP, YELLOW
+from manimcanvas.mobject.geometry import Annulus, Circle, Square
+from manimcanvas.mobject.types.vectorized_mobject import VMobject
+from manimcanvas.web.border_geometry import BorderSource, _border_density
+from manimcanvas.web.generated_geometry import serialize_generated_frame
+from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+from manimcanvas.web.gpu_border_geometry import pack_source
+from manimcanvas.web.gpu_program_geometry import (
     GEOMETRY_FLOATS, PAINT_FLOATS, join_rows, rows_hash, rows_key, split_rows,
 )
-from manimstudio.web import triangle_scene
-from manimstudio.web.triangle_geometry import LyonFillTessellator
-from manimstudio.web.triangle_scene import TriangleMeshCache, UnsupportedPrototype, prepare_triangle_frame
+from manimcanvas.web import triangle_scene
+from manimcanvas.web.triangle_geometry import LyonFillTessellator
+from manimcanvas.web.triangle_scene import TriangleMeshCache, UnsupportedPrototype, prepare_triangle_frame
 from tests.renderer_fixtures import build_scene, closed_contours, renderer_cases
 
 HAVE_LYON = bool(os.environ.get("MANIMS_LYON_LIBRARY"))
-no_mesh = patch("manimstudio.web.triangle_scene._generate_mesh",
+no_mesh = patch("manimcanvas.web.triangle_scene._generate_mesh",
                 side_effect=AssertionError("the patch fill generated a mesh"))
 # The words of a curve record the border stage and the patch fill read. The
 # rest are the three rows' fill colours, which pack_source writes as
@@ -252,11 +252,11 @@ class PatchRowsPreparation(unittest.TestCase):
             _prepare(build_scene(bent), TriangleMeshCache(), patch_rows=True)
         # A tilted plane is fitted, and accepted.
         tilted = Square(fill_color=RED, fill_opacity=1).rotate(.7, axis=RIGHT)
-        with patch("manimstudio.web.triangle_scene.planar_coordinates", wraps=triangle_scene.planar_coordinates) as fitted:
+        with patch("manimcanvas.web.triangle_scene.planar_coordinates", wraps=triangle_scene.planar_coordinates) as fitted:
             _prepare(build_scene(tilted), TriangleMeshCache(), patch_rows=True)
         self.assertEqual(fitted.call_count, 1)
         # A path in one z is in that plane: nothing to fit.
-        with patch("manimstudio.web.triangle_scene.planar_coordinates",
+        with patch("manimcanvas.web.triangle_scene.planar_coordinates",
                    side_effect=AssertionError("fitted a flat path")):
             _prepare(build_scene(Square(fill_color=RED, fill_opacity=1)), TriangleMeshCache(), patch_rows=True)
 
@@ -536,7 +536,7 @@ class RowFinalizePlan(unittest.TestCase):
         return [(f"g{k}", geometry, f"p{k}", paint, curves, 0) for k in (1, 2)]
 
     def cases(self):
-        from manimstudio.web import gpu_program_geometry as programs
+        from manimcanvas.web import gpu_program_geometry as programs
         rng = np.random.default_rng(58)
         mixed = []
         for index in range(60):
@@ -636,7 +636,7 @@ class PatchRowsPixels(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from manimstudio.web.wgpu_renderer import WgpuRenderer
+        from manimcanvas.web.wgpu_renderer import WgpuRenderer
         cls.drivers = (WgpuRenderer(), WgpuRenderer())
         _prepare.tessellator = LyonFillTessellator()
 
@@ -728,8 +728,8 @@ class RowFinalizeInSeveralDispatches(unittest.TestCase):
              lambda scene: scene.mobjects[-1].set_color_by_gradient(BLUE, RED))
 
     def frames(self, rows, budget=None):
-        from manimstudio.web import gpu_program_geometry as programs
-        from manimstudio.web.wgpu_renderer import WgpuRenderer
+        from manimcanvas.web import gpu_program_geometry as programs
+        from manimcanvas.web.wgpu_renderer import WgpuRenderer
         _prepare.tessellator = LyonFillTessellator()
         driver, cache, wire, scene = WgpuRenderer(), TriangleMeshCache(), GeometryCache(), self.scene()
         plans, finalize = [], driver._finalize_rows
@@ -802,8 +802,8 @@ class RowTableKernel(unittest.TestCase):
     def test_the_table_kernel_writes_the_program_kernel_words(self):
         import struct
         import wgpu
-        from manimstudio.web.wgpu_renderer import WgpuRenderer
-        from manimstudio.web import gpu_program_geometry as programs
+        from manimcanvas.web.wgpu_renderer import WgpuRenderer
+        from manimcanvas.web import gpu_program_geometry as programs
         renderer = WgpuRenderer()
         device = renderer.device
         try:
@@ -865,7 +865,7 @@ class RowTableKernel(unittest.TestCase):
 
 
 def programs_dispatch(curves):
-    from manimstudio.web.gpu_net_geometry import dispatch_shape
+    from manimcanvas.web.gpu_net_geometry import dispatch_shape
     return dispatch_shape(-(-curves // 64), 65535)
 
 

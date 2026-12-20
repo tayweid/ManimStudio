@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
-from manimstudio.utils import file_ops
+from manimcanvas.utils import file_ops
 
 
 class QuietThreadingHTTPServer(ThreadingHTTPServer):

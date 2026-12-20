@@ -135,7 +135,7 @@ dist/
 # Ignore the built dependencies
 third_party/*
 
-# manimstudio
+# manimcanvas
 *.egg-info/
 media/
 

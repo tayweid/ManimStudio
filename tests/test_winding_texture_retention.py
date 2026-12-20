@@ -7,8 +7,8 @@ from unittest.mock import Mock, patch
 
 from PIL import Image
 
-from manimstudio import ImageMobject, Scene
-from manimstudio.web import geometry
+from manimcanvas import ImageMobject, Scene
+from manimcanvas.web import geometry
 
 
 class WindingTextureRetention(unittest.TestCase):
@@ -33,7 +33,7 @@ class WindingTextureRetention(unittest.TestCase):
         # Image-only frames need no tessellation; fail if that ever changes.
         helper = Mock()
         helper.tessellate.side_effect = AssertionError("image tessellation")
-        with patch("manimstudio.web.triangle_geometry.LyonFillTessellator", return_value=helper):
+        with patch("manimcanvas.web.triangle_geometry.LyonFillTessellator", return_value=helper):
             return geometry.parse_geometry_message(geometry.serialize_scene(scene, cache, renderer=mode))
 
     def test_image_edit_is_transmitted_by_both_renderer_modes(self):
@@ -85,7 +85,7 @@ class WindingTextureRetention(unittest.TestCase):
             scene, cache = self.scene(path), geometry.GeometryCache()
             cache.renderer = "winding"
             cache.sent = {"previous-frame"}
-            with patch("manimstudio.web.winding_geometry.json.dumps", side_effect=ValueError("encode failure")):
+            with patch("manimcanvas.web.winding_geometry.json.dumps", side_effect=ValueError("encode failure")):
                 with self.assertRaisesRegex(ValueError, "encode failure"):
                     self.encode(scene, cache, "winding")
             self.assertEqual(cache.sent, {"previous-frame"})

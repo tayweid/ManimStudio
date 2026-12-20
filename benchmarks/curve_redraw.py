@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-from manimstudio import Axes, Mobject, VGroup, VMobject, ValueTracker, always_redraw
+from manimcanvas import Axes, Mobject, VGroup, VMobject, ValueTracker, always_redraw
 
 
 def scalar_corners(mobject, points):

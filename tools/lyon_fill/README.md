@@ -16,22 +16,22 @@ directory belongs in the repository.
 Or by hand, from the repository root, with an existing Rust toolchain:
 
 ```sh
-CARGO_HOME=/private/tmp/manimstudio-triangle-cargo \
-CARGO_TARGET_DIR=/private/tmp/manimstudio-triangle-target \
+CARGO_HOME=/private/tmp/manimcanvas-triangle-cargo \
+CARGO_TARGET_DIR=/private/tmp/manimcanvas-triangle-target \
 cargo build --release --locked --manifest-path tools/lyon_fill/Cargo.toml
 ```
 
 The macOS output is
-`/private/tmp/manimstudio-triangle-target/release/libmanimstudio_lyon_fill.dylib`.
-Linux uses `libmanimstudio_lyon_fill.so`; Windows uses `manimstudio_lyon_fill.dll`.
+`/private/tmp/manimcanvas-triangle-target/release/libmanimcanvas_lyon_fill.dylib`.
+Linux uses `libmanimcanvas_lyon_fill.so`; Windows uses `manimcanvas_lyon_fill.dll`.
 Only the macOS arm64 build has been exercised for A0. Set `CARGO_HOME` and
 `CARGO_TARGET_DIR` to suitable scratch directories on other systems.
 
 ```python
 import numpy as np
-from manimstudio.web.triangle_geometry import LyonFillTessellator
+from manimcanvas.web.triangle_geometry import LyonFillTessellator
 
-tessellator = LyonFillTessellator("/path/to/libmanimstudio_lyon_fill.dylib")
+tessellator = LyonFillTessellator("/path/to/libmanimcanvas_lyon_fill.dylib")
 # Manim's anchor, handle, anchor representation, in a chosen 2D space.
 path = np.array([[0, 0], [1, 2], [2, 0]], dtype=np.float32)
 mesh = tessellator.tessellate([path], tolerance=0.01)
@@ -40,7 +40,7 @@ mesh = tessellator.tessellate([path], tolerance=0.01)
 ```
 
 The loader uses an explicit constructor path, then `MANIMS_LYON_LIBRARY`,
-then a packaged `manimstudio_lyon_fill*.so`, `.pyd`, or `.dylib` beside the Python
+then a packaged `manimcanvas_lyon_fill*.so`, `.pyd`, or `.dylib` beside the Python
 adapter, in that order. Python/ABI extension suffixes are accepted. Multiple
 packaged candidates fail explicitly rather than picking an arbitrary binary.
 Nothing builds or downloads automatically at Python import time. The helper
@@ -53,8 +53,8 @@ and always frees the native allocation before returning.
 Run the isolated checks using the existing project Python environment:
 
 ```sh
-MANIMS_LYON_LIBRARY=/private/tmp/manimstudio-triangle-target/release/libmanimstudio_lyon_fill.dylib \
-MPLCONFIGDIR=/private/tmp/manimstudio-triangle-mpl \
+MANIMS_LYON_LIBRARY=/private/tmp/manimcanvas-triangle-target/release/libmanimcanvas_lyon_fill.dylib \
+MPLCONFIGDIR=/private/tmp/manimcanvas-triangle-mpl \
 python -m unittest tests.test_triangle_geometry
 ```
 

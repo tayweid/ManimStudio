@@ -160,8 +160,8 @@ class Variants(unittest.TestCase):
         # pin MANIMS_RETAINED_FRAME to 0 whatever the environment says,
         # unless told otherwise, and hand the environment back.
         from benchmarks import paint_retention
-        from manimstudio.mobject.geometry import Square
-        from manimstudio.web import geometry
+        from manimcanvas.mobject.geometry import Square
+        from manimcanvas.web import geometry
         from tests.renderer_fixtures import build_scene
 
         samplers = {"gpu_borders": lambda scene, cache, stages, retained: gpu_borders.sample(
@@ -190,9 +190,9 @@ class Variants(unittest.TestCase):
         # their other switches pinned, whatever the defaults or the
         # environment say; patch_fill's records packed, as B5.4 measured
         # them, whatever the patch source's default (rows since B5.6).
-        from manimstudio.mobject.geometry import Square
-        from manimstudio.utils import programs
-        from manimstudio.web import geometry
+        from manimcanvas.mobject.geometry import Square
+        from manimcanvas.utils import programs
+        from manimcanvas.web import geometry
         from tests.renderer_fixtures import build_scene
 
         expected = {"gpu_border": ("gpu", "meshes", "grids", "off", "records"),
@@ -222,9 +222,9 @@ class Variants(unittest.TestCase):
         # selection's is (B5.6: rows); phase_b_retained_records is the same
         # with its records packed, the Phase B B6 measured. All three run
         # the retained frame.
-        from manimstudio.mobject.geometry import Square
-        from manimstudio.utils import programs
-        from manimstudio.web import geometry
+        from manimcanvas.mobject.geometry import Square
+        from manimcanvas.utils import programs
+        from manimcanvas.web import geometry
         from tests.renderer_fixtures import build_scene
 
         for defaults in (("meshes", "grids", "off", "records"), ("patches", "nets", "strokes", "rows")):
@@ -261,8 +261,8 @@ class Variants(unittest.TestCase):
     def test_the_stage_observer_stands_in_for_the_recorder(self):
         # The harnesses put a StageObserver where the serializer reads its
         # recorder, the retained frame's gauge among what it reads.
-        from manimstudio.mobject.geometry import Square
-        from manimstudio.web import geometry
+        from manimcanvas.mobject.geometry import Square
+        from manimcanvas.web import geometry
         from tests.renderer_fixtures import build_scene
 
         stages, cache = StageObserver(), geometry.GeometryCache()
@@ -406,7 +406,7 @@ class Measure(unittest.TestCase):
 
 
 PLAY_SCENE = textwrap.dedent('''\
-    from manimstudio import *
+    from manimcanvas import *
 
     class PlayScene(Scene):
         def construct(self):
@@ -542,7 +542,7 @@ class PlayFrames(unittest.TestCase):
         # without programs, and a play's pixel pairs compare the two
         # replays' same frames. The program replay reads no points (the
         # source check would materialize what the variant draws).
-        from manimstudio.utils import programs
+        from manimcanvas.utils import programs
 
         scene = self.scene
         seen = []
@@ -585,7 +585,7 @@ class PlayFrames(unittest.TestCase):
         # page on the Default renderer would record them: with the default
         # "off" they share the run's replay, and a default that flips has
         # them replay under it, in a replay of their own.
-        from manimstudio.utils import programs
+        from manimcanvas.utils import programs
 
         scene = self.scene
         variants = ("gpu_border", "default")

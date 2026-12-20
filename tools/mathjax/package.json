@@ -1,5 +1,5 @@
 {
-  "name": "manimstudio-mathjax-build",
+  "name": "manimcanvas-mathjax-build",
   "private": true,
   "scripts": {
     "build": "node build.mjs"

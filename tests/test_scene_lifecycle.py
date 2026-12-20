@@ -4,12 +4,12 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import MagicMock, call, patch
 
-from manimstudio.scene.scene import Scene
-from manimstudio.web.export import record_scene
+from manimcanvas.scene.scene import Scene
+from manimcanvas.web.export import record_scene
 
 
 class PacingClockTests(unittest.TestCase):
-    @patch("manimstudio.scene.scene.time.monotonic", return_value=250.0)
+    @patch("manimcanvas.scene.scene.time.monotonic", return_value=250.0)
     def test_restore_rebases_pacing_on_restored_scene_time(self, monotonic):
         """A restore can move scene time backward or forward; neither
         direction may leak into the next wall-clock sleep deadline."""
@@ -100,7 +100,7 @@ class MobjectListTransactionTests(unittest.TestCase):
 
 
 class SceneRunLifecycleTests(unittest.TestCase):
-    @patch("manimstudio.scene.scene.time.sleep")
+    @patch("manimcanvas.scene.scene.time.sleep")
     def test_web_interaction_pauses_without_clients(self, sleep):
         scene = Scene.__new__(Scene)
         scene.window = object()
@@ -130,7 +130,7 @@ class SceneRunLifecycleTests(unittest.TestCase):
         scene.file_writer.begin.assert_called_once_with()
         scene._tear_down_resources.assert_called_once_with(abort=True)
 
-    @patch("manimstudio.scene.scene.log.exception")
+    @patch("manimcanvas.scene.scene.log.exception")
     def test_cleanup_error_does_not_mask_scene_error(self, log_exception):
         scene = Scene.__new__(Scene)
         scene.file_writer = MagicMock()
@@ -162,7 +162,7 @@ class SceneRunLifecycleTests(unittest.TestCase):
         self.assertIsNone(scene._file_watcher)
         self.assertIsNone(scene.window)
 
-    @patch("manimstudio.scene.checkpoints.traceback.print_exc")
+    @patch("manimcanvas.scene.checkpoints.traceback.print_exc")
     def test_render_mode_propagates_animation_error(self, _print_exc):
         scene = self.scene_for_animation_error()
         scene._render_mode = True
@@ -170,7 +170,7 @@ class SceneRunLifecycleTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "animation failed"):
             scene.run_next_animation()
 
-    @patch("manimstudio.scene.checkpoints.traceback.print_exc")
+    @patch("manimcanvas.scene.checkpoints.traceback.print_exc")
     def test_interactive_mode_keeps_last_checkpoint_after_error(self, _print_exc):
         scene = self.scene_for_animation_error()
 
@@ -237,7 +237,7 @@ class LiveSoundTests(unittest.TestCase):
         scene._web_viewer = None
         return scene
 
-    @patch("manimstudio.scene.scene.play_sound")
+    @patch("manimcanvas.scene.scene.play_sound")
     def test_window_mode_plays_live(self, play_sound):
         scene = self.sounding_scene()
         scene.window = object()
@@ -245,7 +245,7 @@ class LiveSoundTests(unittest.TestCase):
         play_sound.assert_called_once_with("click.wav")
         scene.file_writer.add_sound.assert_called_once()
 
-    @patch("manimstudio.scene.scene.play_sound")
+    @patch("manimcanvas.scene.scene.play_sound")
     def test_web_viewer_plays_only_with_a_client(self, play_sound):
         scene = self.sounding_scene()
         scene.window = scene._web_viewer = MagicMock()
@@ -258,7 +258,7 @@ class LiveSoundTests(unittest.TestCase):
         scene.add_sound("click.wav")
         play_sound.assert_not_called()
 
-    @patch("manimstudio.scene.scene.play_sound")
+    @patch("manimcanvas.scene.scene.play_sound")
     def test_export_recorder_and_headless_stay_silent(self, play_sound):
         scene = self.sounding_scene()
         scene.window = scene._web_viewer = SimpleNamespace()  # no has_clients
@@ -270,7 +270,7 @@ class LiveSoundTests(unittest.TestCase):
         play_sound.assert_not_called()
         scene.file_writer.add_sound.assert_called_once()
 
-    @patch("manimstudio.scene.scene.play_sound")
+    @patch("manimcanvas.scene.scene.play_sound")
     def test_fast_forwards_stay_silent(self, play_sound):
         scene = self.sounding_scene()
         scene.window = object()
@@ -351,7 +351,7 @@ class LoopPauseTests(unittest.TestCase):
         inside the running exec: like an arrow it is recorded, and the
         lap's end applies it from the pausepoint. Between laps it is the
         jump it always is."""
-        from manimstudio.event_constants import WindowKeys
+        from manimcanvas.event_constants import WindowKeys
 
         scene = self.parked_scene()
         scene._jump_to_start = MagicMock()

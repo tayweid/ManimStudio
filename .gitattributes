@@ -7,6 +7,6 @@
 *.png binary
 *.ttf binary
 *.wav binary
-manimstudio/fonts/mathjax/tex-svg.js -diff linguist-generated=true
+manimcanvas/fonts/mathjax/tex-svg.js -diff linguist-generated=true
 
 manim/grpc/gen/** linguist-generated=true

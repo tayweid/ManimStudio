@@ -1,4 +1,4 @@
-"""Validate the manimstudio wheel: one, for every platform, with no compiled code."""
+"""Validate the manimcanvas wheel: one, for every platform, with no compiled code."""
 
 from __future__ import annotations
 
@@ -20,77 +20,77 @@ from packaging.utils import InvalidWheelFilename, canonicalize_name, parse_wheel
 
 
 GRAPHICS_ASSETS = {
-    "manimstudio/__init__.py",
-    "manimstudio/default_config.yml",
-    "manimstudio/tex_templates.yml",
-    "manimstudio/event_constants.py",
-    "manimstudio/event_handler/event_dispatcher.py",
-    "manimstudio/mobject/mobject.py",
-    "manimstudio/mobject/svg/portable_math.py",
-    "manimstudio/mobject/svg/portable_text.py",
-    "manimstudio/plotting/model.py",
-    "manimstudio/plotting/plot.py",
-    "manimstudio/stills.py",
-    "manimstudio/utils/safe_text_cache.py",
-    "manimstudio/fonts/README.txt",
-    "manimstudio/fonts/STIXTwoMath-Regular.ttf",
-    "manimstudio/fonts/STIXTwoMath-LICENSE.txt",
-    "manimstudio/fonts/mathjax/tex-svg.js",
-    "manimstudio/fonts/mathjax/LICENSE.txt",
-    "manimstudio/fonts/mathjax/NOTICE.txt",
-    "manimstudio/fonts/Tinos-LICENSE.txt",
-    "manimstudio/fonts/GoMono-LICENSE.txt",
-    "manimstudio/fonts/Tinos-Regular.ttf",
-    "manimstudio/fonts/Tinos-Italic.ttf",
-    "manimstudio/fonts/Tinos-Bold.ttf",
-    "manimstudio/fonts/Tinos-BoldItalic.ttf",
-    "manimstudio/fonts/GoMono-Regular.ttf",
-    "manimstudio/fonts/GoMono-Regular-Italic.ttf",
-    "manimstudio/fonts/GoMono-Bold.ttf",
-    "manimstudio/fonts/GoMono-Bold-Italic.ttf",
+    "manimcanvas/__init__.py",
+    "manimcanvas/default_config.yml",
+    "manimcanvas/tex_templates.yml",
+    "manimcanvas/event_constants.py",
+    "manimcanvas/event_handler/event_dispatcher.py",
+    "manimcanvas/mobject/mobject.py",
+    "manimcanvas/mobject/svg/portable_math.py",
+    "manimcanvas/mobject/svg/portable_text.py",
+    "manimcanvas/plotting/model.py",
+    "manimcanvas/plotting/plot.py",
+    "manimcanvas/stills.py",
+    "manimcanvas/utils/safe_text_cache.py",
+    "manimcanvas/fonts/README.txt",
+    "manimcanvas/fonts/STIXTwoMath-Regular.ttf",
+    "manimcanvas/fonts/STIXTwoMath-LICENSE.txt",
+    "manimcanvas/fonts/mathjax/tex-svg.js",
+    "manimcanvas/fonts/mathjax/LICENSE.txt",
+    "manimcanvas/fonts/mathjax/NOTICE.txt",
+    "manimcanvas/fonts/Tinos-LICENSE.txt",
+    "manimcanvas/fonts/GoMono-LICENSE.txt",
+    "manimcanvas/fonts/Tinos-Regular.ttf",
+    "manimcanvas/fonts/Tinos-Italic.ttf",
+    "manimcanvas/fonts/Tinos-Bold.ttf",
+    "manimcanvas/fonts/Tinos-BoldItalic.ttf",
+    "manimcanvas/fonts/GoMono-Regular.ttf",
+    "manimcanvas/fonts/GoMono-Regular-Italic.ttf",
+    "manimcanvas/fonts/GoMono-Bold.ttf",
+    "manimcanvas/fonts/GoMono-Bold-Italic.ttf",
 }
 
 # The frontend must ship with the matching engine, down to its shaders.
 STUDIO_ASSETS = {
-    "manimstudio/__main__.py",
-    "manimstudio/compatibility.py",
-    "manimstudio/desktop.py",
-    "manimstudio/environment.py",
-    "manimstudio/animation/animation.py",
-    "manimstudio/camera/camera.py",
-    "manimstudio/scene/scene.py",
-    "manimstudio/web/static/app.html",
-    "manimstudio/web/static/shell.css",
-    "manimstudio/web/static/viewer.html",
+    "manimcanvas/__main__.py",
+    "manimcanvas/compatibility.py",
+    "manimcanvas/desktop.py",
+    "manimcanvas/environment.py",
+    "manimcanvas/animation/animation.py",
+    "manimcanvas/camera/camera.py",
+    "manimcanvas/scene/scene.py",
+    "manimcanvas/web/static/app.html",
+    "manimcanvas/web/static/shell.css",
+    "manimcanvas/web/static/viewer.html",
     # The bar both pages share: its menus, the folder, the update tile.
-    "manimstudio/web/static/bar.js",
-    "manimstudio/web/static/player.html",
-    "manimstudio/web/static/player.js",
-    "manimstudio/web/static/geometry_recording.js",
-    "manimstudio/web/static/webgpu.js",
-    "manimstudio/web/static/winding_webgpu.js",
-    "manimstudio/web/static/renderer_selection.js",
-    "manimstudio/web/winding_geometry.py",
-    "manimstudio/web/border_geometry.py",
-    "manimstudio/web/fill_paint.py",
-    "manimstudio/web/static/wgsl/paint.wgsl",
-    "manimstudio/web/static/wgsl/border_compute.wgsl",
-    "manimstudio/web/gpu_border_geometry.py",
-    "manimstudio/web/static/wgsl/resolve2.wgsl",
-    "manimstudio/web/generated_geometry.py",
-    "manimstudio/web/triangle_scene.py",
-    "manimstudio/web/triangle_geometry.py",
-    "manimstudio/web/wgpu_renderer.py",
+    "manimcanvas/web/static/bar.js",
+    "manimcanvas/web/static/player.html",
+    "manimcanvas/web/static/player.js",
+    "manimcanvas/web/static/geometry_recording.js",
+    "manimcanvas/web/static/webgpu.js",
+    "manimcanvas/web/static/winding_webgpu.js",
+    "manimcanvas/web/static/renderer_selection.js",
+    "manimcanvas/web/winding_geometry.py",
+    "manimcanvas/web/border_geometry.py",
+    "manimcanvas/web/fill_paint.py",
+    "manimcanvas/web/static/wgsl/paint.wgsl",
+    "manimcanvas/web/static/wgsl/border_compute.wgsl",
+    "manimcanvas/web/gpu_border_geometry.py",
+    "manimcanvas/web/static/wgsl/resolve2.wgsl",
+    "manimcanvas/web/generated_geometry.py",
+    "manimcanvas/web/triangle_scene.py",
+    "manimcanvas/web/triangle_geometry.py",
+    "manimcanvas/web/wgpu_renderer.py",
     # sw.js is the kill switch for the worker the engine served until
     # 2026-10-01: a browser that installed it keeps running it until a
     # worker at the same URL retires it, so the file must ship. The icons
     # are the page's favicon and the shell's app icon.
-    "manimstudio/web/static/sw.js",
-    "manimstudio/web/static/icons/manimstudio-192.png",
-    "manimstudio/web/static/icons/manimstudio-512.png",
+    "manimcanvas/web/static/sw.js",
+    "manimcanvas/web/static/icons/manimstudio-192.png",
+    "manimcanvas/web/static/icons/manimstudio-512.png",
 }
 STUDIO_ASSETS.update(
-    f"manimstudio/web/static/winding_wgsl/{name}.wgsl"
+    f"manimcanvas/web/static/winding_wgsl/{name}.wgsl"
     for name in ("common", "fill", "blit", "composite", "stroke",
                  "surface", "image", "texsurface", "dot")
 )
@@ -102,19 +102,19 @@ STUDIO_DEPS = {"pydub", "websockets", "wgpu", "mapbox-earcut", "manimpango"}
 LOCK = tomllib.loads((Path(__file__).resolve().parents[1] / "uv.lock").read_text())
 LOCKED = {p["name"]: p["version"] for p in LOCK["package"]}
 RETIRED_ASSETS = {
-    "manimstudio/web/static/gl.js",
+    "manimcanvas/web/static/gl.js",
     # The login agent and the installable page, retired 2026-10-01: a build/
     # tree setuptools reuses could ship them again.
-    "manimstudio/agent.py",
-    "manimstudio/web/static/manifest.webmanifest",
+    "manimcanvas/agent.py",
+    "manimcanvas/web/static/manifest.webmanifest",
 }
-RETIRED_PREFIXES = ("manimstudio/web/static/glsl/",)
+RETIRED_PREFIXES = ("manimcanvas/web/static/glsl/",)
 
 
 def check_dependencies(metadata: Message, kind: str) -> None:
     """Check what installers would resolve, including extras and environment markers."""
     extras = set(metadata.get_all("Provides-Extra", []))
-    if extras != {"animation"}:
+    if extras != {"studio"}:
         raise SystemExit(f"{kind}: unexpected public extras {sorted(extras)}")
     requirements = [Requirement(value) for value in metadata.get_all("Requires-Dist", [])]
     for req in requirements:
@@ -122,7 +122,7 @@ def check_dependencies(metadata: Message, kind: str) -> None:
         if name in {"quickjs-ng", "manimpango"}:
             if str(req.specifier) != "==" + LOCKED[name] or req.extras:
                 raise SystemExit(f"{kind}: expected {name}=={LOCKED[name]} to match the app lock")
-        if name == "manimstudio":
+        if name == "manimcanvas":
             raise SystemExit(f"{kind}: no extra names the package itself, found {req}")
 
     def check(expected: set[str], extra: str = "", python: str = "3.13", platform: str = "linux") -> None:
@@ -144,8 +144,8 @@ def check_dependencies(metadata: Message, kind: str) -> None:
     check(base)
     for python in ("3.13", "3.14"):
         check(GRAPHICS_DEPS, python=python, platform="emscripten")
-    check(base | STUDIO_DEPS, "animation", python="3.11")
-    check(base | STUDIO_DEPS | {"audioop-lts"}, "animation")
+    check(base | STUDIO_DEPS, "studio", python="3.11")
+    check(base | STUDIO_DEPS | {"audioop-lts"}, "studio")
 
 
 def check_wheel(path: Path) -> None:
@@ -155,10 +155,10 @@ def check_wheel(path: Path) -> None:
         raise SystemExit(str(exc)) from exc
     kinds = {(tag.interpreter, tag.abi) for tag in tags}
     platforms = {tag.platform for tag in tags}
-    if name != "manimstudio" or kinds != {("py3", "none")}:
+    if name != "manimcanvas" or kinds != {("py3", "none")}:
         raise SystemExit(f"unexpected distribution or tags: {path}")
     if platforms != {"any"}:
-        raise SystemExit(f"{path}: manimstudio ships one universal wheel, not a platform's")
+        raise SystemExit(f"{path}: manimcanvas ships one universal wheel, not a platform's")
     kind = "universal"
 
     with ZipFile(path) as wheel:
@@ -183,7 +183,7 @@ def check_wheel(path: Path) -> None:
         entries = ConfigParser()
         if info + "entry_points.txt" in names:
             entries.read_string(wheel.read(info + "entry_points.txt").decode())
-        expected = {cmd: "manimstudio.__main__:main" for cmd in ("manimstudio",)}
+        expected = {cmd: "manimcanvas.__main__:main" for cmd in ("manimcanvas",)}
         scripts = dict(entries["console_scripts"]) if "console_scripts" in entries else {}
         if scripts != expected:
             raise SystemExit(f"{path}: unexpected console scripts")
@@ -193,7 +193,7 @@ def check_wheel(path: Path) -> None:
         raise SystemExit(f"{path}: missing packaged assets {sorted(required - files)}")
     binaries = {n for n in files if n.endswith((".so", ".pyd", ".dylib", ".dll", ".wasm"))}
     required_licenses = {"LICENSE", "LICENSE.community"}
-    leaked = {n for n in files if not n.startswith("manimstudio/")}
+    leaked = {n for n in files if not n.startswith("manimcanvas/")}
     if binaries:
         raise SystemExit(f"{path}: the wheel carries no compiled code, found {sorted(binaries)}")
     leaked.update(n for n in files if n in RETIRED_ASSETS or n.startswith(RETIRED_PREFIXES))
@@ -216,10 +216,10 @@ class RejectDevelopmentImports(importlib.abc.MetaPathFinder):
             raise AssertionError("wheel capture imported development code: " + fullname)
 sys.meta_path.insert(0, RejectDevelopmentImports())
 sys.path.insert(0, str(root))
-import manimstudio
-from manimstudio import Camera, Circle, Scene
-from manimstudio.web import gpu_border_geometry, wgpu_renderer
-assert pathlib.Path(manimstudio.__file__).resolve().is_relative_to(root)
+import manimcanvas
+from manimcanvas import Camera, Circle, Scene
+from manimcanvas.web import gpu_border_geometry, wgpu_renderer
+assert pathlib.Path(manimcanvas.__file__).resolve().is_relative_to(root)
 assert pathlib.Path(gpu_border_geometry.__file__).resolve().is_relative_to(root)
 assert pathlib.Path(wgpu_renderer.__file__).resolve().is_relative_to(root)
 assert Scene.camera_class is Camera
@@ -253,7 +253,7 @@ finally:
 print("extracted wheel, default WebGPU (Phase B): borders, straight alpha and source retention OK")
 
 # The wheel carries no Lyon helper: a mesh fill says so instead of drawing.
-from manimstudio.web.triangle_geometry import TessellationError
+from manimcanvas.web.triangle_geometry import TessellationError
 os.environ["MANIMS_FILL"] = "meshes"
 meshes = Camera(resolution=(256, 144), background_opacity=0)
 try:
@@ -287,7 +287,7 @@ def main() -> None:
                 paths.add(path)
 
     if len(paths) != 1:
-        parser.error(f"expected exactly one manimstudio wheel, found {sorted(map(str, paths))}")
+        parser.error(f"expected exactly one manimcanvas wheel, found {sorted(map(str, paths))}")
     wheel_path = next(iter(paths))
     check_wheel(wheel_path)
 
@@ -296,7 +296,7 @@ def main() -> None:
         # inherited from the host.
         environment = {key: value for key, value in os.environ.items()
                        if not key.startswith("MANIMS_")}
-        with TemporaryDirectory(prefix="manimstudio-wheels-") as directory:
+        with TemporaryDirectory(prefix="manimcanvas-wheels-") as directory:
             with ZipFile(wheel_path) as wheel:
                 wheel.extractall(directory)
             subprocess.run([sys.executable, "-I", "-c", WGPU_CHECK, directory],

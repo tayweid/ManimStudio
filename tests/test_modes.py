@@ -9,10 +9,10 @@ import unittest
 
 import numpy as np
 
-from manimstudio.__main__ import load_scene_module
+from manimcanvas.__main__ import load_scene_module
 
 SCENE_SRC = textwrap.dedent('''\
-    from manimstudio import *
+    from manimcanvas import *
 
     class ModeScene(Scene):
         def construct(self):
@@ -163,7 +163,7 @@ class TestInspect(ModeSceneTest):
 
 
 HANDLE_SRC = textwrap.dedent('''\
-    from manimstudio import *
+    from manimcanvas import *
 
     class HandleScene(Scene):
         def construct(self):
@@ -196,7 +196,7 @@ class TestHandles(ModeSceneTest):
     constraint, report through on_drag, and are named on hover."""
 
     def make_handle_scene(self):
-        from manimstudio.event_constants import MouseButtons
+        from manimcanvas.event_constants import MouseButtons
         path = os.path.join(self.tmpdir.name, 'handle_scene.py')
         with open(path, 'w') as f:
             f.write(HANDLE_SRC)
@@ -299,7 +299,7 @@ class TestHandles(ModeSceneTest):
 
 
 ORBIT_SRC = textwrap.dedent('''\
-    from manimstudio import *
+    from manimcanvas import *
 
     class OrbitScene(ThreeDScene):
         def construct(self):
@@ -322,7 +322,7 @@ class TestOrbitGesture(ModeSceneTest):
         return scene
 
     def drag(self, scene, d_point, modifiers=0):
-        from manimstudio.event_constants import MouseButtons
+        from manimcanvas.event_constants import MouseButtons
         scene.on_mouse_drag(
             np.zeros(3), np.array(d_point, dtype=float),
             MouseButtons.LEFT, modifiers)
@@ -341,7 +341,7 @@ class TestOrbitGesture(ModeSceneTest):
         self.assertTrue(np.allclose(frame.get_center(), centre))
 
     def test_shift_drag_pans_instead(self):
-        from manimstudio.event_constants import WindowKeys
+        from manimcanvas.event_constants import WindowKeys
         scene = self.make_orbit_scene()
         frame = scene.frame
         angles = frame.get_euler_angles().copy()
@@ -357,7 +357,7 @@ class TestOrbitGesture(ModeSceneTest):
         self.assertTrue(np.allclose(scene.frame.get_center(), [-0.5, 0.0, 0.0]))
 
     def test_plain_press_leaves_mobjects_alone_and_alt_grabs(self):
-        from manimstudio.event_constants import MouseButtons, WindowKeys
+        from manimcanvas.event_constants import MouseButtons, WindowKeys
         scene = self.make_orbit_scene()
         scene.run_next_animation()
         scene.on_mouse_press(np.zeros(3), MouseButtons.LEFT, 0)
