@@ -75,10 +75,10 @@ fill meshes come from a small Rust helper; `python tools/lyon_fill/build.py`
 builds it for the tests (Rust 1.97.0 through [rustup](https://rustup.rs/)),
 and nothing else uses it.
 
-Phase A is the default for the browser, movie rendering and checkpoint
-images. The viewer's **Scene renderer** menu also offers **Original 2D**, so
-you can compare the old winding renderer at the same checkpoint while
-dogfooding. This choice affects the live viewer; exports use Phase A.
+One WebGPU renderer draws the browser viewer, movies and checkpoint
+images: fills, borders and surfaces are generated on the GPU (Phase B, the
+default since October 2026). Phase A, the mesh renderer it replaced, is
+kept as the test suite's comparison reference and is not shipped.
 See the [renderer contract and validation](docs/unified_triangle_renderer_phase_a.md).
 
 From a checkout, for development:

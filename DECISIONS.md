@@ -45,12 +45,12 @@ the same day found four Phase B faults against Phase A, which is the
 argument for keeping references and for keeping them out of the package.
 
 Nothing is left in its place: `manims/rendering` is gone.
-`econ0100/Part_B/Sim/scene_layers.py` still imports
-`maniml.rendering.shader_wrapper.VShaderWrapper` and patches its
-`render_fill` at import (a repair for the GL fill compositor), so the six
-episodes that import that helper (B3, B4, C1 to C4) do not load until the
-import and the patch are deleted there. Taylor: "remove the VShaderWrapper,
-i'll handle that stray import later."
+`econ0100/Part_B/Sim/scene_layers.py` imported
+`maniml.rendering.shader_wrapper.VShaderWrapper` and patched its
+`render_fill` at import (a repair for the GL fill compositor); that import
+and patch were deleted there the same day, and the six episodes that use
+the helper (B3, B4, C1 to C4) load and play. Taylor: "remove the
+VShaderWrapper, i'll handle that stray import later."
 
 Taylor: "ok i think dropping gl is fine maybe".
 

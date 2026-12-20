@@ -260,6 +260,19 @@ def differences(recorded, fresh):
     return lines
 
 
+# Phase A's bytes hold Lyon's mesh, whose float32 arithmetic goes through
+# the system's math library: on these cases its last bits differ between
+# macOS versions, with the same Rust and the same sources (Phase B's digests
+# of the same frames agree everywhere, so the points are the same). The
+# recording is CI's (macOS 15). Elsewhere these cases' Phase A digests are
+# not compared, and a local --record keeps CI's.
+MACHINE_DEPENDENT = {"annulus_hole", "gradient_curve", "rotated_plane", "run_cap", "scripted_sequence"}
+
+
+def on_recording_platform():
+    return bool(os.environ.get("CI"))
+
+
 class GoldenFile:
     """One JSON file of the pin: ``cases`` keyed by case name, each with
     its frames' digests and the ``input`` its bytes are a function of
@@ -282,12 +295,22 @@ class GoldenFile:
             test.skipTest(f"{case!r}'s source differs from the recording's "
                           f"({recorded['input']} vs {input}); the golden cannot be compared here")
         moved = differences(recorded["frames"], pin.frames)
+        local = case in MACHINE_DEPENDENT and not on_recording_platform()
+        if local:
+            moved = [line for line in moved if " phase_a: recorded " not in line]
         test.assertEqual(moved, [], f"{case!r} bytes moved from {self.path.name}:\n  " + "\n  ".join(moved))
 
     def record(self, case, entry):
         # Reread first: several tests share a file, each with its own
         # GoldenFile read when it began.
         self.cases = json.loads(self.path.read_text())["cases"] if self.path.exists() else {}
+        if case in MACHINE_DEPENDENT and not on_recording_platform():
+            # Keep the recording platform's Phase A digests (above).
+            kept = self.cases.get(case, {}).get("frames", {})
+            entry = {**entry, "frames": {
+                label: ({**digests, "phase_a": kept[label]["phase_a"]}
+                        if "phase_a" in kept.get(label, {}) else digests)
+                for label, digests in entry["frames"].items()}}
         self.cases[case] = entry
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(json.dumps({
