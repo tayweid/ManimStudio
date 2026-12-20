@@ -1174,6 +1174,10 @@ class Arrow(Line):
         return self
 
     def reset_points_around_ends(self) -> Self:
+        if not self.has_points():
+            # A Transform into a group leaves the arrow as the parent of
+            # the pieces, with no points of its own to rebuild from.
+            return self
         self.set_points_by_ends(
             self.get_start().copy(),
             self.get_end().copy(),

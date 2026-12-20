@@ -344,5 +344,20 @@ class ParametricCurveCornerTests(unittest.TestCase):
                     )
 
 
+class ArrowWithoutPoints(unittest.TestCase):
+    def test_an_arrow_morphed_into_a_group_still_scales(self):
+        from manims import Arrow, Circle, Square, Transform, LEFT, RIGHT
+
+        arrow = Arrow(LEFT, RIGHT)
+        morph = Transform(arrow, VGroup(Square(), Circle()))
+        morph.begin()
+        morph.interpolate(1)
+        morph.finish()
+        self.assertFalse(arrow.has_points())
+        width = arrow.get_width()
+        arrow.scale(1.5)
+        self.assertAlmostEqual(arrow.get_width(), 1.5 * width, places=5)
+
+
 if __name__ == "__main__":
     unittest.main()
