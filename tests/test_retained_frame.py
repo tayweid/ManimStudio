@@ -301,8 +301,7 @@ class GoldenFile:
         if moved and os.environ.get("GITHUB_ACTIONS"):
             # The run's annotations carry what this platform produced, so a
             # machine-dependent case can be recorded from a CI run.
-            now = ";".join(f"{label}={digests.get('phase_a')}" for label, digests in sorted(pin.frames.items()))
-            print(f"\n::error title=golden {case} phase_a::{now}", flush=True)
+            print(f"\n::error title=golden {case}::{'; '.join(moved)}", flush=True)
         test.assertEqual(moved, [], f"{case!r} bytes moved from {self.path.name}:\n  " + "\n  ".join(moved))
 
     def record(self, case, entry):
