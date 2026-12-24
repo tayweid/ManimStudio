@@ -227,9 +227,10 @@ class _PassTimestamps:
     compute passes run concurrently and finish out of order, so
     begin-to-end durations overlap and a pass can end before an earlier
     one. ``exclusive_ms`` is each pass's end past the latest end before it
-    (zero when it ended inside earlier work): non-negative, and adding up
-    to the frame; it attributes a contiguous run of one label, not a single
-    pass among concurrent ones."""
+    and its begin before the earliest begin before it (zero when it ran
+    inside earlier work): non-negative, and adding up to the frame; it
+    attributes a contiguous run of one label, not a single pass among
+    concurrent ones."""
 
     def __init__(self, device, period_ns, capacity=64):
         self.device = device
@@ -325,8 +326,12 @@ class _PassTimestamps:
             if latest_end is None:
                 first_begin, exclusive = begin, end - begin
             else:
-                # A pass Metal finished inside earlier work extended nothing.
-                exclusive = max(0, end - latest_end)
+                # What the pass added to the frame: nothing where Metal ran
+                # it inside earlier work, and what came before the first
+                # where it began one submitted later sooner (a border stage
+                # whose strips nothing draws holds nothing back).
+                exclusive = max(0, end - latest_end) + max(0, first_begin - begin)
+                first_begin = min(first_begin, begin)
             latest_end = end if latest_end is None else max(latest_end, end)
             passes.append({"label": label, "ms": (end - begin) * scale, "exclusive_ms": exclusive * scale})
         # readback_ms is the instrument's own cost, paid on this read after
@@ -2000,10 +2005,11 @@ class WgpuRenderer:
             rows, used_row_sources, used_row_outputs = self._prepare_rows(header, encoder, temporary, definitions)
             programs, used_program_sources, used_program_outputs, program_completed = self._prepare_programs(
                 header, encoder, temporary, definitions)
+            # Every program's, whatever a frame that failed left pending.
+            for program_output in programs.values():
+                program_output["state_pending"] = program_output["state"]
             for program_output, state in program_completed:
                 program_output["state_pending"] = state
-            for program_output in programs.values():
-                program_output.setdefault("state_pending", program_output["state"])
             # A row-sourced batch's records and instances reach the border
             # stage and the stroke draw as a program's do.
             programs.update(rows)
@@ -2052,6 +2058,8 @@ class WgpuRenderer:
                 resource["buffer"].destroy()
                 if "index_buffer" in resource:
                     resource["index_buffer"].destroy()
+                for index_buffer in resource.get("index_buffers", {}).values():
+                    index_buffer.destroy()
             for key in self._generated_uniforms.keys() - previous_uniforms:
                 self._generated_uniforms.pop(key)[0].destroy()
             raise

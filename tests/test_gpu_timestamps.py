@@ -500,5 +500,22 @@ class TimestampFrames(unittest.TestCase):
             renderer.close()
 
 
+@unittest.skipUnless(importlib.util.find_spec("wgpu"), "optional WebGPU dependency unavailable")
+class PassSpans(unittest.TestCase):
+    def test_a_frame_is_timed_from_its_earliest_pass(self):
+        # Metal begins a pass submitted later sooner where the first feeds
+        # it nothing (a border stage whose strips nothing draws).
+        from manimcanvas.web.wgpu_renderer import _PassTimestamps
+        ticks = np.array([500, 900, 100, 800, 600, 1000], dtype="<u8")   # begin and end, pass by pass
+        times = _PassTimestamps(SimpleNamespace(), 1e6)
+        times.passes = [("borders", 0, 0), ("out", 0, 2), ("resolve", 0, 4)]
+        times.spans, times._resolve = [0], lambda: None
+        times.staging_buffer = SimpleNamespace(map_sync=lambda mode: None, read_mapped=lambda: ticks, unmap=lambda: None)
+        read = times.read()
+        self.assertEqual([entry["ms"] for entry in read["passes"]], [400, 700, 400])
+        self.assertEqual([entry["exclusive_ms"] for entry in read["passes"]], [400, 400, 100])
+        self.assertEqual((read["total_ms"], read["begin_tick"], read["end_tick"]), (900, 100, 1000))
+
+
 if __name__ == "__main__":
     unittest.main()

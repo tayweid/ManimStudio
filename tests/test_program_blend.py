@@ -408,6 +408,46 @@ class ProgramPasses(unittest.TestCase):
                 for move in moves:
                     move.finish()
 
+    def frames(self, *alphas):
+        """One square's play at each of ``alphas``; a negative one is a
+        frame that fails at its end, once all it needs has been made.
+        Returns the events of each."""
+        square = Square(fill_color=BLUE, fill_opacity=1, stroke_width=0, fill_border_width=4)
+        cache, seen, device = GeometryCache(), [], self.renderer.device
+        with patch.dict(os.environ, MANIMS_PROGRAMS="gpu"):
+            move = Transform(square, square.copy().shift([1, 0, 0]).scale(1.5))
+            move.begin()
+            for alpha in alphas:
+                move.interpolate(abs(alpha))
+                header, payload = parse_geometry_message(
+                    serialize_scene(build_scene(square), GeometryCache(), renderer="triangles"))
+                before = len(device.events)
+                if alpha < 0:
+                    header["batches"].append({"kind": "generated", "pipeline": "invalid", "stride": 40,
+                                              "hash": "x", "uniforms": {}})
+                    with self.assertRaisesRegex(ValueError, "unsupported generated pipeline"):
+                        self.renderer.render(header, payload)
+                else:
+                    self.renderer.render(header, payload)
+                seen.append([event[0] for event in device.events[before:]])
+            move.finish()
+        return seen
+
+    def test_a_frame_that_failed_is_not_taken_for_drawn(self):
+        # Its evaluations never reached the queue: a frame that asks for
+        # them again makes them again, the borders with the rows.
+        first, second = self.frames(.25, .75)
+        *_, back, again = self.frames(.25, -.75, .25, .75)
+        self.assertGreater(second.count("dispatch_workgroups"), 0)
+        self.assertEqual(again.count("dispatch_workgroups"), second.count("dispatch_workgroups"))
+
+    def test_a_frame_that_failed_leaves_no_buffer(self):
+        self.frames(-.5)
+        held = [buffer for scratch in (self.renderer._row_scratch, self.renderer._net_scratch)
+                for buffer in scratch.values()]
+        self.assertEqual([buffer for buffer in self.renderer.device.buffers
+                          if not buffer.destroyed and buffer not in held], [])
+
 
 class ProgramRows(unittest.TestCase):
     def test_a_play_that_is_over_leaves_no_packed_rows(self):
