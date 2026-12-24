@@ -3,6 +3,8 @@
 Run with ``python -m benchmarks.paint_retention --output /private/tmp/paint``.
 The CPU-only mode checks source/paint retention without allocating a GPU.
 This compares different documented interior paint semantics, not parity gates.
+``triangles`` is Phase A, the renderer it measured, which the tests keep
+(tests/phase_a).
 """
 
 import argparse
@@ -22,8 +24,9 @@ from benchmarks.generated_output import QueueObserver, StageObserver
 from benchmarks.renderer_timing import completion_distribution
 from manimcanvas.constants import BLUE, GREEN, RED
 from manimcanvas.mobject.geometry import RegularPolygon
-from manimcanvas.web import geometry, triangle_scene, winding_geometry
-from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+from manimcanvas.web import geometry, winding_geometry
+from manimcanvas.web.geometry import parse_geometry_message
+from tests.phase_a import GeometryCache, serialize_scene, triangle_scene
 from tests.renderer_fixtures import build_scene
 
 
@@ -60,7 +63,7 @@ def source_digest(scene):
 
 
 def field_metadata(cache):
-    field = next(iter(cache.triangle_meshes._entries.values())).paint_field
+    field = next(iter(cache.phase_a_meshes._entries.values())).paint_field
     flat = field.data.reshape(-1)
     return {"mode": "inverse_distance" if flat[11] else "spline_or_affine",
             "node_count": int(flat[7]), "coefficient_floats": len(flat),
@@ -76,13 +79,12 @@ def wire_metadata(message, header, payload):
             "paint_definition_bytes": sum(ref["nbytes"] for ref in header.get("paint_data", {}).values())}
 
 
-def wire_sample(scene, variant, cache, stages, *, retained="0"):
+def wire_sample(scene, variant, cache, stages):
+    """One message of ``variant``: "triangles" is Phase A (tests/phase_a)."""
     stages.reset()
-    # The whole-frame path unless ``retained`` is "1" (gpu_borders.sample).
-    with patch.dict("os.environ", MANIMS_RETAINED_FRAME=retained):
-        started = perf_counter()
-        message = serialize_scene(scene, cache, renderer=variant)
-        serialized = perf_counter()
+    started = perf_counter()
+    message = serialize_scene(scene, cache, renderer="phase_a" if variant == "triangles" else variant)
+    serialized = perf_counter()
     header, payload = parse_geometry_message(message)
     parsed = perf_counter()
     ms = stages.milliseconds
@@ -236,7 +238,8 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     stages = StageObserver()
     paths = ["benchmarks/paint_retention.py", "manimcanvas/web/generated_geometry.py",
-             "manimcanvas/web/triangle_scene.py", "manimcanvas/web/fill_paint.py", "manimcanvas/web/wgpu_renderer.py",
+             *map(str, sorted(Path("tests/phase_a").glob("*.py"))), "manimcanvas/web/triangle_scene.py",
+             "manimcanvas/web/fill_paint.py", "manimcanvas/web/wgpu_renderer.py",
              "manimcanvas/web/winding_geometry.py", "tests/gl_reference_camera.py",
              "tests/gl_reference_shader_wrapper.py", "tests/winding_reference_renderer.py",
              "manimcanvas/web/static/wgsl/paint.wgsl"]

@@ -10,24 +10,20 @@ architecture after the beeline lives beside this repo in
 
 ## Where things stand
 
-As of 2026-09-28, on `b4-integration` (not merged: `main` stays as Taylor
-teaches from it until he runs `git -C
-/Users/taylorjweidman/Projects/ManimStudio/manimcanvas merge --no-ff
-b4-integration`). The browser and native movie/checkpoint output share the
-Phase A triangle WebGPU backend, and the **Default** renderer draws Phase A's
-stack (Lyon meshes, surface grids, no GPU programs): no Phase B default
-passed its gate ([the B4 plan](docs/phase_b4_plan.md), "The flips"; B5.5's
-nets passed on the gate's three scenes and failed on scenes that are mostly
-surfaces, and B5.7's, drawn as grids are, still fail those two). The
-viewer's selector keeps **Default**, **Phase A**, **Phase B** and **Original
-2D** (the last for dogfood comparison, as Taylor asked on 2026-09-10). Python
-retains the frame and prepares only what changed (tier 1), and a page that
-negotiates format 8 is sent only what changed (tier 2): a frame that changes
-nothing sends nothing and the page draws nothing. Source points, updaters
-and general fill generation remain on the CPU; fill-border expansion runs on
-the GPU. Native GL is a frozen reference under `tests/` only. See the
-[cutover record](docs/unified_triangle_renderer_phase_a.md) for Phase A's
-validation and limits.
+As of 2026-12-24, on `main`. One WebGPU renderer draws the browser viewer,
+movies, checkpoint images and web exports: fills from their own curves,
+surfaces as control nets, the plays it can as GPU programs (Phase B, the
+default since 2026-10-07). Phase A, the mesh renderer before it, left the
+package on 2026-12-24 and is the tests' to compare with (`tests/phase_a`;
+DECISIONS.md, "Phase A is the tests'"), beside the frozen native GL and
+winding references. **Original 2D** stays in the viewer for dogfood
+comparison, as Taylor asked on 2026-09-10, though the dropdown that selects
+it has been off since 2026-10-17. Python retains the frame and prepares only
+what changed (tier 1), and a page that negotiates format 8 is sent only what
+changed (tier 2): a frame that changes nothing sends nothing and the page
+draws nothing. Source points and updaters remain on the CPU. The [cutover
+record](docs/unified_triangle_renderer_phase_a.md) has the rules for
+antialiasing, coverage and retention the renderer still follows.
 
 **The final test point** (the B4 plan's section of that name, 2026-09-28)
 measured what a lecture frame costs the page, against today's `main`: a
@@ -35,9 +31,7 @@ still pausepoint 11.10 → 0.78 ms (EpisodeB2) and 8.26 → 0.78
 (PriceDiscovery), nothing sent; a pausepoint whose updaters tick 31.24 →
 3.02 and 12.29 → 1.05, nothing sent; a play frame 22.75 → 14.83 and 13.52
 → 7.86 ms (the GPU part the native driver's, as the gate defines it; the
-page's GPU pays less, the plan's reading). Found there: the forced Phase B's
-GPU programs draw a PriceDiscovery play wrong (2.02% of the pixels, measured
-before the fix), being fixed in a session of its own.
+page's GPU pays less, the plan's reading).
 
 ## Now: the dogfood pause
 
@@ -143,50 +137,24 @@ browser winding implementation remains a deliberate dogfood option; do not
 remove it without Taylor's direction. Detailed GPU source/geometry work is in
 [the separate Phase B specification](docs/gpu_geometry_generation_plan.md).
 
-## Native GL cutover (beeline step 4)
+## The renderer's open ends
 
-The sixth review corrects the earlier interpretation of Taylor's direction:
-**restore native GL to the package as a runnable reference**, keep Phase A
-default, and retain Original 2D in the browser. The camera-owned GL reference,
-`ShaderWrapper`, original GLSL assets and runtime dependencies are restored.
-The wheel check now requires these assets and offers an extracted-wheel GL
-capture with tests unavailable. The public-name baseline includes the real
-wrapper again. The shared-renderer default stays unchanged.
+What the cutovers left, now that native GL (2026-12-19) and Phase A
+(2026-12-24) are the tests':
 
-Indexed-digest normalization, authoritative renderer negotiation, Original 2D
-GPU texture retirement, explicit fixed-frame ordering and reusable binary
-paint definitions are implemented. General GPU fill borders are implemented
-and compared against packaged GL, Original 2D and CPU-border Phase A.
-The seventh review's border findings landed 2026-09-10 (DECISIONS.md, "Border
-runs reserve from step counts"): capacity from step counts, the strip pattern
-built by the drivers (wire format 6), the CPU triangle budget off the GPU
-path, occurrence-keyed outputs. The revision-keyed cache and the zoom-step
-leftover (both 2026-09-10) bring text within 5% of Original 2D on every
-harness control; what a zoom step still pays is mesh refinement, which
-only zoom-independent fills remove (Phase B).
+- **Large non-affine paint**: open, not scheduled. Its per-fragment loop over
+  up to 800 nodes is slow, and its interior differs visibly from the
+  historical fan interpolation; the 800-node case is a synthetic control, not
+  something a course scene draws. Take it when a scene with a large
+  non-affine colour field looks wrong or slow, and decide the field's
+  semantics with Taylor first.
+- **Nonplanar closed contours** are refused by design: a `Surface` or
+  `VMobject3D` is the defined interior a nonplanar fill needs.
+- **Windows/Linux packaging** of the app is separate follow-up work.
 
-**Phase A gates, as of 2026-09-11** (the status list is in the response
-document, "Phase A gates: status"):
-
-- Text performance against Original 2D: met, within 5% on every control
-  against a 25% gate.
-- Zero-border zoomed-text AA: closed by Taylor on 2026-09-11 at 0.88% of
-  pixels over the 24/255 threshold against the old 0.5% limit ("AA is
-  close enough"), on the independent coverage evidence that favours the
-  chosen sampler. No threshold was widened; the harness still reports the
-  metric. B1 measures it again on patch edges (`docs/phase_b_plan.md`).
-- Nonplanar closed contours: decided, not open. They are refused, and B1
-  keeps refusing them; B2's control-net surfaces are the defined interior a
-  nonplanar fill would need.
-- Large non-affine paint: open, not scheduled, and not a Phase B
-  prerequisite. Its per-fragment loop over up to 800 nodes is slow, and its
-  interior differs visibly from the historical fan interpolation; the 800-node
-  case is a synthetic control, not something a course scene draws. Take it
-  when a scene with a large non-affine colour field looks wrong or slow, and
-  decide the field's semantics with Taylor first.
-The [sixth-round response](docs/unified_triangle_renderer_review_response.md#sixth-round-response-retain-native-gl-and-target-the-measured-regressions)
-records verified findings and validation requirements.
-Windows/Linux packaging remains separate follow-up work.
+Closed: zoomed text's antialiasing with no fill border, by Taylor on
+2026-09-11 ("AA is close enough", 0.88% of pixels over 24/255), with no
+threshold widened.
 
 ## After: the instruction stream
 
@@ -199,14 +167,13 @@ stands (the plans hold the record: [Phase B](docs/phase_b_plan.md), [B1](docs/ph
 [B2](docs/phase_b2_plan.md), [B3](docs/phase_b3_plan.md),
 [B4 and after](docs/phase_b4_plan.md)):
 
-- **Built behind flags, measured, not the default.** B1's patch fill
-  (`MANIMS_FILL=patches`: a fan and a count, no mesh), B2's surfaces as
-  control nets (`MANIMS_SURFACE=nets`), B3's animations as GPU programs
-  (`MANIMS_PROGRAMS=shadow|gpu`, and B5.3's `strokes` on Phase A). Both
-  drivers draw all of them and the recording player reads them. The
-  viewer's **Phase B** selection runs them together on any scene, its
-  patches sent as rows: B5.1's rows on the wire are the patch source
-  wherever patches are drawn since B5.6 (`MANIMS_PATCH_SOURCE=records` the
+- **Built, and the default since 2026-10-07** (DECISIONS.md, "Phase B is the
+  default"). B1's patch fill (a fan and a count, no mesh), B2's surfaces as
+  control nets (`MANIMS_SURFACE=grids` the override), B3's animations as GPU
+  programs (`MANIMS_PROGRAMS=off|shadow` the overrides). Both
+  drivers draw all of them and the recording player reads them. Paths are
+  sent as rows: B5.1's rows on the wire are the patch source
+  since B5.6 (`MANIMS_PATCH_SOURCE=records` the
   override), pixels identical, the golden pin untouched (it states
   records). B6's test point retaken with both: 8.a's play 127.3 → 80.5 ms,
   every class's median within 0.5 ms; navigations +15-28% natively, until
@@ -215,9 +182,9 @@ stands (the plans hold the record: [Phase B](docs/phase_b_plan.md), [B1](docs/ph
 - **Shipped.** B4's retained frame (Python prepares only what changed,
   byte-identical on the wire) and format 8 (a negotiated page is sent a
   delta per change, and nothing at rest).
-- **Gated and not flipped** (B5.4, "The flips"): patches on both episodes'
-  plays and ticked frames (1.15× and 1.48× Phase A's plays), strokes
-  programs on Python no lower than programs off.
+- **Flipped over a failed gate**, its cost accepted on 2026-10-07: patches,
+  on both episodes' plays and ticked frames (B5.4: 1.15× and 1.48× Phase A's
+  plays).
 - **Flipped: surfaces are nets** (B5.9, 2026-09-29). Nets failed on camera
   moves (1.25-1.34× grids); B5.5 evaluated a frame's changed nets in one
   dispatch keyed on their step counts and passed the gate's three scenes
@@ -230,7 +197,7 @@ stands (the plans hold the record: [Phase B](docs/phase_b_plan.md), [B1](docs/ph
   the rounder). Taylor then made the pixel gate accuracy against the true
   surface, which nets pass everywhere (the lattice 0.67% of its pixels off
   against grids' 1.38%), and accepted the still and camera cost, so
-  `geometry.DEFAULT_SURFACE` is `nets`; Phase A keeps grids. Left: the
+  `geometry.DEFAULT_SURFACE` is `nets`. Left: the
   cost itself (the page's per-member walk of a run on a camera move, the
   serializer's per-net `keep` and reservation check, B5.7's levers), the
   draw-order bands of a translucent surface that overlaps itself, which
@@ -239,8 +206,8 @@ stands (the plans hold the record: [Phase B](docs/phase_b_plan.md), [B1](docs/ph
   grid's triangles and nothing a net draws (no course or dogfood scene
   sorts; a net drawing its patches in the sorted order, or a sorted
   surface falling back to its grid on the Default, would restore it).
-- **Measured as the default, not flipped: the whole Phase B stack**
-  (B5.10, 2026-09-30, the plan's "Phase B as the default"). Taylor's
+- **What the default costs** (the whole Phase B stack against Phase A, B5.10,
+  2026-09-30, the plan's "Phase B as the default"). Taylor's
   condition: nowhere above 1.25× Phase A, more than half at or below
   1.0×, the page and the GPU on the device (Chrome's Dawn). EpisodeB2 and
   PriceDiscovery pass every class (worst 1.087×, plays 0.64× and 1.07×);
@@ -248,18 +215,11 @@ stands (the plans hold the record: [Phase B](docs/phase_b_plan.md), [B1](docs/ph
   1.74×, lattice 1.63× and 1.55×: the nets' draw and evaluation on the
   device, which the Default already pays since B5.9, where B5.7 measured
   1.06-1.24× with the native GPU) and so do EpisodeB3's ticked frames
-  (1.38×); 9 of 23 cells at or below 1.0×. Whether a default is judged
-  against Phase A or against the Default it replaces, and whether the
-  nets' device cost stands, are Taylor's. Levers: the page's buffer a
+  (1.38×); 9 of 23 cells at or below 1.0×. It was made the default on
+  2026-10-07 with these costs accepted. Levers: the page's buffer a
   net on a navigation (70 `createBuffer`s on the orbs' navigation, ~30 µs
   each through Dawn's wire) and the nets' triangles; EpisodeB3's dashes
-  (item 5); the walk at rest (item 6). Taylor, 2026-09-30: "Keep Phase A default for
-  now." Open from the review, before the gate is taken again: repeat the
-  device cells and give them an interval (they were measured once); the
-  navigation class judges revisits only (first visits are measured beside
-  it); apply the GPU-idle check to the device runs, not only the serialize
-  runs; an unsplit stream's play fetches a missing `parts.json` (a 404 in
-  the console).
+  (item 5); the walk at rest (item 6).
 - **Measured whole** (B6, "The final test point"): the numbers under
   "Where things stand" above.
 
@@ -277,8 +237,8 @@ reading has the rest):
 2. **One dispatch per kernel** for a frame's programs, in both drivers,
    as B5.5 made it for nets and B5.8 for rows (a table the kernel reads,
    the inputs gathered and the outputs copied into what their slots own,
-   the state keyed on exactly what the output reads). It stands in front
-   of the programs flip: Phase B's plays pay 1.5-2.4 ms of program passes
+   the state keyed on exactly what the output reads):
+   Phase B's plays pay 1.5-2.4 ms of program passes
    and 1.7-1.9 ms of border passes a frame, measured when each program and
    border was a pass of its own, as they still are in the browser; natively
    each stage is one pass since 2026-12-24 (GPU 9.4-9.7 ms against Phase
@@ -338,13 +298,11 @@ reading has the rest):
    frame's (the runs reused, the idle message returned): EpisodeB2's
    still frames 0.44 ms on either stack, 3.i's ticks 0.82-0.84; the walk
    and the keeps remain.
-7. **A Phase A mover**: Lyon's 11 ms and ~200 µs a leaf besides on 8.a's
-   play (84.6 ms of preparation); the retained frame's bookkeeping where
-   every leaf moves (5.a's play 85.2 → 93.3 ms against today; tier 1's
-   named fast path). B5.1's rows halve 8.a's play under patches. Taylor's
-   call, still open: whether the retained frame's flip stands for
-   `--render`, where a render made mostly of whole-scene moves pays that
-   bookkeeping (5.a's play +16%).
+7. **A play where every leaf moves** pays the retained frame's bookkeeping
+   on leaves it cannot keep (5.a's play 85.2 → 93.3 ms, measured on Phase A;
+   tier 1's named fast path). Taylor's call, still open: whether the
+   retained frame stands for `--render`, where a render made mostly of
+   whole-scene moves pays it.
 8. **B3c, the declarative updaters** (`always_shift`, `always_rotate`,
    `f_always`, and the reductions streamed back with an evaluation stamp;
    [the B3 plan](docs/phase_b3_plan.md)), the next B3 step and still
@@ -362,8 +320,8 @@ isolated; a quiet retake with it isolated (a redraw at a tiny resolution,
 or a Chrome trace) settles it. Nothing is redrawn at rest under format 8
 either way. Open from B4.8 and tier 1, as the plan records them:
 EpisodeB2's dearest play frames stay over B4.8's play gates (their uploads),
-its Phase A seeks cost the page ~0.1 ms more under format 8, and the 8.a
-seek-up gate (≤ 8 ms) is unverified until it runs on a quiet machine.
+and the 8.a seek-up gate (≤ 8 ms) is unverified until it runs on a quiet
+machine.
 
 The paragraphs below are the earlier framing and remain the contracts for
 resources, counts and recovery.
@@ -431,10 +389,6 @@ with the orbit gesture (CHANGELOG, "The viewer"; the demo is
   fill colour inside its outline. Depth testing is what lets the border
   through: the same shape in a `Scene` has none, nor has one with no border.
   Phase A shows it too (2026-12-24).
-- **GPU geometry generation.** General changing paths still rebuild fills on
-  the CPU. Phase B owns moving source evaluation and correct variable topology
-  onto the GPU. Nonplanar closed contours are refused by design until B2's
-  control-net surfaces give them a defined interior (`docs/phase_b_plan.md`).
 - **`AddTextWordByWord`** groups label/isolate spans rather than words.
   Fix if a course scene uses it; diagnosis in `docs/performance_2026-08.md`.
 - **Typography drift vs CE** for multi-part `MathTex` joins. Cosmetic.

@@ -140,11 +140,11 @@ SURFACE_FIXTURES = {
     "translucent": translucent,
 }
 
-# The nets flip's stack, the default renderer under these switches, as
-# benchmarks.browser_frames' phase_a_nets and episode_frames' nets draw it.
-NETS = {"MANIMS_FILL": "meshes", "MANIMS_SURFACE": "nets", "MANIMS_PROGRAMS": "off", "MANIMS_BORDER_GENERATOR": "gpu"}
-# Phase A forced reads only these of the stack's switches: stated so that a
-# caller's environment cannot move the reference.
+# The nets' stack, the default renderer under these switches, as
+# benchmarks.browser_frames' and episode_frames' nets draw it.
+NETS = {"MANIMS_SURFACE": "nets", "MANIMS_PROGRAMS": "off", "MANIMS_PATCH_SOURCE": "records"}
+# Phase A (tests/phase_a), whose grids the nets are held against, reads only
+# this switch: stated so that a caller's environment cannot move the reference.
 PHASE_A = {"MANIMS_BORDER_GENERATOR": "gpu"}
 # B5.4's gate, nets against grids, a diagnostic since B5.9: the share of
 # pixels more than 24/255 off in any channel.
@@ -156,7 +156,8 @@ def draw(scene, driver, renderer, environment):
     drawn by ``driver``: (straight RGBA as an int array, header)."""
     from unittest.mock import patch
 
-    from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+    from manimcanvas.web.geometry import parse_geometry_message
+    from tests.phase_a import GeometryCache, serialize_scene
 
     with patch.dict(os.environ, environment):
         message = serialize_scene(scene, GeometryCache(), renderer=renderer)
@@ -571,12 +572,13 @@ def supersampled(driver, header, payload, factor=REFERENCE_SUPERSAMPLE):
 def reference_frames(scene, driver, camera, resolution, tolerance=REFERENCE_TOLERANCE, samples_cache=None):
     """The references of ``scene``'s frame: its surfaces made true
     (true_surfaces, for the frame's ``camera`` and ``resolution``),
-    serialized as Phase A forced and drawn supersampled by ``driver``, once
+    serialized as Phase A and drawn supersampled by ``driver``, once
     in each stack's order of a surface's triangles. Returns ({order: float
     image}, per-surface records)."""
     from unittest.mock import patch
 
-    from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+    from manimcanvas.web.geometry import parse_geometry_message
+    from tests.phase_a import GeometryCache, serialize_scene
 
     images = {}
     with true_surfaces(scene, camera, resolution, tolerance, samples_cache) as surfaces:

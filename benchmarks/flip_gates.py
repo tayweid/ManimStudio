@@ -22,6 +22,12 @@ frames of a course episode (docs/phase_b4_plan.md, "The flips", B5.4).
         --first-visits <dir>/first --first-visits-device <dir>/first_device \\
         --pixels <dir>/frames --limit 1.25 --output <dir>/complete
 
+Phase A left the package on 2026-12-24 (DECISIONS.md, "Phase A is the
+tests'") and is drawn here from tests/phase_a, which prepares every frame
+whole: a run's ratios to it now read well below the archived ones on still
+and camera frames, and are no gate. What still measures as it did is each
+stack's own milliseconds, its pixels against Phase A's, and the accuracy.
+
 The complete frame is the gate Taylor set for the patch fill (confirmed
 2026-09-27): per frame, Python's serialize_ms, the page's JavaScript
 (browser_frames' page_ms) and the GPU (gpu_total_ms from episode_frames'
@@ -31,19 +37,18 @@ comes from the harness that measures it (benchmarks/README.md, "Flip
 gates"), over the same frames: all three choose them with
 episode_frames.select_frames and sample a play's middle window alike.
 
-- serialize (this module's first command): the two stacks as
-  browser_frames names them (phase_a, Phase A forced, and the flip's
-  variant, the default renderer under its switches: FLIPS), each
-  serialized as format 7 full frames and as a negotiated format 8 stream,
-  each through a GeometryCache of its own: four serializers, the retained
-  frame on (ENVIRONMENT). They take turns so that each is the first reader
-  of what moved, as the viewer's one cache is (a read refreshes a path's
-  derived columns, so a second reader of the same change pays less): on a
-  still frame the four in rotated order round by round, on a ticked frame
-  one serializer per tick, on a camera move the four in rotated order
-  after each move, in a play one per replay, replay by replay. Before a
-  frame's rounds each serializes the restored frame once (the seek), which
-  is not a row.
+- serialize (this module's first command): the two stacks as browser_frames
+  names them (phase_a, and the flip's variant, the default renderer under
+  its switches: FLIPS), each serialized as format 7 full frames and as a
+  negotiated format 8 stream, each through a GeometryCache of its own: four
+  serializers, the package's with the retained frame on (ENVIRONMENT). They
+  take turns so that each is the first reader of what moved, as the viewer's
+  one cache is (a read refreshes a path's derived columns, so a second
+  reader of the same change pays less): on a still frame the four in rotated
+  order round by round, on a ticked frame one serializer per tick, on a
+  camera move the four in rotated order after each move, in a play one per
+  replay, replay by replay. Before a frame's rounds each serializes the
+  restored frame once (the seek), which is not a row.
 - page_ms: browser_frames' report.json for the two variants, recorded with
   --deltas and replayed with --rounds N --realm main (each frame's median
   over the rounds); a format 8 frame the stream did not send is 0.
@@ -107,15 +112,15 @@ per cell from resampling the units, the rounds and the runs
 (device_intervals: a run reads the GPU's clock state as much as the work).
 Its serialize run adds the navigation class (``--navigations``: revisits,
 a step to a checkpoint the process restored before) and, apart from the
-gate's runs, the Default it replaces (``--diagnostics``:
+gate's runs, the stack with nets and no programs (``--diagnostics``:
 DIAGNOSTIC_STACKS); ``serialize --first-visits`` measures the first visits
 (a step to a checkpoint never restored before), each serializer in a
 process of its own (measure_first_visits). The gate command judges it over
 its timed set in format 8 (GATE_FORMATS): no cell above GATE_LIMITS, more
 than half at or below GATE_MAJORITY, each cell's interval beside it and
 whether it resolves the cell's side of either bound, at least DEVICE_RUNS
-device runs, and its pixels Phase B against Phase A with nets
-(PIXEL_PAIRS).
+device runs, and its pixels Phase B against the stack with nets and no
+programs (PIXEL_PAIRS).
 
 The programs flip reads other numbers (the plan's "The flips"): Python ms
 per play frame under the candidate mode against programs off over every
@@ -160,7 +165,7 @@ from benchmarks.episode_frames import (ROOT, git_state, load_episode, move_camer
 # Each flip: browser_frames' variant, whose environment the flip is
 # serialized under and whose page_ms it reads, and episode_frames' variant,
 # whose GPU and pixel rows it reads. Phase A is the reference.
-FLIPS = {"nets": ("phase_a_nets", "nets"), "patches": ("phase_a_patches", "patch_fill"),
+FLIPS = {"nets": ("nets", "nets"), "patches": ("phase_a_patches", "patch_fill"),
          # B5.10: the whole Phase B stack as the default (patches, nets, GPU
          # programs, rows as the patch source), the viewer's forced Phase B.
          "phase_b": ("phase_b_forced", "phase_b_retained")}
@@ -173,10 +178,10 @@ PHASE_A = ("phase_a", "gpu_border")
 TAKEN_OUT = {"phase_b_forced": ("MANIMS_PATCH_SOURCE",)}
 PLAY_ENVIRONMENTS = {"phase_b_forced": {"MANIMS_PROGRAMS": "gpu"}}
 # Stacks a flip's runs also measure, not judged: Phase B as the default is
-# judged against Phase A, and the Default it replaces (Phase A with nets,
-# the surfaces' flip B5.9 made) says which of its cost is the nets', a
-# cost Taylor accepted with them, and which the patches' and programs'.
-DIAGNOSTIC_STACKS = {"phase_b": ("phase_a_nets",)}
+# judged against Phase A, and the stack with nets and no programs beside
+# it (while Phase A's meshes filled it, the Default Phase B replaced) says
+# which of its cost is the programs'.
+DIAGNOSTIC_STACKS = {"phase_b": ("nets",)}
 # A navigation (B5.10) is a class of its own: the message a step from the
 # measured frame before to this one sends (the serialize command's
 # --navigations), which the forced Phase B's rows and Phase A's Lyon meshes
@@ -254,9 +259,10 @@ DEVICE_FLIPS = ("phase_b",)
 DEVICE_RUNS = {"phase_b": 3}
 # Each flip's pixel pair (episode_frames.PIXEL_PAIRS) judged against
 # PIXEL_LIMIT, and the pairs reported beside it. Phase B is judged against
-# Phase A with nets (the default since B5.9): what nets change is surface
+# the stack with nets and no programs: what nets change is surface
 # silhouettes, which B5.9's accuracy gate governs, so the pair isolates what
-# the patches and the programs change; Phase B against Phase A is reported.
+# the programs change (and, while Phase A's meshes filled that stack, the
+# patches); Phase B against Phase A is reported.
 PIXEL_PAIRS = {"nets": "nets_vs_gpu_border", "patches": "patch_vs_gpu_border", "phase_b": "phase_b_vs_nets"}
 REPORTED_PAIRS = {"phase_b": ("phase_b_vs_gpu_border",)}
 # The flips whose pixel gate is accuracy (B5.9, Taylor, 2026-09-29): each
@@ -341,7 +347,7 @@ def measure_serializers(scene, indices, serializers, *, samples=12, warmups=3, r
     every message each serializer made, in order (None where a format 8
     stream sent nothing), with what it was: its stream, as a page is sent
     it (write_streams). Returns one block per frame."""
-    from manimcanvas.web.geometry import GeometryCache, serialize_scene
+    from tests.phase_a import GeometryCache, serialize_scene
 
     keys = list(serializers)
     caches = {key: GeometryCache() for key in keys}
@@ -464,7 +470,7 @@ def measure_first_visits(scene, indices, serializer, record=None, log=None):
     each message as measure_serializers records it. Returns one block per
     frame after the first: its first visit's serialize_ms and whether it
     sent a message."""
-    from manimcanvas.web.geometry import GeometryCache, serialize_scene
+    from tests.phase_a import GeometryCache, serialize_scene
 
     ((key, (renderer, environment, _)),) = serializer.items()
     cache = GeometryCache()
@@ -938,7 +944,8 @@ def complete_with(complete, column):
 
 def pixels_of(reports, flip, pair=None):
     """The flip's worst pixel pair (PIXEL_PAIRS: against Phase A, or for
-    Phase B against Phase A with nets; ``pair`` another) over the flag-off
+    Phase B against the stack without programs; ``pair`` another) over the
+    flag-off
     episode_frames reports given: each measured pausepoint, and each frame
     of a play's window strictly inside the play (episode_frames'
     pixel_frames), every frame counted once however many pausepoints or
@@ -1149,7 +1156,8 @@ def accuracy_sources():
     reference evaluates directly, and the Surface that samples it) and the
     WGSL the native driver compiles (net_compute, surface and texsurface
     draw the nets and the reference)."""
-    return sorted([ROOT / "tests/surface_fixtures.py", ROOT / "manimcanvas/utils/bezier_net.py",
+    return sorted([ROOT / "tests/surface_fixtures.py", *(ROOT / "tests/phase_a").glob("*.py"),
+                   ROOT / "manimcanvas/utils/bezier_net.py",
                    ROOT / "manimcanvas/mobject/types/surface.py", *(ROOT / "manimcanvas/web").glob("*.py"),
                    *(ROOT / "manimcanvas/web/static/wgsl").glob("*.wgsl")])
 
@@ -1596,6 +1604,7 @@ def run_serialize(args):
     indices = select_frames(checkpoints, args.every, args.max_frames)
     hashes = source_hashes([Path(__file__), ROOT / "benchmarks/episode_frames.py",
                             ROOT / "benchmarks/browser_frames.py", *(ROOT / "manimcanvas/web").glob("*.py"),
+                            *(ROOT / "tests/phase_a").glob("*.py"),
                             ROOT / "manimcanvas/utils/programs.py", scene_path])
     report = {
         "recorded_utc": datetime.now(timezone.utc).isoformat(), "command": sys.argv, "flip": args.flip,

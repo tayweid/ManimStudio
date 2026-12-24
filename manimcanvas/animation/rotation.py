@@ -44,7 +44,7 @@ class Rotating(Animation):
     def begin(self) -> None:
         self._frames = 0
         super().begin()
-        self.program_sources = programs.begin(self.starting_mobject)
+        programs.begin(self.starting_mobject)
         if programs.mode() != "off":
             # After the first frame the CPU path's rotate recomputes the
             # box it rotates about from the rows, which are the start's;
@@ -90,7 +90,7 @@ class Rotating(Animation):
         pairs = list(zip(self.mobject.family_members_with_points(),
                          self.starting_mobject.family_members_with_points()))
         if not pairs or not all(hasattr(sm, "affine_program") and sm._aligned_source(start)
-                                and programs.admits(mode, self, sm, start) for sm, start in pairs):
+                                and programs.admits(mode, self, sm) for sm, start in pairs):
             return False
         about_point = self.about_point
         if about_point is None and self.about_edge is not None:

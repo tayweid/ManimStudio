@@ -1,11 +1,11 @@
 """Build the Lyon helper for the tests: python tools/lyon_fill/build.py
 
-The package ships no compiled code. Phase A's fill meshes and the CPU border
-generator, the references the default renderer is compared against, load
-this C library through ctypes (manimcanvas/web/triangle_geometry.py) when
-MANIMS_LYON_LIBRARY names it. This builds it with Cargo and puts it at
-tests/lyon/, where tests/__init__.py finds it and sets that variable for a
-test run. Needs a Rust toolchain (tested 1.97.0); nothing else does.
+The package ships no compiled code. Phase A, the reference the package's
+renderer is compared with (tests/phase_a), loads this C library through
+ctypes for its fill meshes when MANIMS_LYON_LIBRARY names it. This builds it
+with Cargo and puts it at tests/lyon/, where tests/__init__.py finds it and
+sets that variable for a test run. Needs a Rust toolchain (tested 1.97.0);
+nothing else does.
 """
 
 import shutil

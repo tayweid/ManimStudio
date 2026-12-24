@@ -294,7 +294,7 @@ def main():
     args = parser.parse_args()
     from benchmarks.renderer_quality import QualityRunner
     from benchmarks.triangle_renderer import environment_metadata
-    from manimcanvas.web.triangle_geometry import LyonFillTessellator
+    from tests.phase_a.triangle_geometry import LyonFillTessellator
     tessellator = LyonFillTessellator()
     runner = QualityRunner(tessellator)
     # Fill and stroke pipelines, including those first reached during Write.

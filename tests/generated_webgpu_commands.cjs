@@ -1114,13 +1114,13 @@ const cases = {
     await d.destroy();
     assert.ok(d.buffers.every(buffer => buffer.destroyed));
   },
-  // Real Phase A frames under MANIMS_PROGRAMS=strokes (docs/phase_b4_plan.md,
-  // B5.3): paths without fill as programs of every kind, each evaluated,
-  // finalized and drawn as a stroke from its finalized instances, beside a
-  // filled square's move, which is Phase A's own mesh and stroke; nothing is
-  // a patch. Another alpha evaluates again from the same sources into the
-  // same outputs, the same alpha again evaluates nothing, and a frame
-  // without them retires them.
+  // Real frames of paths without fill under programs of every kind, each
+  // evaluated, finalized and drawn as a stroke from its finalized instances.
+  // Beside them a filled square's move, whose patch and stroke read one
+  // evaluation, and a line that stands, whose stroke is its own rows.
+  // Another alpha evaluates again from the same sources into the same
+  // outputs, the same alpha again evaluates nothing, and a frame without
+  // them retires them.
   async strokeProgramsWire() {
     const load = file => { const bytes = fs.readFileSync(file); return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength); };
     const header = file => { const bytes = fs.readFileSync(file); return JSON.parse(bytes.subarray(5, 5 + bytes.readUInt32LE(1)).toString()); };
@@ -1130,8 +1130,9 @@ const cases = {
     const programPasses = passes => passes.filter(pass => pass.compute && pass.draws.some(draw => code(draw).includes("struct FinalizeParams")));
     const sent = header(first);
     const programBatches = sent.batches.filter(batch => batch.program);
-    assert.ok(programBatches.every(batch => batch.pipeline === "stroke"), "a program on Phase A is a stroke");
-    assert.ok(!sent.batches.some(batch => batch.pipeline.startsWith("patch")), "nothing is a patch");
+    const strokeBatches = programBatches.filter(batch => batch.pipeline === "stroke");
+    const others = programBatches.filter(batch => !strokeBatches.includes(batch));
+    assert.deepEqual(others.map(batch => batch.pipeline), ["patch"], "a path without fill is a stroke alone");
     const d = await driver();
     const passes = await d.renderBytes(load(first));
     const programs = programPasses(passes);
@@ -1145,12 +1146,20 @@ const cases = {
       return {sources: entries.slice(0, -1), rows, records, strokes};
     });
     const finalized = new Set(outputs.map(output => output.strokes));
+    assert.equal(finalized.size, strokeBatches.length, "an evaluation a path");
     const scene = sceneDraws(passes);
-    assert.ok(!scene.some(draw => ["vs_fan", "vs_patch", "vs_cover"].includes(draw.pipeline.descriptor.vertex.entryPoint)));
     const strokes = scene.filter(draw => draw.pipeline.descriptor.vertex.buffers[0]?.arrayStride === 204);
     const fromPrograms = strokes.filter(draw => finalized.has(draw.vertices[0]));
-    assert.equal(fromPrograms.length, programBatches.length, "every program's stroke draws its finalized instances");
-    assert.ok(strokes.length > fromPrograms.length, "the filled square's stroke is its own rows");
+    assert.equal(fromPrograms.length, strokeBatches.length, "every program's stroke draws its finalized instances");
+    const [fan, ...fans] = scene.filter(draw => draw.pipeline.descriptor.vertex.entryPoint === "vs_fan");
+    assert.equal(fans.length, 0);
+    const square = outputs.find(output => output.records === fan.bindings.get(1).entries[0].resource.buffer);
+    assert.ok(fromPrograms.some(draw => draw.vertices[0] === square.strokes),
+              "the square's patch and stroke read one evaluation");
+    const standing = strokes.filter(draw => !finalized.has(draw.vertices[0]));
+    const rowOutputs = passes.filter(pass => pass.copy).map(pass => pass.copy[2]);
+    assert.equal(standing.length, 1);
+    assert.ok(rowOutputs.includes(standing[0].vertices[0]), "the line's stroke is its own rows, finalized");
     // Another alpha: the same sources and outputs, evaluated again.
     const next = programPasses(await d.renderBytes(load(second)));
     assert.equal(next.length, programs.length);
@@ -1167,9 +1176,106 @@ const cases = {
     await d.destroy();
     assert.ok(d.buffers.every(buffer => buffer.destroyed));
   },
-  // A real Phase B export (tests.test_export) through the recording indexer
-  // and this driver: every reconstructed frame, forward, back and out of
-  // order, draws with nothing missing, because the indexer put each frame's
+  // Two real frames of everything the engine writes, and the second with a
+  // batch at its end that no pipeline draws. Failing changes no live buffer,
+  // and the frame on screen and the one that failed are then drawn as a
+  // fresh driver draws them, over what each left the other.
+  async failedFrameWire() {
+    const {tracedDriver, renderPasses, drawnCold, firstDifference} = require("./webgpu_trace.cjs");
+    const [first, second, failing] = process.argv.slice(3).map(file => {
+      const bytes = fs.readFileSync(file);
+      return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    });
+    const d = await tracedDriver(), live = () => d.buffers.filter(buffer => !buffer.destroyed);
+    const show = async (message, name) => {
+      await d.renderer.render(message.slice(0));
+      const drawn = renderPasses(d.trace()), cold = await drawnCold(message.slice(0));
+      assert.equal(cold.error, undefined);
+      assert.equal(firstDifference(drawn, cold.drawn), null, `${name} draws what a fresh driver draws`);
+    };
+    await show(first, "the first frame");
+    const held = live(), made = d.buffers.length;
+    await assert.rejects(d.renderer.render(failing.slice(0)), /unsupported generated pipeline/);
+    assert.equal(d.trace().length, 0, "nothing submitted");
+    assert.ok(d.buffers.length > made, "the frame was being made");
+    assert.ok(live().length === held.length && live().every((buffer, i) => buffer === held[i]));
+    await show(first, "the first again");
+    await show(second, "the one that failed, whole");
+    await show(first, "the first after it");
+    assert.equal(d.cacheMisses(), 0);
+    await d.destroy();
+    assert.ok(d.buffers.every(buffer => buffer.destroyed));
+  },
+  // Real frames of Phase A (tests/phase_a), as an old recording holds them:
+  // meshes drawn by their own indices, the bordered ones over the border
+  // stage's output, which the fill's vertices are copied into and whose
+  // strips follow the fill's indices, laid out run by run; a painted mesh, a
+  // grid and strokes. The same frame, every batch cached, makes nothing, and
+  // a frame without them retires them.
+  async meshWire() {
+    const load = file => { const bytes = fs.readFileSync(file); return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength); };
+    const [first, again] = process.argv.slice(3);
+    const bytes = fs.readFileSync(first), length = bytes.readUInt32LE(1);
+    const {batches} = JSON.parse(bytes.subarray(5, 5 + length).toString()), payload = bytes.subarray(5 + length);
+    const d = await driver();
+    const passes = await d.renderBytes(load(first)), draws = sceneDraws(passes);
+    assert.equal(draws.length, batches.length, "one draw a batch");
+    const compute = computePasses(passes, "BorderParams");
+    const copies = passes.filter(pass => pass.copy).map(pass => pass.copy);
+    let borders = 0;
+    batches.forEach((batch, index) => {
+      const draw = draws[index], fill = (batch.fill_num_verts ?? batch.num_verts) * batch.stride;
+      assert.deepEqual([draw.indexed, draw.args[0], draw.args[1]], [batch.indexed, batch.count, batch.instances]);
+      const indices = batch.indexed ? Array.from(new Uint32Array(draw.index.buffer.bytes)) : [];
+      const sent = Array.from({length: batch.index_count}, (_, i) => payload.readUInt32LE(batch.index_offset + 4 * i));
+      let vertices = draw.vertices[0];
+      if (batch.border) {
+        const {num_curves: curves, capacity, layout} = batch.border;
+        const [input, output] = compute[borders++].draws[0].bindings.get(1).entries.map(entry => entry.resource);
+        assert.equal(input.buffer.bytes.byteLength, 176 * curves);
+        assert.equal(output.buffer, vertices, "the border stage's output is what is drawn");
+        assert.equal(vertices.bytes.byteLength, batch.num_verts * batch.stride);
+        const copy = copies.find(copy => copy[2] === vertices);
+        assert.deepEqual([copy[1], copy[3], copy[4]], [0, 0, fill], "the fill's vertices first");
+        vertices = copy[0];
+        // Each object's fill indices as they came, then its strips.
+        const expected = [];
+        let read = 0, strip = batch.fill_num_verts;
+        for (const [indexCount, , count] of layout) {
+          expected.push(...sent.slice(read, read += indexCount));
+          for (let curve = 0; curve < count; curve++, strip += capacity) {
+            for (let i = 0; i < capacity / 2 - 1; i++) {
+              const base = strip + 2 * i;
+              expected.push(base, base + 1, base + 2, base + 1, base + 2, base + 3);
+            }
+          }
+        }
+        assert.equal(read, sent.length);
+        assert.deepEqual(indices, expected, "each object's fill, then its strips");
+      } else if (batch.indexed) {
+        assert.deepEqual(indices, sent);
+      }
+      assert.ok(Buffer.from(vertices.bytes).equals(payload.subarray(batch.offset, batch.offset + fill)),
+                "the message's vertices");
+    });
+    assert.equal(borders, compute.length);
+    const made = d.counts().buffers_created;
+    const still = await d.renderBytes(load(again));
+    assert.equal(still.filter(pass => pass.compute || pass.copy).length, 0);
+    assert.equal(d.counts().buffers_created, made);
+    const drawn = list => list.map(draw => [draw.vertices[0], draw.args]);
+    assert.deepEqual(drawn(sceneDraws(still)), drawn(draws));
+    assert.equal(d.cacheMisses(), 0);
+    await d.render([], {format_version: 7});
+    assert.ok(draws.every(draw => draw.vertices[0].destroyed && !(draw.indexed && !draw.index.buffer.destroyed)));
+    await d.destroy();
+    assert.ok(d.buffers.every(buffer => buffer.destroyed));
+    process.stdout.write(JSON.stringify(batches.map(({pipeline, indexed, coverage, border, paint_hash}) => (
+      {pipeline, indexed, coverage: !!coverage, objects: border?.layout.length ?? 0, painted: !!paint_hash}))));
+  },
+  // A real export (tests.test_export) through the recording indexer and this
+  // driver: every reconstructed frame, forward, back and out of order, draws
+  // with nothing missing, because the indexer put each frame's definitions,
   // object tables, nets and program sources back into its own payload.
   async recordingReplay() {
     const zlib = require("node:zlib"), dir = process.argv[3];
@@ -1193,9 +1299,9 @@ const cases = {
       const scene = passes.find(pass => pass.descriptor && pass.descriptor.depthStencilAttachment);
       for (const draw of scene.draws) stages.add(draw.pipeline.descriptor.vertex.entryPoint);
     }
-    // Patch fans, patch covers and the strips, strokes and nets all drew;
-    // an export of another stack names the stages it draws (Phase A's
-    // meshes, strokes and nets: vs_main alone).
+    // Patch fans, patch covers and the strips, strokes and nets all drew; a
+    // recording of other batches names the stages it draws (Phase A's meshes,
+    // grids and strokes: vs_main alone).
     const expected = process.argv[4] ? process.argv[4].split(",") : ["vs_cover", "vs_fan", "vs_main", "vs_patch"];
     assert.deepEqual([...stages].sort(), expected.sort());
     await d.destroy();
@@ -1579,11 +1685,6 @@ const cases = {
     assert.equal(strict.submissions.length, 0);
     for (const d of [split, legacy, strict]) { await d.destroy(); assert.ok(d.buffers.every(buffer => buffer.destroyed)); }
   },
-  // One table on the wire names program sources and row sources, so a
-  // recording before B5.8 can name as a path's rows (seventeen columns) the
-  // rows an earlier frame sent as a program's source, and the reverse: the
-  // driver reads either from the other's without a definition in the
-  // message, as it did when one map held both.
   // The page's planRows groups a frame's changed row sources as
   // gpu_program_geometry.plan_row_finalize does, dispatch for dispatch and
   // word for word, at and around the budget (argv[3]: the members, budgets
@@ -1613,6 +1714,11 @@ const cases = {
     }
     process.stdout.write(JSON.stringify({cases: planned.length}));
   },
+  // One table on the wire names program sources and row sources, so a
+  // recording before B5.8 can name as a path's rows (seventeen columns) the
+  // rows an earlier frame sent as a program's source, and the reverse: the
+  // driver reads either from the other's without a definition in the
+  // message, as it did when one map held both.
   async rowsAndProgramsShareOneTable() {
     const program = {pipeline: "stroke", hash: "stroke-program", stride: 68, num_verts: 6, count: 4, instances: 4,
       fill_num_verts: 0, program: blend([H("1"), H("2")], .25, 9, 17)};
@@ -1959,14 +2065,16 @@ const cases = {
     }
     process.stdout.write(JSON.stringify({frames: full.length, deltas, skipped}));
   },
+  // A frame from the Python encoder: a surface of three vertices, plain or
+  // (argv[4]) by the indices a mesh came with, and two dots.
   async wire() {
     const d = await driver();
-    const file = fs.readFileSync(process.argv[3]);
+    const file = fs.readFileSync(process.argv[3]), indexed = process.argv[4] === "indexed";
     const passes = await d.renderBytes(file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength));
     assert.equal(passes.length, 2);
     const [surface, dot] = passes[0].draws;
-    assert.equal(surface.indexed, true);
-    assert.deepEqual(Array.from(new Uint32Array(surface.index.buffer.bytes)), [2, 0, 1]);
+    assert.equal(surface.indexed, indexed);
+    if (indexed) assert.deepEqual(Array.from(new Uint32Array(surface.index.buffer.bytes)), [2, 0, 1]);
     assert.deepEqual(surface.args, [3, 1]);
     assert.deepEqual(dot.args, [4, 2]);
     assert.equal(surface.vertices[0].bytes.byteLength, 120);

@@ -27,7 +27,8 @@ from benchmarks.triangle_wordmark import build_wordmark_scene
 from manimcanvas.constants import BLUE, RED
 from manimcanvas.mobject.geometry import Circle
 from manimcanvas.web import geometry, winding_geometry
-from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+from manimcanvas.web.geometry import parse_geometry_message
+from tests.phase_a import GeometryCache, serialize_scene
 from tests.renderer_fixtures import build_scene, concave_quad
 from tests.renderer_quality_fixtures import _configure_camera, build_quality_frame
 
@@ -36,9 +37,10 @@ VARIANTS = ("gpu_border", "cpu_border", "original_2d", "native_gl", "patch_fill"
 # What sample serializes for a variant: the renderer, and the switches it
 # pins for the default stack ("triangles"), so a variant means what it
 # measured whatever the defaults are (docs/phase_b4_plan.md, "The flips").
-# Phase A is the forced "phase_a"; the patch fill is patches alone (grids,
-# programs off, records packed); episode_frames' nets is Phase A's meshes
-# with the surfaces as nets (B2). Original 2D is "winding". Phase B is the
+# Phase A is the tests' reference, "phase_a" (tests/phase_a); the patch fill
+# is patches alone (grids, programs off, records packed); episode_frames'
+# nets is the patch fill with the surfaces as nets (B2; until Phase A left
+# the package its fills were Phase A's meshes). Original 2D is "winding". Phase B is the
 # forced "phase_b", the viewer's Phase B selection (docs/phase_b4_plan.md,
 # B6), its patch source taken out of the environment as the selection's is
 # (UNSET), so it sends what geometry.DEFAULT_PATCH_SOURCE says (rows since
@@ -50,9 +52,9 @@ VARIANTS = ("gpu_border", "cpu_border", "original_2d", "native_gl", "patch_fill"
 # the records sample pins included.
 ROUTES = {"gpu_border": "phase_a", "cpu_border": "phase_a", "original_2d": "winding", "phase_b": "phase_b",
           "phase_b_records": "phase_b"}
-SWITCHES = {"patch_fill": {"MANIMS_FILL": "patches", "MANIMS_SURFACE": "grids", "MANIMS_PROGRAMS": "off"},
-            "nets": {"MANIMS_FILL": "meshes", "MANIMS_SURFACE": "nets", "MANIMS_PROGRAMS": "off"}}
-UNSET = {"default": ("MANIMS_FILL", "MANIMS_SURFACE", "MANIMS_PROGRAMS", "MANIMS_PATCH_SOURCE"),
+SWITCHES = {"patch_fill": {"MANIMS_SURFACE": "grids", "MANIMS_PROGRAMS": "off"},
+            "nets": {"MANIMS_SURFACE": "nets", "MANIMS_PROGRAMS": "off"}}
+UNSET = {"default": ("MANIMS_SURFACE", "MANIMS_PROGRAMS", "MANIMS_PATCH_SOURCE"),
          "phase_b": ("MANIMS_PATCH_SOURCE",)}
 CASES = ("b0_static", "tex_static", "tex_pan", "tex_zoom5", "tex_zoom4_cycle",
          "tex_tilt", "tex_resize", "changing_paths")
@@ -191,12 +193,15 @@ def resource_summary(renderer, cache, header):
     """Post-completion retained buffers, not peak allocations or process RSS."""
     result = {"batches": len(header["batches"]),
               "cached_batches": sum(bool(batch.get("cached")) for batch in header["batches"])}
-    if cache.triangle_meshes is not None:
-        meshes = cache.triangle_meshes
-        result.update(mesh_cache=meshes.stats,
-            gpu_border_source_updates=meshes.gpu_border_cache.source_updates,
-            gpu_border_assemblies=meshes.gpu_border_cache.assemblies,
-            retained_cpu_border_recipe_bytes=meshes.gpu_border_cache.nbytes)
+    if cache.phase_a_meshes is not None:
+        result["mesh_cache"] = cache.phase_a_meshes.stats
+    # The border recipes: Phase A's beside its meshes, the engine's with its
+    # leaves (none for Original 2D).
+    kept = cache.phase_a_meshes if cache.phase_a_meshes is not None else cache.leaf_cache
+    if kept is not None:
+        result.update(gpu_border_source_updates=kept.gpu_border_cache.source_updates,
+            gpu_border_assemblies=kept.gpu_border_cache.assemblies,
+            retained_cpu_border_recipe_bytes=kept.gpu_border_cache.nbytes)
     if header.get("renderer") == "triangles":
         coverage = sum(bool(batch.get("coverage")) for batch in header["batches"])
 
@@ -205,13 +210,18 @@ def resource_summary(renderer, cache, header):
             # draws when it has strips.
             from manimcanvas.web.gpu_border_geometry import patch_groups
             layout = batch.get("border", {}).get("layout")
-            if layout is None and renderer is not None:
+            if layout is None:
+                if renderer is None:
+                    return None  # a cached batch's layout is the receiver's, and this run has none
                 layout = renderer._generated_geometry[batch["hash"]]["run_layout"]
             return sum(3 + 2 * bordered for _, _, _, _, bordered in patch_groups(layout))
 
-        result.update(scene_draws=sum(patch_draws(batch) if batch["pipeline"].startswith("patch")
-                                     else 1 + bool(batch.get("coverage") and batch["pipeline"].endswith("_depth"))
-                                     for batch in header["batches"]),
+        draws = [patch_draws(batch) if batch["pipeline"].startswith("patch")
+                 else 1 + bool(batch.get("coverage") and batch["pipeline"].endswith("_depth"))
+                 for batch in header["batches"]]
+        if None not in draws:
+            result["scene_draws"] = sum(draws)
+        result.update(
             patch_objects=sum(batch.get("objects", {}).get("count", 0) for batch in header["batches"]),
             scene_render_passes=1 + max(0, coverage - 1) // 255,
             resolve_draws=int(header.get("supersample", 1) > 1),
@@ -261,7 +271,8 @@ def sample(scene, name, cache, stages, renderer=None, queue=None, transport=None
     route = ROUTES.get(name, "triangles")
     # MANIMS_RETAINED_FRAME as ``retained`` has it: by default the
     # whole-frame path, the serializer the archived runs measured, whatever
-    # the default is; episode_frames' variant retained passes "1".
+    # the default is; episode_frames' RETAINED says which variants pass "1".
+    # Phase A has no other path, and reads MANIMS_BORDER_GENERATOR alone.
     with patch.dict("os.environ", MANIMS_BORDER_GENERATOR="cpu" if name == "cpu_border" else "gpu",
                     MANIMS_PATCH_SOURCE="records", MANIMS_RETAINED_FRAME=retained, **SWITCHES.get(name, {})):
         # Nets as they ship: consecutive ones in runs (B5.7), whatever the
@@ -480,6 +491,7 @@ def main():
         os.environ["MANIMS_GPU_TIMESTAMPS"] = "1"
     args.output.mkdir(parents=True, exist_ok=True)
     paths = [Path(__file__), *Path("manimcanvas/web").glob("*.py"), *Path("manimcanvas/web/static/wgsl").glob("*.wgsl"),
+             *Path("tests/phase_a").glob("*.py"),
              *Path("tests").glob("gl_reference_*.py"), *Path("tests/gl_reference_glsl").rglob("*.glsl"),
              *Path("tests/winding_reference_wgsl").glob("*.wgsl"),
              *[Path(name) for name in (

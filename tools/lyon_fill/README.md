@@ -1,15 +1,15 @@
 # Lyon fill helper
 
-This Phase A helper generates CPU fill meshes. The production
-serializer integration is in progress. It uses Lyon's fill tessellator and,
+This helper generates the fill meshes of Phase A, the renderer the package
+drew with before Phase B and the test suite keeps as a reference
+(`tests/phase_a`). It uses Lyon's fill tessellator and,
 for uniform fill borders, its stroke tessellator followed by a fill union.
 Existing direct strokes remain separate.
 
 The C ABI has no Python binding code and uses Python's standard `ctypes` module
-plus the project's existing NumPy dependency. Since 2026-12-19 the package
-does not ship it: it is the test suite's, for the Phase A reference. Build
-it for the tests with `python tools/lyon_fill/build.py`, which puts it at
-`tests/lyon/` where `tests/__init__.py` finds it. No build occurs at
+plus the project's existing NumPy dependency. The package does not ship it or
+name it. Build it for the tests with `python tools/lyon_fill/build.py`, which
+puts it at `tests/lyon/` where `tests/__init__.py` finds it. No build occurs at
 install, import or render time. No helper binary, Cargo cache, or target
 directory belongs in the repository.
 
@@ -29,7 +29,7 @@ Only the macOS arm64 build has been exercised for A0. Set `CARGO_HOME` and
 
 ```python
 import numpy as np
-from manimcanvas.web.triangle_geometry import LyonFillTessellator
+from tests.phase_a.triangle_geometry import LyonFillTessellator
 
 tessellator = LyonFillTessellator("/path/to/libmanimcanvas_lyon_fill.dylib")
 # Manim's anchor, handle, anchor representation, in a chosen 2D space.
@@ -40,9 +40,7 @@ mesh = tessellator.tessellate([path], tolerance=0.01)
 ```
 
 The loader uses an explicit constructor path, then `MANIMS_LYON_LIBRARY`,
-then a packaged `manimcanvas_lyon_fill*.so`, `.pyd`, or `.dylib` beside the Python
-adapter, in that order. Python/ABI extension suffixes are accepted. Multiple
-packaged candidates fail explicitly rather than picking an arbitrary binary.
+and nothing else: a mesh asked for with neither says how to build the helper.
 Nothing builds or downloads automatically at Python import time. The helper
 exports `ml_lyon_abi_version` (currently 1), `ml_lyon_tessellate`, the additive
 `ml_lyon_tessellate_border`, and `ml_lyon_free`. Existing ABI1 helpers still
@@ -58,8 +56,8 @@ MPLCONFIGDIR=/private/tmp/manimcanvas-triangle-mpl \
 python -m unittest tests.test_triangle_geometry
 ```
 
-The native cases use the packaged helper or environment override and skip
-only when neither exists. A present but
+The native cases use the helper `tests/lyon/` holds, or the environment
+override, and skip only when neither exists. A present but
 broken/wrong-ABI library fails the tests rather than hiding an installation
 error. The checks cover holes, concavity, self-intersections, repeated and
 reversed contours, attribute insertion, varying curve tolerance, disappearing
@@ -170,21 +168,12 @@ Other locked dependencies are `arrayvec` 0.7.8, `autocfg` 1.5.1,
 notices are included with the experiment. Keep them with any distributed
 binary. `RUST_STANDARD_LIBRARY_LICENSES.html` carries the Rust 1.97.0
 toolchain's standard-library notices, copied without modification from
-`share/doc/rust/COPYRIGHT-library.html`. Refresh it when changing the release
-toolchain; both notice files are included in distribution license metadata.
+`share/doc/rust/COPYRIGHT-library.html`. Refresh it when changing the
+toolchain.
 
-`pyproject.toml` pins setuptools-rust 1.13.0 and builds this crate with
-`binding="NoBinding"` and Cargo `--locked`. `MANIFEST.in` includes the Rust
-manifest, lockfile, source and license notice so the wheel can be built from
-the source distribution alone. Both macOS CI jobs install the tested Rust
-1.97.0 toolchain before the Python build; the package job runs the CPU mesh
-tests and validates the wheel contents. Local wheel execution has been checked
-only on macOS arm64/Python 3.13. CI is configured for Python 3.11 and 3.14;
-those remote runs, Intel macOS, Windows, Linux and WASM are not locally proven.
-The wheel checker also supports `--load-native`: it extracts just the adapter
-and helper into a temporary directory, clears the environment override, and
-runs fill/border smoke tests in an isolated Python process. This verifies the
-packaged loader and actual binary without reinstalling the development environment.
+`build.py` builds the crate with Cargo `--locked`. Both macOS CI jobs install
+the tested Rust 1.97.0 toolchain and run it before the tests. It has been
+run on macOS arm64 only; Intel macOS, Windows and Linux are not proven.
 
 Primary references:
 [Lyon fill API](https://docs.rs/lyon_tessellation/1.0.22/lyon_tessellation/struct.FillTessellator.html),

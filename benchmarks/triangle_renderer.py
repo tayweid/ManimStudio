@@ -25,7 +25,7 @@ from wgpu.backends import wgpu_native
 
 from benchmarks.triangle_scene import prepare_triangle_frame
 from tests.winding_reference_geometry import parse_geometry_message, serialize_scene
-from manimcanvas.web.triangle_geometry import GENERATOR_ID, LyonFillTessellator
+from tests.phase_a.triangle_geometry import GENERATOR_ID, LyonFillTessellator
 from tests.winding_reference_renderer import (
     COMPOSITE_BLEND, DEPTH_FORMAT, MODULE_SOURCES, PIPELINE_SPECS,
     UNIFORM_BYTES, WgpuRenderer, load_wgsl, pack_uniforms,

@@ -66,7 +66,7 @@ class Transform(Animation):
             self.target_copy = self.target_mobject.copy()
         self.mobject.align_data_and_family(self.target_copy)
         super().begin()
-        self.program_sources = programs.begin(self.starting_mobject, self.target_copy)
+        programs.begin(self.starting_mobject, self.target_copy)
         if not self.mobject.has_updaters():
             self.mobject.lock_matching_data(
                 self.starting_mobject,
@@ -175,7 +175,7 @@ class Transform(Animation):
         # path only; an arc, and any endpoint pair whose rows do not align,
         # interpolate on the CPU as before.
         mode = programs.mode()
-        if (programs.admits(mode, self, submob, start) and self.path_func is straight_path
+        if (programs.admits(mode, self, submob) and self.path_func is straight_path
                 and submob.blend_program(start, target_copy, alpha, defer=programs.deferred(mode))):
             return self
         submob.interpolate(start, target_copy, alpha, self.path_func)

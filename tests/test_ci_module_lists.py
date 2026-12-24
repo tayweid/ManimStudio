@@ -5,6 +5,8 @@ module that nobody added."""
 
 import pathlib
 import re
+import subprocess
+import sys
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -14,6 +16,7 @@ NOT_IN_CI = {
     "test_triangle_renderer": "real-GPU A0 harness, gated on MANIMS_TEST_GPU=1",
     "test_renderer_quality": "real wgpu device pixel comparisons against native references",
     "test_wgpu_port": "real wgpu device pixel diff of the browser port",
+    "test_reference_sweep": "real wgpu device pictures against Phase A, gated on MANIMS_TEST_GPU=1",
     "test_ci_module_lists": "this guard runs under discovery, and lists itself here",
 }
 
@@ -28,6 +31,17 @@ class CIModuleLists(unittest.TestCase):
         stale = sorted((listed - modules) | (set(NOT_IN_CI) - modules))
         self.assertEqual(stale, [], f"listed modules that no longer exist: {stale}")
         self.assertEqual(sorted(listed & set(NOT_IN_CI)), [], "a module cannot be both listed and excused")
+
+    def test_the_packages_here_import_by_their_bare_names(self):
+        # The basic install's job has unittest look for its tests from tests/
+        # itself. It imports every package it meets there, whatever pattern
+        # it was given, and nothing is called ``tests``.
+        packages = sorted(path.parent.name for path in (ROOT / "tests").glob("*/__init__.py"))
+        self.assertIn("phase_a", packages)
+        done = subprocess.run([sys.executable, "-c", "import sys; sys.modules['tests'] = None; "
+                               f"sys.path.insert(0, '.'); import {', '.join(packages)}"],
+                              cwd=ROOT / "tests", capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stderr)
 
 
 if __name__ == "__main__":

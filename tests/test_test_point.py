@@ -1,9 +1,9 @@
-"""benchmarks.test_point (docs/phase_b4_plan.md, B6): its stacks are the
-viewer's selections as the other harnesses measure them, the default stack
-as the flips left it serializes Phase A's bytes whatever the environment
-says, the serializers and the instrumented run take turns on a real
-headless scene, and the table adds the parts per frame on stand-in reports.
-No episode, no TeX, no GPU."""
+"""benchmarks.test_point (docs/phase_b4_plan.md, B6): its stacks are Phase A
+(tests/phase_a) and the viewer's selections as the other harnesses measure
+them, the default stack draws what the defaults select whatever the
+environment says, the serializers and the instrumented run take turns on a
+real headless scene, and the table adds the parts per frame on stand-in
+reports. No episode, no TeX, no GPU."""
 
 import gzip
 import json
@@ -17,10 +17,8 @@ import unittest
 from unittest.mock import patch
 
 from benchmarks import browser_frames, episode_frames, flip_gates, gpu_borders, test_point
+from tests.phase_a import requires_lyon
 from tests.test_flip_gates import browser_rows, gpu_report
-
-requires_lyon = unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY"),
-                                    "the Lyon helper is not built (python tools/lyon_fill/build.py)")
 
 
 class Stacks(unittest.TestCase):
@@ -29,19 +27,27 @@ class Stacks(unittest.TestCase):
 
         pairs = {name: (image, reference) for name, image, reference in episode_frames.PIXEL_PAIRS}
         for name, stack in test_point.STACKS.items():
+            reference = name in ("today", "phase_a")
             with self.subTest(stack=name):
-                self.assertIn(stack.renderer, geometry.RENDERERS)
+                # Phase A is the tests', every other stack a selection of
+                # the package's.
+                self.assertIn(stack.renderer, ("phase_a",) if reference else geometry.RENDERERS)
                 self.assertIn(stack.browser, browser_frames.ENVIRONMENTS)
                 self.assertIn(stack.frames, episode_frames.VARIANTS)
                 self.assertEqual(browser_frames.RENDERERS.get(stack.browser, "triangles"), stack.renderer)
                 # The retained frame as episode_frames runs the variant.
                 self.assertEqual(stack.environment["MANIMS_RETAINED_FRAME"],
                                  episode_frames.RETAINED.get(stack.frames, "0"))
-                if stack.pair is not None:
+                if reference:
+                    self.assertEqual((stack.frames, stack.pair), ("gpu_border", None), "the reference")
+                else:
                     self.assertEqual(pairs[stack.pair], (stack.frames, "gpu_border"))
-        self.assertIsNone(test_point.STACKS["today"].pair, "the reference")
-        self.assertTrue(test_point.STACKS["today"].revision_page)
-        self.assertEqual(test_point.STACKS["today"].formats, (7,))
+        # today is phase_a drawn by another revision's page, which reads
+        # full frames.
+        today, phase_a = test_point.STACKS["today"], test_point.STACKS["phase_a"]
+        self.assertEqual((today.revision_page, phase_a.revision_page), (True, False))
+        self.assertEqual((today.formats, phase_a.formats), ((7,), (7, 8)))
+        self.assertEqual((today.environment, today.play), (phase_a.environment, phase_a.play))
         # The default stack takes out the same switches in every harness,
         # so the defaults select it and a default that flips moves all of
         # them alike; its plays record under the programs' default (None)
@@ -89,10 +95,10 @@ SCENE = textwrap.dedent('''\
     ''')
 
 
-@requires_lyon
 class Serialize(unittest.TestCase):
-    """The seven serializers, and the instrumented run, on a real headless
-    scene: a still pausepoint and a ticked one, with their plays."""
+    """The nine serializers, and the instrumented run, on a real headless
+    scene: a still pausepoint and a ticked one, with their plays. Phase A's
+    need the Lyon helper."""
 
     def setUp(self):
         self.tmpdir = tempfile.TemporaryDirectory()
@@ -105,38 +111,58 @@ class Serialize(unittest.TestCase):
         self.scene.camera.release()
         self.tmpdir.cleanup()
 
+    def messages(self, stacks, serialize_scene, new_cache, **switches):
+        """Each stack's cold format 7 message of the first frame, under an
+        environment that states other switches than the defaults."""
+        scene = self.scene
+        episode_frames.show_frame(scene, episode_frames.select_frames(scene.animation_checkpoints)[0])
+        messages, stated = {}, {"MANIMS_SURFACE": "grids", "MANIMS_PROGRAMS": "off", "MANIMS_PATCH_SOURCE": "records"}
+        with patch.dict(os.environ, stated):
+            for (name, fmt), (renderer, environment, _) in test_point.serializers().items():
+                if fmt == 7 and name in stacks:
+                    with flip_gates.stack_environment({**environment, **switches}):
+                        messages[name] = serialize_scene(scene, new_cache(), renderer=renderer)
+            self.assertEqual({key: os.environ.get(key) for key in stated}, stated, "the environment is handed back")
+        return messages
+
     def test_the_default_stack_as_the_flips_left_it_is_phase_bs_draws(self):
         # Whatever the environment says, the default stack takes the
         # defaults' switches, and since 2026-10-07 they are the whole Phase
         # B stack: its full frames are the forced Phase B's but for the
-        # renderer the header names, which the page's selection reads.
-        # today's and phase_a's are Phase A's, with or without the retained
-        # frame, and the forced Phase B's patches go as the selection sends
-        # them (rows, B5.6) and as phase_b_records states (records).
+        # renderer the header names, which the page's selection reads. The
+        # forced Phase B's patches go as the selection sends them (rows,
+        # B5.6) and as phase_b_records states (records). With or without the
+        # retained frame, each stack's bytes are the same.
         from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
 
-        scene = self.scene
-        episode_frames.show_frame(scene, episode_frames.select_frames(scene.animation_checkpoints)[0])
-        messages = {}
-        with patch.dict(os.environ, MANIMS_FILL="meshes", MANIMS_SURFACE="grids", MANIMS_PROGRAMS="off",
-                        MANIMS_PATCH_SOURCE="records"):
-            for (name, fmt), (renderer, environment, _) in test_point.serializers().items():
-                if fmt == 7:
-                    with flip_gates.stack_environment(environment):
-                        messages[name] = serialize_scene(scene, GeometryCache(), renderer=renderer)
-            self.assertEqual(os.environ["MANIMS_FILL"], "meshes", "the environment is handed back")
-        self.assertEqual(messages["today"], messages["phase_a"])
+        stacks = ("default", "phase_b", "phase_b_records")
+        messages = self.messages(stacks, serialize_scene, GeometryCache)
+        self.assertEqual(self.messages(stacks, serialize_scene, GeometryCache, MANIMS_RETAINED_FRAME="0"), messages)
         default, default_payload = parse_geometry_message(messages["default"])
         phase_b, phase_b_payload = parse_geometry_message(messages["phase_b"])
         self.assertEqual(default.pop("renderer"), "triangles")
         self.assertEqual(phase_b.pop("renderer"), "phase_b")
         self.assertEqual(default, phase_b)
         self.assertEqual(default_payload, phase_b_payload)
+        self.assertEqual({batch["pipeline"] for batch in default["batches"]}, {"patch", "stroke"})
         for name, rows in (("phase_b", True), ("phase_b_records", False)):
             header = parse_geometry_message(messages[name])[0]
             self.assertEqual(header["renderer"], "phase_b")
             self.assertEqual(any("rows" in batch for batch in header["batches"]), rows, name)
 
+    @requires_lyon
+    def test_today_and_phase_a_are_phase_as_draws(self):
+        # The same meshes, strokes and bytes, whatever the switches of the
+        # package's stacks say.
+        from manimcanvas.web.geometry import parse_geometry_message
+        from tests.phase_a import GeometryCache, serialize_scene
+
+        messages = self.messages(("today", "phase_a"), serialize_scene, GeometryCache)
+        self.assertEqual(messages["today"], messages["phase_a"])
+        header, _ = parse_geometry_message(messages["phase_a"])
+        self.assertEqual({batch["pipeline"] for batch in header["batches"]}, {"surface", "stroke"})
+
+    @requires_lyon
     def test_the_serializers_take_turns_per_class(self):
         scene = self.scene
         indices = episode_frames.select_frames(scene.animation_checkpoints)
@@ -154,6 +180,7 @@ class Serialize(unittest.TestCase):
         self.assertEqual([still["pausepoint"][key]["sent"] for key in keys], [2, 2, 0, 2, 0, 2, 0, 2, 0])
         self.assertEqual([ticked["ticked"][key]["sent"] for key in keys], [2] * 9)
 
+    @requires_lyon
     def test_the_instrumented_run_attributes_each_stacks_python(self):
         with patch.dict(os.environ):
             test_point.main(["python", "--scene", str(self.path), "Point", "--tick-updaters", "--play-frames",
@@ -164,17 +191,21 @@ class Serialize(unittest.TestCase):
         self.assertEqual(sorted(reduced), ["default_f8", "phase_b_f8", "today_f7"])
         for key, classes in reduced.items():
             self.assertEqual(sorted(classes), ["pausepoint", "play", "ticked"], key)
-        # The whole-frame path keeps nothing; the retained frame keeps the
-        # still frame whole and sends it nothing.
+        # Phase A's whole-frame path keeps nothing; the retained frame keeps
+        # the still frame whole and sends it nothing.
         self.assertNotIn("leaves_kept", reduced["today_f7"]["pausepoint"])
         still = reduced["default_f8"]["pausepoint"]
         self.assertEqual((still["leaves_prepared"]["mean"], still["sent"]["mean"]), (0, 0))
         self.assertGreater(still["leaves_kept"]["mean"], 0)
         # The updaters' tick is the scene's Python; a play's is its
-        # interpolation, and the forced Phase B's plays record programs.
+        # interpolation, which today's writes to the rows, for Lyon to mesh
+        # again, and the other two record as programs.
         self.assertGreater(reduced["default_f8"]["ticked"]["scene_ms"]["mean"], 0)
         self.assertEqual(reduced["today_f7"]["play"]["programs"]["mean"], 0)
-        self.assertGreater(reduced["phase_b_f8"]["play"]["programs"]["mean"], 0)
+        self.assertGreater(reduced["today_f7"]["play"]["lyon_calls"]["mean"], 0)
+        for key in ("default_f8", "phase_b_f8"):
+            self.assertGreater(reduced[key]["play"]["programs"]["mean"], 0, key)
+            self.assertEqual(reduced[key]["play"]["lyon_calls"]["mean"], 0, key)
         self.assertEqual(report["environment"].get("MANIMS_PROGRAMS"), "off")
 
 
@@ -215,8 +246,7 @@ class Table(unittest.TestCase):
         gpu = [gpu_report({variant: {(2, "pausepoint", False): [4.], (5, "pausepoint", True): [3.],
                                      (5, "play", False): [{"phase_b_retained": 7.,
                                                            "phase_b_retained_records": 6.5}.get(variant, 5.)]}
-                           for variant in ("gpu_border", "retained", "default", "phase_b_retained",
-                                           "phase_b_retained_records")})]
+                           for variant in ("gpu_border", "default", "phase_b_retained", "phase_b_retained_records")})]
 
         def frame(checkpoint, ticked, pairs):
             return {"checkpoint": checkpoint, "updaters_ticked": ticked,
@@ -226,8 +256,7 @@ class Table(unittest.TestCase):
                                         for pair, value in pairs}}}
 
         flag_off = {variant: {(2, "pausepoint", False): [6.], (5, "pausepoint", True): [6.], (5, "play", False): [6.]}
-                    for variant in ("gpu_border", "retained", "default", "phase_b_retained",
-                                    "phase_b_retained_records")}
+                    for variant in ("gpu_border", "default", "phase_b_retained", "phase_b_retained_records")}
         frames_b = {**gpu_report({key: flag_off[key]
                                   for key in ("gpu_border", "phase_b_retained", "phase_b_retained_records")},
                                  column=flip_gates.FLAG_OFF_GPU),
@@ -235,10 +264,10 @@ class Table(unittest.TestCase):
                                                 ("phase_b_records_vs_gpu_border", .001)]),
                                frame(5, True, [("phase_b_vs_gpu_border", .002),
                                                ("phase_b_records_vs_gpu_border", .002)])]}
-        frames_a = {**gpu_report({key: flag_off[key] for key in ("gpu_border", "retained", "default")},
+        frames_a = {**gpu_report({key: flag_off[key] for key in ("gpu_border", "default")},
                                  column=flip_gates.FLAG_OFF_GPU),
-                    "frames": [frame(2, False, [("retained_vs_gpu_border", 0.), ("default_vs_gpu_border", 0.)]),
-                               frame(5, True, [("retained_vs_gpu_border", 0.), ("default_vs_gpu_border", 0.)])]}
+                    "frames": [frame(2, False, [("default_vs_gpu_border", 0.)]),
+                               frame(5, True, [("default_vs_gpu_border", 0.)])]}
         return serialize, browser, page, gpu, [frames_b, frames_a]
 
     def test_the_complete_frame_per_stack_format_and_class(self):
@@ -258,8 +287,9 @@ class Table(unittest.TestCase):
         self.assertEqual(result["phase_b_f8"]["flag_off_check"]["play"]["complete_ms"], 5. + .8 + 6.)
         self.assertEqual(result["phase_b_records_f7"]["classes"]["play"]["complete_ms"], 5. + 1. + 6.5)
         self.assertEqual(result["phase_b_records_f7"]["classes"]["pausepoint"]["complete_ms"], 1. + .6 + 4.)
-        # The pixels against Phase A without the retained frame, per class.
-        self.assertEqual(result["today_f7"]["pixels"], "reference")
+        # The pixels against Phase A's, per class.
+        for key in ("today_f7", "phase_a_f7", "phase_a_f8"):
+            self.assertEqual(result[key]["pixels"], "reference")
         pixels = result["phase_b_f8"]["pixels"]
         self.assertEqual({cls: (value["frames"], value["worst"]["fraction_pixels_rgb_over24"])
                           for cls, value in pixels.items()},

@@ -340,10 +340,6 @@ def triangle_scene_module():
     return triangle_scene
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class ReferenceOrder(unittest.TestCase):
     """The accuracy reference's grid order (tests/surface_fixtures.py,
     grid_ranks, B5.9) is the order grids draw: the surface's triangle
@@ -374,9 +370,7 @@ class NetEvaluationOnTheGpu(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from manimcanvas.web.triangle_geometry import LyonFillTessellator
         from manimcanvas.web.wgpu_renderer import WgpuRenderer
-        cls.tessellator = LyonFillTessellator()
         cls.driver = WgpuRenderer()
 
     @classmethod
@@ -386,9 +380,8 @@ class NetEvaluationOnTheGpu(unittest.TestCase):
     def frame(self, scene, nets, cache=None, wire=None):
         from manimcanvas.web.generated_geometry import serialize_generated_frame
         from manimcanvas.web.geometry import GeometryCache, parse_geometry_message
-        from manimcanvas.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
-        frame = prepare_triangle_frame(scene, self.tessellator, mesh_cache=cache or TriangleMeshCache(),
-                                       fill_borders=True, gpu_borders=True, net_surfaces=nets)
+        from manimcanvas.web.triangle_scene import prepare_triangle_frame
+        frame = prepare_triangle_frame(scene, leaf_cache=cache, net_surfaces=nets)
         frame.samples, frame.supersample = 4, 2
         header, payload = parse_geometry_message(
             serialize_generated_frame(frame, scene.camera.uniforms, wire or GeometryCache()))
@@ -475,9 +468,10 @@ class NetEvaluationOnTheGpu(unittest.TestCase):
         picture and not an opaque one's; and the scene is put back as it
         was."""
         from unittest.mock import patch
-        from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+        from manimcanvas.web.geometry import parse_geometry_message
         from manimcanvas.web.wgpu_renderer import WgpuRenderer
         from tests import surface_fixtures as fixtures
+        from tests.phase_a import GeometryCache, serialize_scene
 
         reference = WgpuRenderer()
         try:
@@ -688,10 +682,10 @@ class NetEvaluationOnTheGpu(unittest.TestCase):
 
     def test_camera_changes_resend_nothing_and_a_zoom_grows_the_reservation(self):
         from manimcanvas.web.geometry import GeometryCache
-        from manimcanvas.web.triangle_scene import TriangleMeshCache
+        from manimcanvas.web.triangle_scene import LeafCache
         from tests.renderer_fixtures import build_scene
         scene = build_scene(Sphere(radius=1.0), resolution=(480, 270), samples=4)
-        cache, wire = TriangleMeshCache(), GeometryCache()
+        cache, wire = LeafCache(), GeometryCache()
         first, payload, frame = self.frame(scene, True, cache=cache, wire=wire)
         self.driver.render(first, payload)
         self.assertTrue(first["net_data"])
@@ -704,7 +698,7 @@ class NetEvaluationOnTheGpu(unittest.TestCase):
             self.assertEqual(payload, b"")
             self.assertEqual(header["net_data"], {})
             self.assertTrue(header["batches"][0]["cached"])
-            self.assertEqual(frame.mesh_cache_stats["gpu_net_updates"], 1)
+            self.assertEqual(frame.cache_stats["gpu_net_updates"], 1)
         self.assertGreater(header["batches"][0]["net"]["capacity"], capacity)
         self.assertGreater(header["batches"][0]["count"], first["batches"][0]["count"])
         # A moved surface is a new net.
@@ -712,4 +706,8 @@ class NetEvaluationOnTheGpu(unittest.TestCase):
         header, payload, frame = self.frame(scene, True, cache=cache, wire=wire)
         self.assertTrue(payload)
         self.assertTrue(header["net_data"])
-        self.assertEqual(frame.mesh_cache_stats["gpu_net_updates"], 2)
+        self.assertEqual(frame.cache_stats["gpu_net_updates"], 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

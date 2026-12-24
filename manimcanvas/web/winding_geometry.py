@@ -74,8 +74,7 @@ class GeometryCache:
     def __init__(self):
         self.sent: set[str] = set()
         self.renderer = None
-        self.triangle_tessellator = None
-        self.triangle_meshes = None
+        self.leaf_cache = None
 
     def reset(self):
         self.sent.clear()
@@ -423,11 +422,12 @@ def serialize_scene(scene: Scene, cache: GeometryCache | None = None, *,
         # Keep knowledge bounded to this frame. A returning object or texture
         # can be resent safely even if the original driver's LRU still has it.
         cache.sent = current_hashes | {f"tex:{key}" for key in texture_hashes}
-        for name in ("generated_payloads", "generated_paints", "generated_borders"):
+        for name in ("generated_payloads", "generated_paints", "generated_borders", "generated_objects",
+                     "generated_nets", "generated_rows"):
             if hasattr(cache, name):
                 getattr(cache, name).clear()
-        if getattr(cache, "triangle_meshes", None) is not None:
-            cache.triangle_meshes.clear()
+        if getattr(cache, "leaf_cache", None) is not None:
+            cache.leaf_cache.clear()
     performance.increment("geometry.serialize.calls")
     performance.increment("geometry.serialized_bytes", len(message))
     performance.increment("geometry.vertices", vertices)

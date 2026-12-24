@@ -196,17 +196,30 @@ function fixture(origin) {
   await flush();
   assert.equal(concurrentA.element("renderer-select").value, "winding");
 
-  // Default, Phase A and Phase B are one driver (ManimsWGPU) under three
-  // names: an engine state naming Phase A, or a choice of it, selects it
-  // and initializes that driver, as Phase B does.
+  // Default and Phase B are one driver (ManimsWGPU) under two names: an
+  // engine state naming Phase B, or a choice of either, selects it and
+  // initializes that driver. A name the page has no driver for (Phase A is
+  // the tests' reference) selects nothing: a state naming one leaves the
+  // page waiting for one it knows, and a renderer message naming one leaves
+  // the standing renderer as it is.
   const forced = fixture("forced");
   forced.ready(); forced.state("phase_a");
   await flush();
-  assert.equal(forced.element("renderer-select").value, "phase_a");
+  assert.deepEqual(forced.calls, []);
+  assert.deepEqual(forced.socket().sent, []);
+  assert.ok(forced.element("renderer-select").disabled);
+  forced.state("phase_b");
+  await flush();
+  assert.equal(forced.element("renderer-select").value, "phase_b");
   assert.deepEqual(forced.calls, ["init:triangles"]);
-  forced.choose("phase_b");
+  const announced = forced.socket().sent.length;
+  forced.socket().emit({ type: "renderer", renderer: "phase_a", origin: "remote" });
+  await flush();
+  assert.equal(forced.element("renderer-select").value, "phase_b");
+  assert.equal(forced.socket().sent.length, announced);
+  forced.choose("triangles");
   await flush();
   assert.deepEqual(forced.socket().sent.filter(event => Object.hasOwn(event, "renderer"))
-    .map(event => event.renderer), ["phase_b"]);
+    .map(event => event.renderer), ["triangles"]);
   assert.deepEqual(forced.calls, ["init:triangles", "destroy:triangles", "init:triangles"]);
 })().catch(error => { console.error(error); process.exitCode = 1; });

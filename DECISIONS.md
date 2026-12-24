@@ -5,6 +5,53 @@ deleted — with the reasoning, so none of it gets re-litigated by
 accident. The forward roadmap lives in `TODO.md`; the architecture as
 it stands lives in `CLAUDE.md`. Commit messages carry the finer grain.
 
+## Phase A is the tests' (2026-12-24)
+
+The mesh renderer is out of the package: `manimcanvas.web` prepares a fill
+from its curves and nothing else. Phase A, the default until 2026-10-07, is
+`tests/phase_a`: its Lyon fill meshes, its CPU and GPU borders, its surface
+grids and its frame's serializer, frozen as they were on this date and drawn
+by the same WebGPU drivers. `tests.phase_a.serialize_scene` takes the
+engine's scene and answers to `phase_a`; every other name it hands to the
+engine, so a test names the two pictures it compares and nothing else.
+
+Taylor: "are we ready to do the last phase, where we fully pull phase A out
+of the engine into tests?" and "go ahead with stage 2 if the trial comes back
+clean. what if it doesnt? could you resolve it and keep going?". The trial
+did not come back clean: drawing random scenes beside Phase A found faults in
+Phase B, and moving the tests to the reference found more. All were fixed
+first, while both were still in the engine (the four entries below). That is
+the reason to keep a reference, and it is why this one draws whole frames on
+the same device rather than leaving only digests.
+
+What left with it, none of which the course or the app used:
+
+- the switches `MANIMS_FILL` and `MANIMS_BORDER_GENERATOR` (the reference
+  still reads the second), `MANIMS_PROGRAMS=strokes`, which existed to run a
+  program on Phase A, and the renderer name `phase_a`, which the viewer's
+  hidden selector offered. The two retired switches are not read and raise
+  nothing; the retired values, `MANIMS_PROGRAMS=strokes` and
+  `MANIMS_RENDERER=phase_a`, are refused as any unknown value is;
+- Phase A as a thing to time. The reference has no retained frame, so the
+  harnesses' `phase_a` variants measure pictures, not speed. What Phase B
+  costs against it is recorded (docs/phase_b4_plan.md, "The flips" and
+  "Phase B as the default") and will not be measured again.
+
+What stays, though Phase A brought it:
+
+- both drivers draw a mesh batch, its coverage and its CPU border. Recordings
+  exported before 2026-10-07 hold them and are promised to play, and the
+  reference is drawn by the live drivers;
+- surface grids (`MANIMS_SURFACE=grids`), the one way to draw a surface whose
+  faces are sorted to the camera;
+- the curve records Python packs (`MANIMS_PATCH_SOURCE=records`): a path whose
+  rows cannot stand for it still goes that way.
+
+The engine writes the bytes it wrote. Every message of a corpus of fixtures,
+plays, camera moves and navigations is the same before and after, the golden
+pin moved no digest of Phase B's, and the reference writes the digests Phase A
+was pinned with.
+
 ## A kept frame follows its camera (2026-12-24)
 
 Found the same way, in the frame retained between draws and its caches:
@@ -159,7 +206,7 @@ copy asked for a mesh raises `TessellationError` saying so. Stage 2,
 carving the mesh branches out of the serializer and the retained frame
 into `tests/` (about 170 places, 57 test and benchmark files), is not
 done and may not be worth it: it removes inert Python from the wheel and
-nothing a user sees.
+nothing a user sees. (Done on 2026-12-24: "Phase A is the tests'".)
 
 Taylor: "moving Phase A to tests and not shipped is the right move", and
 "ok go ahead with stage 1, if you think its safe".
@@ -522,7 +569,8 @@ moves; this decision accepts them rather than disputing them.
 Two switches that used to stand alone named stacks the serializer refuses
 once the defaults are patches and programs: `MANIML_FILL=meshes` (programs
 need the patch fill) and `MANIML_BORDER_GENERATOR=cpu` (patches need the
-GPU border stage). `geometry.default_fill` takes the default fill back to
+GPU border stage). (Both went with Phase A on 2026-12-24.)
+`geometry.default_fill` takes the default fill back to
 meshes under the CPU border generator, and `programs.env_mode`'s default
 follows the fill, so each still means Phase A's fill with programs off. Phase
 A forced and Original 2D stay selectable; the golden pin states its

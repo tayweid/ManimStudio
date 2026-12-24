@@ -30,14 +30,13 @@ without reading them (cached_read), so a leaf whose rows its last entry
 cannot vouch for is not compared, and its next moved revision has it read
 in full. They are the border source's own frozen copy where the frame read
 one (held_rows), and the entry's copy only where no cache holds the whole
-rows. A camera that moved is checked through the caches' own paths:
-the mesh's error bound where mesh() takes it, the border and net
-reservations as their trusted reads recompute them, and a stroke's count
-from its largest curve (geometry._stroke_verts_at); a fill mesh the cache
-does not hold is made again at every camera. Either way the caches are
-told, in draw order, what the frame's reads would tell them, and must
-still hold exactly the entries the draws were read from: a leaf the caches
-have let go is prepared again, as the frame's own loop would prepare it.
+rows. A camera that moved is checked through the caches' own paths: the
+border and net reservations as their trusted reads recompute them, and a
+stroke's count from its largest curve (geometry._stroke_verts_at). Either
+way the caches are told, in draw order, what the frame's reads would tell
+them, and must still hold exactly the entries the draws were read from: a
+leaf the caches have let go is prepared again, as the frame's own loop
+would prepare it.
 
 The walk decides what it can from each leaf as it stands before any leaf
 is read, and the reads come after, in draw order, as the frame's loop
@@ -59,23 +58,20 @@ A path that leaves the walk is retired rather than forgotten: its entry
 is parked under a digest of its content (leaf_digest), and a path the
 frame holds no entry for adopts a parked entry of equal content, so a
 seek, which puts copies of the paths it took off back on screen, costs a
-lookup per path rather than a fill mesh made again. The frame retires
+lookup per path rather than its rows read again. The frame retires
 before any path adopts, so what a seek takes off is there for what it
 puts on in the same frame. An adoption holds the new path to what
 prepare_leaf would read of it, as a moved revision holds a kept one
 (compare_rows), and to what the caches would make for an object they
-hold nothing of: a mesh generated at this very camera
-(TriangleMeshCache.made_under), the first reservation at this zoom, the
-stroke count at this frame scale. The caches are then given, in its
-place in the order, what their reads would have stored for it
-(TriangleMeshCache.adopt, BorderRecipeCache.adopt). The store is bounded
-by count and takes only what the caches leave of their budget, so it
-never costs a live entry its place and a budget evicts what the frame's
-own loop would. It is held to that where the caches settle their shared
-budget, at the end of a frame: during one, what earlier frames parked
-stays while the caches fill again, as the border cache keeps the share
-the frame began with (the budget bounds what is retained between
-frames, not a peak).
+hold nothing of: the first reservation at this zoom, the stroke count at
+this frame scale. The caches are then given, in its place in the order,
+what their reads would have stored for it (LeafCache.adopt,
+BorderRecipeCache.adopt). The store is bounded by count and takes only
+what the border cache leaves of its budget, so it never costs a live entry
+its place and a budget evicts what the frame's own loop would. It is held
+to that at the end of a frame: during one, what earlier frames parked
+stays while the cache fills again (the budget bounds what is retained
+between frames, not a peak).
 
 An in-place write to a kept leaf's arrays or uniforms that bumps no
 revision stays off the screen until the revision moves, where the
@@ -100,8 +96,7 @@ read left in the caches, so the next frame decides as it would without
 verification. A leaf that would adopt a retired entry is prepared
 instead (and counted so), as the frame's loop prepares a new object, and
 the entry's draws and uniform set are held to that read's, which checks
-what an adoption rests on (a fill mesh generated again at the same
-camera is the same bytes). Under MANIMS_RENDER_CACHE=bytes, whose caches
+what an adoption rests on. Under MANIMS_RENDER_CACHE=bytes, whose caches
 compare every array every frame, no leaf is kept, retired or adopted.
 """
 
@@ -131,35 +126,39 @@ from manimcanvas.web.gpu_border_geometry import rows_sqrt_area
 from manimcanvas.web.gpu_net_geometry import pixels_per_unit
 from manimcanvas.web import triangle_scene
 from manimcanvas.web.triangle_scene import (
-    CLASSIFY_COLUMNS, _STANDARD_MESH_GETTERS, TriangleDraw, _prepare_border_geometry, begin_triangle_frame,
-    border_parts, coalesce_draws, combine_run, draw_order, finish_triangle_frame, patch_parts, prepare_leaf,
-    run_kind,
+    CLASSIFY_COLUMNS, TriangleDraw, begin_triangle_frame, coalesce_draws, combine_run, draw_order,
+    finish_triangle_frame, patch_parts, prepare_leaf, run_kind,
 )
 
 RETAINED_FRAME_ENV = "MANIMS_RETAINED_FRAME"
 
 # What a leaf's draws are made from, which decides what keeps them: a
-# VMobject's rows (the mesh and border caches), a surface's net (the net
+# VMobject's rows (the leaf and border caches), a surface's net (the net
 # cache), a pending program (never kept: its scalars move every frame and
 # its endpoints are other mobjects), or the leaf's own shader data.
 ROWS, NET, PROGRAM, PLAIN = "rows", "net", "program", "plain"
 
 # The getters prepare_leaf reads a leaf's rows through, each with the
 # definitions whose output is a function of the rows at a revision: the
-# library's own. A VMobject's are the ones the mesh and border caches trust
-# a revision for (triangle_scene._standard_mesh_getters,
-# border_geometry.standard_source_methods); a dot cloud's, surface's or
-# image's shader data is read every frame, through the rest. A path's
-# also include every method its derived columns' refresh reaches (the
-# subpath ends, and the area vector with the two it reads the anchors
-# through), which compare_rows takes to rewrite them from the other
-# columns alone, and an adoption to rewrite them as the retired path's
-# read did, whatever the class of that name was then (a restart
-# redefines the scene file's classes). Any other definition, a
-# subclass's or an instance's, may read state no revision covers, and
-# its leaf is prepared every frame, as the frame's loop reads it.
+# library's own. A VMobject's are the ones the border cache trusts a
+# revision for (border_geometry.standard_source_methods) and the points,
+# which a fill's planar check and paint field are read from; a dot
+# cloud's, surface's or image's shader data is read every frame, through
+# the rest. A path's also include every method its derived columns'
+# refresh reaches (the unit normal, the subpath ends, and the area vector
+# with the two it reads the anchors through), which compare_rows takes to
+# rewrite them from the other columns alone, and an adoption to rewrite
+# them as the retired path's read did, whatever the class of that name was
+# then (a restart redefines the scene file's classes). Any other
+# definition, a subclass's or an instance's, may read state no revision
+# covers, and its leaf is prepared every frame, as the frame's loop reads
+# it.
 _VMOBJECT_GETTERS = tuple((name, (method,))
-                          for name, method in (*_STANDARD_SOURCE_METHODS, *_STANDARD_MESH_GETTERS,
+                          for name, method in (*_STANDARD_SOURCE_METHODS,
+                                               ("get_points", Mobject.get_points),
+                                               ("get_unit_normal", VMobject.get_unit_normal),
+                                               ("get_subpath_end_indices_from_points",
+                                                VMobject.get_subpath_end_indices_from_points),
                                                ("get_subpath_end_indices", VMobject.get_subpath_end_indices),
                                                ("get_area_vector", VMobject.get_area_vector),
                                                ("get_anchors", VMobject.get_anchors),
@@ -242,7 +241,7 @@ def _source_columns(dtype):
 
 
 # The retired store's bound in entries. Its bytes are bounded by what the
-# caches leave of their budget (RetainedFrame._trim).
+# border cache leaves of its budget (RetainedFrame._trim).
 MAX_RETIRED = 4096
 
 
@@ -276,32 +275,29 @@ def compare_rows(sm, entry):
     entry, stands against ``entry.rows``, the rows its draws were made from
     as prepare_leaf left them: SAME, REFRESHED, BASED or None.
 
-    What prepare_leaf reads of a path (its classification, fill mesh,
-    border source and stroke rows) is a function of the rows as its read
-    leaves them. Where the read refreshes nothing it leaves them as they
-    are, so they must be the same bytes, compared whole in one comparison:
-    with neither refresh flag set, and with only the joint angles' where
-    the read never reaches them (a fill drawn from its mesh alone, which
-    refreshes the unit normal and nothing else). With both set, the read of
-    a stroked or bordered path's shader data rewrites every derived column
-    (checkpoints.DERIVED_DATA_KEYS) from the others, so those must be the
-    same bytes, compared whole first and column by column where the
-    derived ones differ (the stale ones an updater's ``become`` copies in);
-    and the rewrite must make ``entry.rows`` again: they must be a
-    rewrite's own output (``entry.ends`` holds the subpath ends it used,
-    and is set only then) and it must use the same ends, cached or
-    computed again from the same points, and not find the joint angles
-    locked. With the joint angles' flag alone (a move by an updater), the
-    same, save that the refresh reads the unit normal as it stands, which
-    must then be the same bytes too. With neither flag set, the read of a
-    path's shader data still writes its base points (the even rows of
-    base_normal, its first point, on every read), which a copy made before
-    any read holds stale: BASED where that write makes ``entry.rows``. A
-    path that neither fills nor strokes is read for its classification
-    alone. Every other state is None, and the leaf is prepared as the
-    frame's loop prepares it, as is a leaf whose rows are not known
-    (``entry.rows`` None). Bytes, not values: 0.0 and -0.0 are equal and
-    draw different bytes."""
+    What prepare_leaf reads of a path (its classification, border source
+    and stroke rows) is a function of the rows as its read leaves them.
+    Where the read refreshes nothing (neither refresh flag set) it leaves
+    them as they are, so they must be the same bytes, compared whole in one
+    comparison. With both set, the read of a path's shader data rewrites
+    every derived column (checkpoints.DERIVED_DATA_KEYS) from the others,
+    so those must be the same bytes, compared whole first and column by
+    column where the derived ones differ (the stale ones an updater's
+    ``become`` copies in); and the rewrite must make ``entry.rows`` again:
+    they must be a rewrite's own output (``entry.ends`` holds the subpath
+    ends it used, and is set only then) and it must use the same ends,
+    cached or computed again from the same points, and not find the joint
+    angles locked. With the joint angles' flag alone (a move by an
+    updater), the same, save that the refresh reads the unit normal as it
+    stands, which must then be the same bytes too. With neither flag set,
+    the read of a path's shader data still writes its base points (the even
+    rows of base_normal, its first point, on every read), which a copy made
+    before any read holds stale: BASED where that write makes
+    ``entry.rows``. A path that neither fills nor strokes is read for its
+    classification alone. Every other state is None, and the leaf is
+    prepared as the frame's loop prepares it, as is a leaf whose rows are
+    not known (``entry.rows`` None). Bytes, not values: 0.0 and -0.0 are
+    equal and draw different bytes."""
     rows, live = entry.rows, sm._data
     if rows is None or live.dtype != rows.dtype or live.shape != rows.shape:
         return None
@@ -312,11 +308,11 @@ def compare_rows(sm, entry):
         # which these columns decide, and refreshes nothing.
         return SAME if all(live[name].tobytes() == rows[name].tobytes() for name in CLASSIFY_COLUMNS) else None
     joint, normal = sm.needs_new_joint_angles, sm.needs_new_unit_normal
-    if not normal and not (joint and entry.shaded):
+    if not normal and not joint:
         held = rows.tobytes()
         if live.tobytes() == held:
             return SAME
-        if entry.shaded and len(live) and live.flags.writeable:
+        if len(live) and live.flags.writeable:
             based = live.copy()
             sm.write_base_points(based)
             if based.tobytes() == held:
@@ -387,19 +383,17 @@ def same_plain(sm, entry):
 def cached_read(sm, ctx):
     """Whether prepare_leaf may draw ``sm`` from a read a cache made
     earlier at its current revision rather than from its arrays as they
-    stand: a path's classification, fill mesh or border source (the
-    caches' read_at), a surface's grid (Surface.get_grid_data, cached per
-    revision). The revision policy hands such a read back without looking
-    at the arrays, so the draws are made from what they held when it was
-    made, which an in-place write since then may have changed; only the
-    leaf's entry from that frame can say what it was (held_rows). Dot
-    clouds and images read their arrays every time."""
+    stand: a path's classification or border source (the caches' read_at),
+    a surface's grid (Surface.get_grid_data, cached per revision). The
+    revision policy hands such a read back without looking at the arrays,
+    so the draws are made from what they held when it was made, which an
+    in-place write since then may have changed; only the leaf's entry from
+    that frame can say what it was (held_rows). Dot clouds and images read
+    their arrays every time."""
     if isinstance(sm, Surface):
         held = getattr(sm, "_grid_cache", None)
         return held is not None and held[0] == sm.revision
-    if isinstance(sm, VMobject) and ctx.mesh_cache is not None:
-        return ctx.mesh_cache.read_at(sm) or ctx.border_cache is not None and ctx.border_cache.read_at(sm)
-    return False
+    return isinstance(sm, VMobject) and (ctx.leaf_cache.read_at(sm) or ctx.border_cache.read_at(sm))
 
 
 def held_rows(sm, cached, previous, current, frozen=None):
@@ -422,8 +416,8 @@ def held_rows(sm, cached, previous, current, frozen=None):
     from the rows after its refresh, and nothing the leaf's later reads
     write changes a byte of them (the base points again, the same
     values): the rows as the read left them, with no copy of the leaf's
-    own. A path the caches hold no whole rows of (a stroke, a fill read
-    from its mesh alone, a surface) is copied."""
+    own. A leaf the caches hold no whole rows of (a stroke sent as its
+    instances, a surface) is copied."""
     live, rows = sm._data, None if previous is None else previous.rows
     if ((current or not cached) and rows is not None and rows.dtype == live.dtype and rows.shape == live.shape
             and rows.tobytes() == live.tobytes()):
@@ -565,9 +559,7 @@ class LeafEntry:
     entries the caches held for it that frame, and the sampler-to-hash map
     of its textures. A path also keeps the ``rows`` its draws were read
     from, which compare_rows holds a moved revision to (None where they
-    are not known), whether its read goes through its shader data
-    (``shaded``: a stroke, or a border source, where a mesh alone reads
-    the unit normal), and ``ends``, its cached subpath ends where those
+    are not known), and ``ends``, its cached subpath ends where those
     rows are a refresh's output; a plain leaf, its ``rows`` and the other
     ``inputs`` of its shader data (plain_inputs); a stroke, the
     ``frame_scale`` its count was made at and, from the first zoom on, its
@@ -579,8 +571,8 @@ class LeafEntry:
     adopting its border source is reserved from."""
 
     __slots__ = ("owner", "revision", "camera_key", "uniforms", "text", "leaf", "kind", "flags",
-                 "textures", "mesh_entry", "classes", "source_entry", "capacity", "net_entry",
-                 "rows", "shaded", "ends", "inputs", "frame_scale", "sqrt_area",
+                 "textures", "classes", "source_entry", "capacity", "net_entry",
+                 "rows", "ends", "inputs", "frame_scale", "sqrt_area",
                  "type_name", "standard", "density", "digest", "size")
 
     def __init__(self, sm, camera_key, uniforms, text, leaf, kind):
@@ -595,9 +587,8 @@ class LeafEntry:
         # A textured leaf resolved its textures into the LeafDraws; its one
         # draw carries the map.
         self.textures = leaf.draws[0].textures if leaf.textures is not None else None
-        self.mesh_entry = self.classes = self.source_entry = self.capacity = self.net_entry = None
+        self.classes = self.source_entry = self.capacity = self.net_entry = None
         self.rows = self.ends = self.inputs = self.sqrt_area = None
-        self.shaded = True
         self.frame_scale = uniforms.get("frame_scale")
         self.type_name = type(sm).__name__
         self.standard = library_getters(sm)
@@ -765,15 +756,13 @@ def _own_rows(entry):
 
 def _parked_size(entry):
     """The bytes a retired path's entry holds: its rows where they are its
-    own, its mesh and border source entries, the patch fill's object words
-    and paint field its draws read (which the border cache's own count of
-    a source leaves out), its strokes' copied rows."""
+    own, its border source entry, the patch fill's object words and paint
+    field its draws read (which the border cache's own count of a source
+    leaves out), its strokes' copied rows."""
     size = entry.rows.nbytes if _own_rows(entry) else 0
-    for held in (entry.mesh_entry, entry.source_entry):
-        if held is not None:
-            size += held.nbytes
     source_entry = entry.source_entry
     if source_entry is not None:
+        size += source_entry.nbytes
         for array in (source_entry.record, source_entry.paint if _fill_paint(entry) else None):
             if array is not None:
                 size += array.nbytes
@@ -798,8 +787,8 @@ class RetainedFrame:
     ``encode`` is serialize_generated_frame, both writing the same bytes as
     they do for the same history, provided this object sees every frame the
     cache serializes; the serializer drops it whenever that would fail (the
-    flag off, a renderer or generator change). A frame that raises leaves
-    it cold.
+    flag off, a renderer or switch change). A frame that raises leaves it
+    cold.
     """
 
     def __init__(self):
@@ -835,11 +824,10 @@ class RetainedFrame:
         counts (the retired store is counted in the caches' own, _trim):
         the rows prepare_leaf copied for strokes and plain leaves,
         each path's rows as its draws were read from them where no border
-        source holds them, a fill mesh the mesh cache did not retain (one
-        larger than its budget), the texture payloads a textured leaf
-        carries (outside the texture read cache's bound, for as long as
-        the leaf is drawn), the arrays a run of several draws was combined
-        into, and the text of the held descriptors. Bounded by one frame's
+        source holds them, the texture payloads a textured leaf carries
+        (outside the texture read cache's bound, for as long as the leaf
+        is drawn), the arrays a run of several draws was combined into,
+        and the text of the held descriptors. Bounded by one frame's
         leaves and draws: a gauge's business
         (geometry.retained_frame_bytes), not the budget's."""
         arrays, payloads = {}, {}
@@ -851,27 +839,23 @@ class RetainedFrame:
             for draw in entry.leaf.draws:
                 if entry.kind is PLAIN or draw.pipeline.startswith("stroke"):
                     arrays[id(draw.vertices)] = draw.vertices.nbytes
-                elif entry.kind is ROWS and entry.mesh_entry is None and draw.indices is not None:
-                    for array in (draw.vertices, draw.indices, draw.paint):
-                        if isinstance(array, np.ndarray):
-                            arrays[id(array)] = array.nbytes
         for memo in self.runs.values():
             draw = memo.draw
             # A run of one is its member, and the border cache counts the
             # assemblies it retains; any other run's arrays are the run's.
             if draw is memo.members[0] or memo.assembly is not None:
                 continue
-            for array in (draw.vertices, draw.indices, draw.border_sources, draw.fill_objects):
+            for array in (draw.vertices, draw.border_sources, draw.fill_objects):
                 if array is not None:
                     arrays[id(array)] = array.nbytes
         return (sum(arrays.values()) + sum(payloads.values())
                 + sum(len(memo.held_text or "") for memo in self.runs.values()))
 
-    def prepare(self, scene, tessellator, **options):
+    def prepare(self, scene, **options):
         """The frame prepare_triangle_frame prepares for ``scene`` with these
         ``options``, preparing only the leaves it cannot keep."""
         try:
-            return self._prepare(scene, tessellator, options)
+            return self._prepare(scene, options)
         except BaseException:
             self.clear()
             raise
@@ -888,20 +872,18 @@ class RetainedFrame:
             self.clear()
             raise
 
-    def _prepare(self, scene, tessellator, options):
-        frame, ctx = begin_triangle_frame(scene, tessellator, **options)
-        mesh_cache = ctx.mesh_cache
+    def _prepare(self, scene, options):
+        frame, ctx = begin_triangle_frame(scene, **options)
         camera_key, followed = self._camera_key(ctx)
         sets, camera = self.uniform_sets, ctx.camera_uniforms
         # The revision policy is the promise a kept leaf rests on. The bytes
         # policy compares every array every frame, so under it every leaf is
-        # prepared, and nothing is retired or adopted; so it is under the
-        # CPU border reference, which expands the frame's borders all at
-        # once. Verification, the caches' per-frame read of the switch,
-        # decides as the policy does and then reads every leaf it keeps or
-        # would adopt as well (_verify_kept, _verify_adoption).
-        trusting = ctx.gpu_borders and mesh_cache is not None and mesh_cache.policy == "revision"
-        verifying = trusting and mesh_cache.verify
+        # prepared, and nothing is retired or adopted. Verification, the
+        # caches' per-frame read of the switch, decides as the policy does
+        # and then reads every leaf it keeps or would adopt as well
+        # (_verify_kept, _verify_adoption).
+        trusting = ctx.leaf_cache.policy == "revision"
+        verifying = trusting and ctx.leaf_cache.verify
         leaves, programs = self.leaves, ctx.programs
         # The walk writes nothing: it decides from each leaf as it stands,
         # before any leaf is read. Its plan, per leaf in draw order: the
@@ -947,31 +929,15 @@ class RetainedFrame:
         # Retire first, then adopt: a seek takes paths off and puts equal
         # ones on in the same frame. A leaf drawn twice counts twice, so
         # its store can miss one retirement, and one adoption with it.
-        retired = self._retire(plan, ctx) if trusting and walked < len(leaves) else 0
-        made_under = {}  # id(uniform set) -> what a mesh generated with it now is made under
+        retired = self._retire(plan) if trusting and walked < len(leaves) else 0
         for index in newcomers:
             item = plan[index]
-            adoption = self._adoption(item[0], ctx, camera_key, made_under) if self.retired else None
+            adoption = self._adoption(item[0], ctx, camera_key) if self.retired else None
             if adoption is None:
                 item[3], item[4] = sets.merged(item[0], camera)
             else:
                 entry, verdict = adoption
                 item[1], item[3], item[4], item[6], item[8] = entry, entry.uniforms, entry.text, verdict, True
-        # A mesh made last frame has no error bound yet, and after a camera
-        # move none has one at this camera: the frame's own loop bounds them
-        # now, stacked with every other unbounded mesh, and so are they
-        # here, in that company. An adopted mesh is not the cache's yet,
-        # as a mesh the frame's loop generates is not.
-        records = []
-        for sm, entry, _, uniforms, _, _, _, moved, adopted in plan:
-            if entry is None:
-                records.append((sm, uniforms))
-            elif not adopted and entry.mesh_entry is not None and (moved or entry.mesh_entry.projection_key is None):
-                records.append((sm, uniforms))
-        if mesh_cache is not None:
-            mesh_cache.bound_errors(records, frame.resolution)
-        if ctx.fill_borders and ctx.fill_builder is None and not ctx.gpu_borders:
-            ctx.borders = _prepare_border_geometry(records, mesh_cache)
         # In draw order, as the frame's own loop reads the caches: their
         # recency decides what a budget evicts.
         kept, prepared, compared_kept, revalidated, adopted_kept, verified = {}, 0, 0, 0, 0, 0
@@ -1057,7 +1023,7 @@ class RetainedFrame:
         False when a change dropped them rather than writing into them.
         Its JSON text, like a uniform set's: equal text is equal spelling
         and equal bits, where equal values could be 0.0 and -0.0."""
-        key = json.dumps([list(ctx.camera_uniforms.items()), ctx.resolution, ctx.pixel_tolerance])
+        key = json.dumps([list(ctx.camera_uniforms.items()), ctx.resolution])
         if key == self.camera_key:
             return self.camera_key, True
         self.camera_key = key
@@ -1099,26 +1065,16 @@ class RetainedFrame:
         more than the comparison says, so a frame refused after it leaves
         nothing false behind); under verification (``stamp`` False) they
         are not, and the leaf's read compares the arrays instead. One whose
-        camera ``moved`` has its mesh held to its error bound, its
-        reservations to the new zoom and its stroke count to the new frame
-        scale, each as prepare_leaf's reads would decide them."""
+        camera ``moved`` has its reservations held to the new zoom and its
+        stroke count to the new frame scale, each as prepare_leaf's reads
+        would decide them."""
         kind = entry.kind
         compared = entry.revision != revision
         if kind is ROWS:
-            # The border source before the mesh, as prepare_leaf reads them:
-            # a camera either refuses is refused with the same error.
-            at = revision if compared else None
-            source_entry, capacity = ctx.border_cache.keep(sm, revision=at if stamp else None,
-                                                           uniforms=entry.uniforms if moved else None)
-            camera = (entry.uniforms, ctx.resolution, ctx.pixel_tolerance) if moved else None
-            mesh_entry, classes = ctx.mesh_cache.keep(sm, revision=at, camera=camera, stamp=stamp)
-            if (mesh_entry is not entry.mesh_entry or classes is not entry.classes
-                    or source_entry is not entry.source_entry or capacity != entry.capacity):
-                return False
-            if moved and mesh_entry is None and classes is not None and classes[0] and not ctx.patch_fills:
-                # A fill whose mesh the cache holds none of (one larger
-                # than its budget is drawn and not retained): mesh() makes
-                # it again at every camera, and so does prepare_leaf.
+            at = revision if compared and stamp else None
+            source_entry, capacity = ctx.border_cache.keep(sm, revision=at, uniforms=entry.uniforms if moved else None)
+            if (ctx.leaf_cache.keep(sm, revision=at) is not entry.classes or source_entry is not entry.source_entry
+                    or capacity != entry.capacity):
                 return False
             if moved:
                 if not entry.stroke_holds():
@@ -1176,30 +1132,29 @@ class RetainedFrame:
         held.sqrt_area = entry.sqrt_area
         return held
 
-    def _retire(self, plan, ctx):
+    def _retire(self, plan):
         """Park the last frame's leaves that this frame's walk (``plan``)
         does not draw: a leaf taken off, or one whose object died, its id
         another's now. Returns how many were parked."""
         walked = {id(item[0]) for item in plan if item[2] is not None}
         parked = 0
         for key, entry in self.leaves.items():
-            if key not in walked and self._park(entry, ctx):
+            if key not in walked and self._park(entry):
                 parked += 1
         return parked
 
-    def _park(self, entry, ctx):
+    def _park(self, entry):
         """Park ``entry`` in the retired store under its digest, if a path
         could adopt it: a path's, read through the library's getters (a
         getter of its own may have drawn anything from the same rows), its
-        rows known, its uniforms a shared set, and each cache entry its
+        rows known, its uniforms a shared set, and the border source its
         draws were read from held with what a new object's reads would
         make of it (the density its reservation came from; a paint field
-        where a draw reads one). A fill whose mesh no cache held was made
-        at a camera nothing records. The newest entry holds a digest; one
-        it displaces is dropped."""
-        classes, mesh_entry, source_entry = entry.classes, entry.mesh_entry, entry.source_entry
+        where a draw reads one). The newest entry holds a digest; one it
+        displaces is dropped."""
+        source_entry = entry.source_entry
         if (entry.kind is not ROWS or not entry.standard or entry.rows is None or entry.text is None
-                or classes is None):
+                or entry.classes is None):
             return False
         if (source_entry is not None or entry.capacity is not None) and (
                 source_entry is None or entry.capacity is None or entry.density is None):
@@ -1211,13 +1166,7 @@ class RetainedFrame:
             # reserves at this zoom, which the parked reservation, one a
             # zoom grew least of all, does not stand for.
             return False
-        painted = _fill_paint(entry)
-        if mesh_entry is None:
-            if classes[0] and not ctx.patch_fills:
-                return False
-        elif painted and mesh_entry.paint_field is None:
-            return False
-        if painted and source_entry is not None and source_entry.every_curve and source_entry.paint is None:
+        if source_entry is not None and source_entry.paint is None and _fill_paint(entry):
             return False
         digest = entry.digest
         if digest is None:
@@ -1235,7 +1184,7 @@ class RetainedFrame:
             self.retired_bytes -= retired.popitem(last=False)[1].size
         return True
 
-    def _adoption(self, sm, ctx, camera_key, made_under):
+    def _adoption(self, sm, ctx, camera_key):
         """The retired entry the frame's new leaf ``sm`` adopts, and the
         verdict of its rows against the entry's; None where it adopts none
         and is prepared.
@@ -1246,12 +1195,10 @@ class RetainedFrame:
         uniforms' text included), its uniforms the set ``sm``'s text
         names now (a set the camera no longer writes into holds another
         camera), and nothing the caches would read for an object they
-        hold nothing of differing: the mesh one generated at this camera
-        (TriangleMeshCache.made_under, memoized per uniform set in
-        ``made_under`` for the frame) and one the cache retains, the
-        reservation the first one at this zoom, the stroke count this frame
-        scale's. Nothing is written: the caches are given the entries in
-        the leaf's place in the order (_adopt)."""
+        hold nothing of differing: the reservation the first one at this
+        zoom, the stroke count this frame scale's. Nothing is written: the
+        caches are given the entries in the leaf's place in the order
+        (_adopt)."""
         if not isinstance(sm, VMobject) or sm._program is not None or not library_getters(sm):
             return None
         text = _items_text(_override_items(sm))  # override_text's, without the dict
@@ -1262,9 +1209,8 @@ class RetainedFrame:
         if entry is None:
             return None
         self.retired_bytes -= entry.size
-        mesh_cache = ctx.mesh_cache
         held = self.uniform_sets.sets.get(text)
-        if held is None or held[0] is not entry.uniforms or entry.flags != flags or mesh_cache.knows(sm):
+        if held is None or held[0] is not entry.uniforms or entry.flags != flags or ctx.leaf_cache.knows(sm):
             return None
         verdict = self._verdict(sm, entry, text)
         if verdict is None:
@@ -1278,18 +1224,6 @@ class RetainedFrame:
             # Its record carries the winding sign it was given while the
             # path was opaque; the read of a path dimmed since asks for none.
             return None
-        if entry.mesh_entry is not None:
-            key = made_under.get(id(entry.uniforms), made_under)
-            if key is made_under:
-                key = made_under[id(entry.uniforms)] = mesh_cache.made_under(
-                    entry.uniforms, ctx.resolution, ctx.pixel_tolerance)
-            if key is None or entry.mesh_entry.made_under != key:
-                return None
-            if not mesh_cache.max_entries or entry.size > mesh_cache.max_bytes:
-                # A mesh the cache would not retain is drawn from arrays
-                # made anew, which no digest memo keeps; the entry's are
-                # frozen. Its size bounds the mesh's from above.
-                return None
         if entry.source_entry is not None:
             try:
                 first = ctx.border_cache.first_reservation(entry.density, entry.uniforms["frame_scale"])
@@ -1302,25 +1236,21 @@ class RetainedFrame:
     @staticmethod
     def _adopt(sm, entry, verdict, ctx, revision, camera_key):
         """Make ``entry``, a retired path's, the new leaf ``sm``'s, in its
-        place in the order: the caches given what their reads of an object
-        they hold nothing of would store (the border source and its
-        reservation, then the classification and the mesh, as prepare_leaf
-        reads them), the leaf left as its read would leave it (a REFRESHED
-        or BASED verdict's write, after the border read's check of the
-        uniforms, which the read makes before it writes), and the entry
+        place in the order: the caches given what their reads of an object they
+        hold nothing of would store (the border source and its reservation, and
+        the classification), the leaf left as its read would leave it (a
+        REFRESHED or BASED verdict's write, after the border read's check of
+        the uniforms, which the read makes before it writes), and the entry
         stamped with the leaf, the walk's revision and this camera."""
-        painted = _fill_paint(entry)
-        source_entry = entry.source_entry
-        if source_entry is not None:
+        if entry.source_entry is not None:
             entry.source_entry = ctx.border_cache.adopt(
-                sm, source_entry, entry.density, entry.capacity, uniforms=entry.uniforms,
-                paint=painted and source_entry.every_curve)
+                sm, entry.source_entry, entry.density, entry.capacity, uniforms=entry.uniforms,
+                paint=_fill_paint(entry))
         if verdict is REFRESHED:
             refresh_as_read(sm, entry)
         elif verdict is BASED:
             base_as_read(sm)
-        entry.mesh_entry = ctx.mesh_cache.adopt(sm, entry.classes, entry.mesh_entry,
-                                                paint=painted and entry.mesh_entry is not None)
+        ctx.leaf_cache.adopt(sm, entry.classes)
         entry.owner = weakref.ref(sm)
         entry.revision = revision
         entry.camera_key = camera_key
@@ -1328,16 +1258,15 @@ class RetainedFrame:
     def _verify_adoption(self, sm, entry, uniforms, text, ctx, camera_key, position):
         """Under verification, the new leaf ``sm`` that would adopt
         ``entry`` is prepared instead, as the frame's loop prepares an
-        object the caches hold nothing of (its fill mesh generated again,
-        its border source packed and reserved at this zoom), and the
-        entry's draws are held to that read's: an adoption stands for the
-        read only where they are the same bytes. The read draws with the
-        entry's uniform set (``uniforms``), as the adoption would, so the
-        set is first held to the leaf's own uniforms over the camera's as
-        they stand, the dict the frame's loop would draw with. Where either
-        differs, RenderCacheStale names the leaf and what differs. Returns
-        the leaf's entry from the read, which the frame keeps: the caches
-        hold what the read stored, not the entry's."""
+        object the caches hold nothing of (its border source read and
+        reserved at this zoom), and the entry's draws are held to that read's:
+        an adoption stands for the read only where they are the same bytes. The
+        read draws with the entry's uniform set (``uniforms``), as the adoption
+        would, so the set is first held to the leaf's own uniforms over the
+        camera's as they stand, the dict the frame's loop would draw with.
+        Where either differs, RenderCacheStale names the leaf and what differs.
+        Returns the leaf's entry from the read, which the frame keeps: the
+        caches hold what the read stored, not the entry's."""
         leaf_name = f"{type(sm).__name__} (leaf {position} of the draw order)"
         fresh = {**ctx.camera_uniforms, **override_text(sm)[0]}
         if json.dumps(uniforms) != json.dumps(fresh):
@@ -1357,31 +1286,23 @@ class RetainedFrame:
 
     def _trim(self, ctx, frame):
         """Hold the retired store to MAX_RETIRED entries and to what the
-        mesh and border caches leave of their shared budget after the
-        frame's sweeps, dropping the least recently parked first: it
-        yields to them, so no live entry is ever evicted for it and the
-        caches evict exactly what the frame's own loop would. Its bytes
-        join the frame's retained ones.
+        border cache leaves of its budget after the frame's sweep, dropping
+        the least recently parked first: it yields to the cache, so no live
+        entry is ever evicted for it and the cache evicts exactly what the
+        frame's own loop would. Its bytes join the frame's retained ones.
 
-        Here only, where finish_triangle_frame settles the border cache's
-        share: the next frame's insertions fill the caches while the store
-        still holds what this leaves it, which only an adoption or the
-        next trim takes back. Caches and store may then pass the budget
-        within that frame by up to what the store holds, as the caches
-        alone may pass it by up to the border cache's share at the
-        frame's start."""
-        mesh_cache, border_cache = ctx.mesh_cache, ctx.border_cache
-        room = 0
-        if mesh_cache is not None and mesh_cache.max_entries:
-            room = mesh_cache.max_bytes - mesh_cache._bytes - (0 if border_cache is None else border_cache.nbytes)
+        Here only, after finish_triangle_frame's sweep: the next frame's
+        insertions fill the cache while the store still holds what this
+        leaves it, which only an adoption or the next trim takes back.
+        Cache and store may then pass the budget within that frame by up
+        to what the store holds."""
+        room = ctx.border_cache.max_bytes - ctx.border_cache.nbytes
         retired = self.retired
         while retired and (self.retired_bytes > room or len(retired) > MAX_RETIRED):
             self.retired_bytes -= retired.popitem(last=False)[1].size
         self.stats.update(retired=len(retired), retired_bytes=self.retired_bytes)
-        stats = frame.mesh_cache_stats
-        if stats is not None and "retained_bytes" in stats:
-            stats.update(retained_retired_bytes=self.retired_bytes,
-                         retained_bytes=stats["retained_bytes"] + self.retired_bytes)
+        frame.cache_stats.update(retained_retired_bytes=self.retired_bytes,
+                                 retained_bytes=frame.cache_stats["retained_bytes"] + self.retired_bytes)
 
     @staticmethod
     def _entry(sm, leaf, uniforms, text, ctx, camera_key, *, refresh, cached, previous, current):
@@ -1401,17 +1322,11 @@ class RetainedFrame:
         refresh, or where ``refresh`` (refresh_pending before the read) was
         true and the read did refresh them."""
         entry = LeafEntry(sm, camera_key, uniforms, text, leaf, _leaf_kind(sm, leaf.draws))
-        if entry.kind is ROWS and ctx.mesh_cache is not None:
-            entry.mesh_entry, entry.classes = ctx.mesh_cache.held(sm)
-            if ctx.border_cache is not None:
-                entry.source_entry, entry.capacity = ctx.border_cache.held(sm)
-                if entry.capacity is not None:
-                    entry.density = ctx.border_cache.density(sm)
-            if entry.classes is not None:
-                # Whether the read went through the shader data, by what
-                # prepare_leaf read rather than what the caches kept.
-                has_fill, _, has_border, _, has_stroke = entry.classes
-                entry.shaded = has_stroke or (has_fill and (has_border or ctx.patch_fills))
+        if entry.kind is ROWS:
+            entry.classes = ctx.leaf_cache.held(sm)
+            entry.source_entry, entry.capacity = ctx.border_cache.held(sm)
+            if entry.capacity is not None:
+                entry.density = ctx.border_cache.density(sm)
             source_entry = entry.source_entry
             entry.rows = held_rows(sm, cached, previous, current,
                                    frozen=None if source_entry is None else source_entry.source.raw_data)
@@ -1445,10 +1360,8 @@ class RetainedFrame:
         the last frame's; each is told the border cache it was used, as
         _combine tells it, and a run whose assembly the cache no longer
         holds sends the frame through coalesce_draws. What this saves is
-        the walk over every draw and every run (docs/phase_b4_plan.md,
-        "Phase B as the default"), which the forced Phase B, with half as
-        many runs again as Phase A on EpisodeB2, paid on every still frame
-        and tick."""
+        the walk over every draw and every run on every still frame and
+        tick (docs/phase_b4_plan.md, "Phase B as the default")."""
         inputs = (self.camera_key, border_cache, net_runs, triangle_scene.MAX_RUN_OUTPUT_BYTES)
         last, runs, previous = self._last_draws, self._last_runs, self._last_inputs
         self._last_draws, self._last_inputs = list(draws), inputs
@@ -1485,10 +1398,8 @@ class RetainedFrame:
         else:
             self.stats["runs_combined"] += 1
             memo = RunMemo(tuple(run), combine_run(run, kind, border_cache=border_cache))
-            first = run[0]
-            if first.program is None and (first.border_sources is not None or first.fill_objects is not None):
-                memo.key = (border_cache.patch_run_key(patch_parts(run), rows=first.rows is not None)
-                            if first.fill_objects is not None else border_cache.run_key(border_parts(run)))
+            if run[0].program is None and run[0].fill_objects is not None:
+                memo.key = border_cache.patch_run_key(patch_parts(run), rows=run[0].rows is not None)
                 memo.assembly = border_cache.keep_run(memo.key)
         self._next_runs[ids] = memo
         self._frame_runs.append(memo)

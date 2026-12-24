@@ -228,7 +228,7 @@ async function loadStream(scene, name) {
 function page() {
   const driver = { init: async () => {}, destroy: async () => {}, render: bytes => ManimsWGPU.render(bytes) };
   return new window.ManimsRendererSelection(document.getElementById("stage"),
-    { triangles: driver, phase_a: driver, phase_b: driver });
+    { triangles: driver, phase_b: driver });
 }
 
 function rendererOf(bytes) {

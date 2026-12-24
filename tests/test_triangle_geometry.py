@@ -1,11 +1,17 @@
-"""Independent geometry checks for the optional A0 Lyon adapter (no GPU).
+"""Independent geometry checks for the adapter to the Lyon helper, which makes
+the fill meshes of the tests' Phase A (tests/phase_a), and for the package,
+which draws without it (no GPU).
 
-Native cases use the packaged helper or an explicit MANIMS_LYON_LIBRARY.
-These test covered regions and attribute fields, not one tessellator's exact
-choice of triangles or vertex order.
+Native cases use the helper tools/lyon_fill/build.py builds, or the one
+MANIMS_LYON_LIBRARY names. These test covered regions and attribute fields,
+not one tessellator's exact choice of triangles or vertex order.
 """
 
+import json
 import os
+import subprocess
+import sys
+import textwrap
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -13,7 +19,9 @@ from unittest.mock import patch
 
 import numpy as np
 
-from manimcanvas.web.triangle_geometry import (
+import manimcanvas
+from tests.phase_a import requires_lyon
+from tests.phase_a.triangle_geometry import (
     LyonFillTessellator, TessellationError, TessellationLimitError,
 )
 
@@ -49,44 +57,97 @@ def strict_coverage(mesh, samples, *, epsilon=1e-7):
 
 
 class OptionalLyonLoading(unittest.TestCase):
+    # What a use of the helper would name: its library, the variable that
+    # names one, the adapter's module and class, the library's functions.
+    HELPER = ("lyon_fill", "MANIMS_LYON_LIBRARY", "triangle_geometry", "LyonFillTessellator", "ml_lyon")
+
     def test_missing_library_has_explicit_opt_in_message(self):
         with patch.dict(os.environ, {}, clear=True):
             with self.assertRaisesRegex(TessellationError, "MANIMS_LYON_LIBRARY"):
                 LyonFillTessellator()
 
-    def test_the_default_renderer_draws_fills_with_no_helper(self):
-        """The serializer's tessellator loads the helper for the first mesh
-        asked for, and the default stack (patch fills) asks for none: a
-        platform no helper was built for still draws. Meshes name it."""
-        from manimcanvas import Circle, Scene, Square
-        from manimcanvas.web.geometry import GeometryCache, serialize_scene
+    def test_the_reference_asks_for_the_helper_at_its_first_mesh(self):
+        """Phase A's tessellator loads the helper for the first mesh asked
+        for: a scene with no fill draws where none was built, and a fill
+        says what to build."""
+        from manimcanvas import Circle, Line, Scene
+        from tests.phase_a import GeometryCache, serialize_scene
 
         with patch.dict(os.environ, {}, clear=True):
             lazy = LyonFillTessellator(lazy=True)
-            with self.assertRaisesRegex(TessellationError, "MANIMS_FILL=meshes"):
+            with self.assertRaisesRegex(TessellationError, "tools/lyon_fill/build.py"):
                 lazy.tessellate([np.array([[0, 0], [1, 0], [0, 1]], dtype="f4")])
             scene = Scene(window=None)
             try:
-                scene.add(Circle(fill_opacity=1), Square(fill_opacity=0.5))
-                message = serialize_scene(scene, cache=GeometryCache(), renderer="triangles")
-                self.assertIn(b'"patch"', bytes(message))
+                scene.add(Line())
+                self.assertIn(b'"stroke"', bytes(serialize_scene(scene, GeometryCache(), renderer="phase_a")))
+                scene.add(Circle(fill_opacity=1))
                 with self.assertRaisesRegex(TessellationError, "Lyon helper"):
-                    serialize_scene(scene, cache=GeometryCache(), renderer="phase_a")
+                    serialize_scene(scene, GeometryCache(), renderer="phase_a")
             finally:
                 scene.camera.release()
 
-    def test_nothing_in_the_package_is_looked_for(self):
-        """The package ships no helper and finds none on its own: a file
-        beside the module is not loaded, only one that is named."""
+    def test_the_package_draws_fills_and_never_asks_for_a_helper(self):
+        """In a process of its own, where nothing has imported the tests:
+        every module imported, library loaded with ctypes, file opened and
+        environment variable read, from the import of the package to a
+        serialized scene of fills, under both names that draw them."""
+        script = textwrap.dedent("""
+            import json, os, sys
+
+            seen = []
+            watched = ("import", "ctypes.dlopen", "open")
+            sys.addaudithook(lambda event, args: seen.append(str(args[0])) if event in watched else None)
+            read = os._Environ.__getitem__
+
+            def recorded(environ, name):
+                seen.append(str(name))
+                return read(environ, name)
+
+            os._Environ.__getitem__ = recorded
+            from manimcanvas import Circle, Scene, Square
+            from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+
+            scene = Scene(window=None)
+            scene.add(Circle(fill_opacity=1), Square(fill_opacity=.5, stroke_width=0))
+            pipelines = {}
+            for renderer in ("triangles", "phase_b"):
+                header, _ = parse_geometry_message(serialize_scene(scene, GeometryCache(), renderer=renderer))
+                pipelines[renderer] = [batch["pipeline"] for batch in header["batches"]]
+            scene.camera.release()
+            print(json.dumps({"seen": seen, "pipelines": pipelines, "modules": sorted(sys.modules)}))
+            """)
+        environment = {name: value for name, value in os.environ.items() if not name.startswith("MANIMS_")}
+        result = subprocess.run([sys.executable, "-c", script], cwd=Path(manimcanvas.__file__).parents[1],
+                                env=environment, capture_output=True, text=True, timeout=120, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout.splitlines()[-1])
+        self.assertEqual(report["pipelines"], {name: ["patch", "stroke", "patch"] for name in ("triangles", "phase_b")})
+        # The record is a record: the package's own modules and switches are in it.
+        self.assertIn("manimcanvas.web.triangle_scene", report["seen"])
+        self.assertTrue(any(name.startswith("MANIMS_") for name in report["seen"]))
+        for name in report["seen"] + report["modules"]:
+            for marker in self.HELPER:
+                self.assertNotIn(marker, name)
+
+    def test_no_file_of_the_package_is_or_names_the_helper(self):
+        package = Path(manimcanvas.__file__).parent
+        files = [path for path in package.rglob("*") if path.is_file() and "__pycache__" not in path.parts]
+        self.assertIn(package / "web" / "triangle_scene.py", files)
+        for path in files:
+            named = path.name.encode() + b"\n" + path.read_bytes()
+            self.assertEqual([marker for marker in self.HELPER if marker.encode() in named], [], path)
+
+    def test_a_helper_that_is_not_named_is_not_looked_for(self):
+        """A file beside the module is not loaded, only one that is named."""
         with TemporaryDirectory() as folder:
             (Path(folder) / "manimcanvas_lyon_fill.abi3.so").touch()
-            with patch("manimcanvas.web.triangle_geometry.__file__", str(Path(folder) / "triangle_geometry.py")), \
+            with patch("tests.phase_a.triangle_geometry.__file__", str(Path(folder) / "triangle_geometry.py")), \
                     patch.dict(os.environ, {}, clear=True):
                 self.assertIsNone(LyonFillTessellator(lazy=True).library_path)
 
 
-@unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY"),
-                     "the Lyon helper is not built (python tools/lyon_fill/build.py)")
+@requires_lyon
 class LyonFillGeometry(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

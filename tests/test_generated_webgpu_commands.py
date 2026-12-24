@@ -1,6 +1,7 @@
 """Generated browser draw commands and buffer lifetimes, without a GPU."""
 
 import json
+import os
 import shutil
 import struct
 import subprocess
@@ -10,6 +11,8 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
+
+from tests.phase_a import requires_lyon
 
 
 HARNESS = Path(__file__).with_name("generated_webgpu_commands.cjs")
@@ -110,7 +113,13 @@ class GeneratedWebGPUCommands(unittest.TestCase):
 
     def test_python_encoder_wire_is_consumed_without_repacking(self):
         from manimcanvas.web.generated_geometry import serialize_generated_frame
+        self.check_encoder_wire(serialize_generated_frame, None)
 
+    def test_a_meshs_indices_are_consumed_without_repacking(self):
+        from tests.phase_a.generated_geometry import serialize_generated_frame
+        self.check_encoder_wire(serialize_generated_frame, np.array([2, 0, 1], dtype="<u4"))
+
+    def check_encoder_wire(self, serialize, indices):
         surface = np.zeros(3, dtype=[("point", "<f4", (3,)),
                                     ("normal", "<f4", (3,)), ("color", "<f4", (4,))])
         dots = np.zeros(2, dtype=[("point", "<f4", (3,)),
@@ -118,7 +127,7 @@ class GeneratedWebGPUCommands(unittest.TestCase):
         frame = SimpleNamespace(resolution=(160, 90), samples=1,
             background=(0, 0, 0, 0), limitations=[], draws=[
                 SimpleNamespace(pipeline="surface", vertices=surface,
-                    indices=np.array([2, 0, 1], dtype="<u4"), uniforms={}, count=3, instances=1),
+                    indices=indices, uniforms={}, count=3, instances=1),
                 SimpleNamespace(pipeline="dot", vertices=dots,
                     indices=None, uniforms={}, count=4, instances=2),
             ])
@@ -126,8 +135,8 @@ class GeneratedWebGPUCommands(unittest.TestCase):
                   "camera_position": (0, 0, 10), "light_position": (0, 0, 10)}
         with tempfile.TemporaryDirectory() as directory:
             wire = Path(directory) / "generated.bin"
-            wire.write_bytes(serialize_generated_frame(frame, camera))
-            self.run_case("wire", wire)
+            wire.write_bytes(serialize(frame, camera))
+            self.run_case("wire", wire, "plain" if indices is None else "indexed")
 
 
 if __name__ == "__main__":
@@ -139,7 +148,6 @@ def delta_equals_full(test, sent):
     8 stream (``sent["delta"]``, None where nothing was sent) on two drivers
     (deltaEqualsFull), and return what the harness counted."""
     import gzip
-    import json
     with tempfile.TemporaryDirectory() as directory:
         for name, messages in sent.items():
             folder = Path(directory) / name
@@ -154,15 +162,10 @@ def delta_equals_full(test, sent):
     return json.loads(result.stdout)
 
 
-def _lyon():
-    import os
-    return bool(os.environ.get("MANIMS_LYON_LIBRARY"))
-
-
 @unittest.skipIf(shutil.which("node") is None, "node not available")
-@unittest.skipUnless(_lyon(), "the Lyon helper is the frame preparer's tessellator")
 class GeneratedWebGPUPhaseB(unittest.TestCase):
-    """The browser driver on real Phase B frames: patch fills and surface nets."""
+    """The browser driver on the engine's own frames: patch fills from curve
+    records and from rows, surface nets and programs."""
 
     def run_case(self, name, *args):
         result = subprocess.run(["node", str(HARNESS), name, *map(str, args)],
@@ -172,10 +175,8 @@ class GeneratedWebGPUPhaseB(unittest.TestCase):
     @staticmethod
     def _frames(scene, cache, wire, **kwargs):
         from manimcanvas.web.generated_geometry import serialize_generated_frame
-        from manimcanvas.web.triangle_geometry import LyonFillTessellator
         from manimcanvas.web.triangle_scene import prepare_triangle_frame
-        frame = prepare_triangle_frame(scene, LyonFillTessellator(), mesh_cache=cache,
-                                       fill_borders=True, gpu_borders=True, **kwargs)
+        frame = prepare_triangle_frame(scene, leaf_cache=cache, **kwargs)
         frame.samples, frame.supersample = 4, 2
         return serialize_generated_frame(frame, scene.camera.uniforms, wire)
 
@@ -183,7 +184,7 @@ class GeneratedWebGPUPhaseB(unittest.TestCase):
         from manimcanvas.constants import BLUE, RED
         from manimcanvas.mobject.geometry import Square
         from manimcanvas.web.geometry import GeometryCache
-        from manimcanvas.web.triangle_scene import TriangleMeshCache
+        from manimcanvas.web.triangle_scene import LeafCache
         from tests.renderer_fixtures import build_scene
         squares = [Square(side_length=1, fill_color=RED, fill_opacity=1, stroke_width=0,
                           fill_border_width=4).shift([x, 0, 0]) for x in (-2, 0, 2)]
@@ -192,11 +193,10 @@ class GeneratedWebGPUPhaseB(unittest.TestCase):
         scene = build_scene(*squares, blue, resolution=(480, 270))
         with tempfile.TemporaryDirectory() as directory:
             wire = Path(directory) / "patches.bin"
-            wire.write_bytes(self._frames(scene, TriangleMeshCache(), GeometryCache(), patch_fills=True))
+            wire.write_bytes(self._frames(scene, LeafCache(), GeometryCache()))
             self.run_case("patchWire", wire)
 
     def test_program_wire_blends_finalizes_and_reuses_sources(self):
-        import os
         from unittest.mock import patch
         from manimcanvas.animation.transform import Transform
         from manimcanvas.constants import BLUE, GREEN, RED
@@ -204,8 +204,7 @@ class GeneratedWebGPUPhaseB(unittest.TestCase):
         from manimcanvas.mobject.three_dimensions import Sphere, Torus
         from manimcanvas.web.geometry import GeometryCache, serialize_scene
         from tests.renderer_fixtures import build_scene
-        with patch.dict(os.environ, MANIMS_FILL="patches", MANIMS_BORDER_GENERATOR="gpu", MANIMS_SURFACE="nets",
-                        MANIMS_PROGRAMS="gpu"):
+        with patch.dict(os.environ, MANIMS_SURFACE="nets", MANIMS_PROGRAMS="gpu"):
             circle = Circle(radius=1.2, fill_color=BLUE, fill_opacity=.6, stroke_color=RED, stroke_width=6,
                             fill_border_width=3)
             square = Square(side_length=2.5, fill_color=GREEN, fill_opacity=.9, stroke_color=BLUE, stroke_width=10,
@@ -227,7 +226,6 @@ class GeneratedWebGPUPhaseB(unittest.TestCase):
                 anim.finish()
 
     def test_program_kinds_wire_runs_every_row_kernel(self):
-        import os
         from unittest.mock import patch
         from manimcanvas.animation.creation import ShowCreation
         from manimcanvas.animation.fading import VFadeIn
@@ -236,7 +234,7 @@ class GeneratedWebGPUPhaseB(unittest.TestCase):
         from manimcanvas.mobject.geometry import Circle, Square
         from manimcanvas.web.geometry import GeometryCache, serialize_scene
         from tests.renderer_fixtures import build_scene
-        with patch.dict(os.environ, MANIMS_FILL="patches", MANIMS_BORDER_GENERATOR="gpu", MANIMS_PROGRAMS="gpu"):
+        with patch.dict(os.environ, MANIMS_PROGRAMS="gpu"):
             shapes = [Circle(radius=1, fill_color=BLUE, fill_opacity=.6, stroke_color=RED, stroke_width=6).shift([-3, 0, 0]),
                       Square(side_length=2, fill_color=GREEN, fill_opacity=.9, stroke_width=4),
                       Circle(radius=1, fill_color=RED, fill_opacity=.5, stroke_width=5).shift([3, 0, 0])]
@@ -255,7 +253,7 @@ class GeneratedWebGPUPhaseB(unittest.TestCase):
 
     def test_row_sources_are_finalized_and_draw_what_records_draw(self):
         from manimcanvas.web.geometry import GeometryCache
-        from manimcanvas.web.triangle_scene import TriangleMeshCache
+        from manimcanvas.web.triangle_scene import LeafCache
         from tests.test_patch_rows import _shapes
         from tests.renderer_fixtures import build_scene
         shapes = _shapes()
@@ -263,27 +261,27 @@ class GeneratedWebGPUPhaseB(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             files = [Path(directory) / name
                      for name in ("records.bin", "rows_0.bin", "rows_1.bin", "rows_2.bin", "rows_3.bin")]
-            files[0].write_bytes(self._frames(scene, TriangleMeshCache(), GeometryCache(), patch_fills=True))
-            cache, wire = TriangleMeshCache(), GeometryCache()
+            files[0].write_bytes(self._frames(scene, LeafCache(), GeometryCache()))
+            cache, wire = LeafCache(), GeometryCache()
             for path in files[1:3]:
-                path.write_bytes(self._frames(scene, cache, wire, patch_fills=True, patch_rows=True))
+                path.write_bytes(self._frames(scene, cache, wire, patch_rows=True))
             shapes[1].shift([0, .2, 0])
-            files[3].write_bytes(self._frames(scene, cache, wire, patch_fills=True, patch_rows=True))
+            files[3].write_bytes(self._frames(scene, cache, wire, patch_rows=True))
             # A dim (B5.8): paint alone moves (the line's stroke alone: a
             # fill's opacity would give it a fill to draw).
             for shape in shapes[:-1]:
                 shape.set_opacity(.05)
             shapes[-1].set_stroke(opacity=.05)
-            files[4].write_bytes(self._frames(scene, cache, wire, patch_fills=True, patch_rows=True))
+            files[4].write_bytes(self._frames(scene, cache, wire, patch_rows=True))
             self.run_case("rowsWire", *files)
 
     def test_rows_as_a_recording_before_b58_names_them_draw_the_same_draws(self):
         from manimcanvas.web.geometry import GeometryCache, parse_geometry_message
-        from manimcanvas.web.triangle_scene import TriangleMeshCache
+        from manimcanvas.web.triangle_scene import LeafCache
         from tests.test_patch_rows import _shapes, legacy_rows_message
         from tests.renderer_fixtures import build_scene
         scene = build_scene(*_shapes(), resolution=(480, 270))
-        message = self._frames(scene, TriangleMeshCache(), GeometryCache(), patch_fills=True, patch_rows=True)
+        message = self._frames(scene, LeafCache(), GeometryCache(), patch_rows=True)
         header, payload = legacy_rows_message(*parse_geometry_message(message))
         encoded = json.dumps(header).encode()
         with tempfile.TemporaryDirectory() as directory:
@@ -292,25 +290,55 @@ class GeneratedWebGPUPhaseB(unittest.TestCase):
             files[1].write_bytes(b"\x03" + struct.pack("<I", len(encoded)) + encoded + payload)
             self.run_case("legacyRows", *files)
 
+    def test_a_failed_frame_leaves_the_driver_as_it_was(self):
+        """A frame of every batch the engine writes, its programs further on
+        and everything else changed, that fails at its last batch."""
+        from unittest.mock import patch
+        from manimcanvas.constants import GREEN, RIGHT, UP, YELLOW
+        from manimcanvas.web.geometry import parse_geometry_message, serialize_scene
+        from tests.test_generated_wgpu import _engine_scene
+
+        def message(scene, moves, alpha):
+            for move in moves:
+                move.interpolate(alpha)
+            return serialize_scene(scene)
+        for source in ("rows", "records"):
+            with self.subTest(patch_source=source), tempfile.TemporaryDirectory() as directory, \
+                    patch.dict(os.environ, MANIMS_PATCH_SOURCE=source, MANIMS_SURFACE="nets", MANIMS_PROGRAMS="gpu"):
+                scene, shapes, moves = _engine_scene()
+                messages = [message(scene, moves, .3)]
+                shapes.painted.set_fill([GREEN, YELLOW], opacity=.6)
+                shapes.left.set_fill(YELLOW, opacity=.5)
+                for shape in (shapes.line, shapes.ball, shapes.textured, shapes.dots, shapes.image):
+                    shape.shift(.1 * UP)
+                scene.camera.frame.shift(.05 * RIGHT).scale(.5)
+                messages.append(message(scene, moves, .6))
+                header, payload = parse_geometry_message(messages[1])
+                header["batches"].append({"kind": "generated", "pipeline": "invalid", "stride": 40})
+                encoded = json.dumps(header).encode()
+                messages.append(b"\x03" + struct.pack("<I", len(encoded)) + encoded + payload)
+                files = [Path(directory) / f"{name}.bin" for name in ("first", "second", "failing")]
+                for file, data in zip(files, messages):
+                    file.write_bytes(data)
+                self.run_case("failedFrameWire", *files)
+
     def test_a_format_8_stream_draws_what_its_full_frames_draw(self):
         """B4.8 (docs/phase_b4_plan.md): one history serialized twice, as the
         format 7 full frames a receiver that has not negotiated is sent and
         as the format 8 stream one that has is sent, and played on two
         drivers (deltaEqualsFull): stills, a move, a pan and a zoom, a
         child's z_index up and back, a leaf added and one removed, a play
-        and its landing, a client's reset, and each renderer switched to and
-        back, Phase B's plays drawn from GPU programs, whose scalars travel
-        as scalars ops. Phase B's frames with their records packed and, B5.1,
-        sent as rows (MANIMS_PATCH_SOURCE=rows), whose runs the drivers
-        finalize and assemble slot by slot."""
-        import os
+        and its landing, a client's reset, a switch to Phase B forced, its
+        play, and back; the plays drawn from GPU programs, whose scalars
+        travel as scalars ops. Paths as their rows, whose runs the drivers
+        finalize and assemble slot by slot, and with their records packed
+        (MANIMS_PATCH_SOURCE)."""
         from unittest.mock import patch
         for source in ("records", "rows"):
             with self.subTest(patch_source=source), patch.dict(os.environ, MANIMS_PATCH_SOURCE=source):
                 self._stream_equals_full()
 
     def _stream_equals_full(self):
-        import os
         from manimcanvas.animation.animation import prepare_animation
         from manimcanvas.animation.creation import ShowCreation
         from manimcanvas.animation.rotation import Rotate
@@ -399,13 +427,12 @@ class GeneratedWebGPUPhaseB(unittest.TestCase):
         evaluates each frame exactly the nets whose steps moved, at the steps
         Python's rule (gpu_net_geometry.evaluation_steps, the native
         driver's) gives, in one dispatch."""
-        import json
         from manimcanvas.web import gpu_net_geometry
         from manimcanvas.web.geometry import GeometryCache, parse_geometry_message
-        from manimcanvas.web.triangle_scene import TriangleMeshCache
+        from manimcanvas.web.triangle_scene import LeafCache
         from manimcanvas.web.wgpu_renderer import pack_uniforms
         from tests.test_wgpu_port import build_surfaces_scene
-        scene, cache, wire = build_surfaces_scene(), TriangleMeshCache(), GeometryCache()
+        scene, cache, wire = build_surfaces_scene(), LeafCache(), GeometryCache()
 
         def steps_of(header, capacities=None):
             """Each net's (capacity, steps), at ``capacities`` if given."""
@@ -430,7 +457,7 @@ class GeneratedWebGPUPhaseB(unittest.TestCase):
                                else (.9, 1.1, .8, 1.25, .7)):
                     scene.camera.frame.scale(factor)
                     scene.camera.refresh_uniforms()
-                    probe = parse_geometry_message(self._frames(scene, TriangleMeshCache(), GeometryCache(),
+                    probe = parse_geometry_message(self._frames(scene, LeafCache(), GeometryCache(),
                                                                 net_surfaces=True))[0]
                     probed = steps_of(probe, [capacity for capacity, _ in previous])
                     if (probed != previous) == (step == "moved steps"):
@@ -466,13 +493,12 @@ class GeneratedWebGPUPhaseB(unittest.TestCase):
         alone into its span of the output the run drew before; then a zoom
         that moves some members' steps at the reservations standing
         evaluates those and draws the new pattern."""
-        import json
         from manimcanvas.mobject.three_dimensions import Sphere
         from manimcanvas.mobject.types.surface import TexturedSurface
         from manimcanvas.constants import LEFT, RIGHT, UP
         from manimcanvas.web import gpu_net_geometry
         from manimcanvas.web.geometry import GeometryCache, parse_geometry_message
-        from manimcanvas.web.triangle_scene import TriangleMeshCache
+        from manimcanvas.web.triangle_scene import LeafCache
         from manimcanvas.web.wgpu_renderer import pack_uniforms
         from tests.renderer_fixtures import build_scene
         from tests.surface_fixtures import image_path
@@ -481,7 +507,7 @@ class GeneratedWebGPUPhaseB(unittest.TestCase):
                    Sphere(radius=.5, resolution=(9, 7)).shift(RIGHT), Sphere(radius=.3, resolution=(7, 5)).shift(2.2 * RIGHT),
                    Sphere(radius=.3, resolution=(5, 5)).shift(2.2 * RIGHT + UP)]
         scene = build_scene(*spheres, resolution=(480, 270), samples=4)
-        cache, wire = TriangleMeshCache(), GeometryCache()
+        cache, wire = LeafCache(), GeometryCache()
 
         def draws_of(header, capacity=None):
             """Per net batch: its members' (hash, capacity, steps, first byte)
@@ -513,7 +539,7 @@ class GeneratedWebGPUPhaseB(unittest.TestCase):
                     scene.camera.frame.scale(factor)
                     scene.camera.refresh_uniforms()
                     probe = draws_of(parse_geometry_message(self._frames(
-                        scene, TriangleMeshCache(), GeometryCache(), net_surfaces=True))[0], 32)
+                        scene, LeafCache(), GeometryCache(), net_surfaces=True))[0], 32)
                     needed = [[steps for _, _, steps, _ in members] for members, _ in probe]
                     if (all(n <= c for ns, cs in zip(needed, held) for n, c in zip(ns, cs))
                             and needed != [[steps for _, _, steps, _ in members] for members, _ in previous]):
@@ -553,17 +579,53 @@ class GeneratedWebGPUPhaseB(unittest.TestCase):
 
 
 @unittest.skipIf(shutil.which("node") is None, "node not available")
-@unittest.skipUnless(_lyon(), "the Lyon helper is the frame preparer's tessellator")
+class GeneratedWebGPUMeshes(unittest.TestCase):
+    """The browser driver on the frames old recordings hold, Phase A's."""
+
+    @requires_lyon
+    def test_meshes_border_runs_paint_and_grids_draw_as_they_are_sent(self):
+        from manimcanvas.constants import BLUE, DOWN, GREEN, LEFT, RED, RIGHT, UP, WHITE
+        from manimcanvas.mobject.geometry import Line, Square
+        from manimcanvas.mobject.three_dimensions import Sphere
+        from tests.phase_a import GeometryCache, serialize_scene
+        from tests.renderer_fixtures import build_scene
+        flat = [Square(side_length=1, fill_color=color, fill_opacity=1, stroke_width=0,
+                       fill_border_width=4).shift(x * RIGHT) for x, color in ((-1, RED), (0, GREEN))]
+        faint = Square(side_length=1, fill_color=BLUE, fill_opacity=.5, stroke_width=0, fill_border_width=4)
+        painted = Square(side_length=1.2, stroke_color=WHITE, stroke_width=4, fill_border_width=4).shift(2 * RIGHT)
+        painted.set_fill([RED, BLUE], opacity=.8)
+        bare = Square(side_length=.8, fill_color=RED, fill_opacity=1, stroke_width=0, fill_border_width=0)
+        scene = build_scene(*flat, Line(3 * LEFT, 3 * RIGHT), faint.shift(1.5 * UP), painted, bare.shift(1.5 * DOWN),
+                            Sphere(radius=.5, resolution=(5, 5)).shift(3 * LEFT), resolution=(480, 270), samples=4)
+        cache = GeometryCache()
+        with tempfile.TemporaryDirectory() as directory:
+            files = [Path(directory) / name for name in ("first.bin", "again.bin")]
+            for path in files:
+                path.write_bytes(serialize_scene(scene, cache, renderer="phase_a"))
+            result = subprocess.run(["node", str(HARNESS), "meshWire", *map(str, files)],
+                                    capture_output=True, text=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual([(batch["pipeline"], batch["indexed"], batch["coverage"], batch["objects"], batch["painted"])
+                          for batch in json.loads(result.stdout)],
+                         [("surface", True, False, 2, False),  # the two opaque squares, one border run
+                          ("stroke", False, False, 0, False),
+                          ("surface", True, True, 1, False),  # a translucent one covers a sample once
+                          ("paint", True, True, 1, True), ("stroke", False, False, 0, False),
+                          ("surface", True, False, 0, False),  # no border
+                          ("surface_depth", False, False, 0, False)])  # the sphere's grid
+
+
+@unittest.skipIf(shutil.which("node") is None, "node not available")
 class GeneratedWebGPUStrokePrograms(unittest.TestCase):
-    """The browser driver on real Phase A frames under MANIMS_PROGRAMS=strokes
-    (docs/phase_b4_plan.md, B5.3): paths without fill drawn from GPU
-    programs, filled paths from Phase A's own meshes and strokes."""
+    """The browser driver on paths without fill drawn from GPU programs
+    (docs/phase_b4_plan.md, B5.3): strokes alone, from their finalized
+    instances."""
 
     @staticmethod
     def _play():
         """A static axis; a curve's creation, a ring's fade in, a triangle's
         rotation and a square outline's blend into a circle's, programs all;
-        and a filled square's move, the CPU's."""
+        and a filled square's move, a program its patch and stroke share."""
         from manimcanvas.animation.creation import ShowCreation
         from manimcanvas.animation.fading import VFadeIn
         from manimcanvas.animation.rotation import Rotate
@@ -585,11 +647,10 @@ class GeneratedWebGPUStrokePrograms(unittest.TestCase):
         return scene, animations
 
     def test_stroke_programs_draw_their_finalized_instances(self):
-        import os
         from unittest.mock import patch
         from manimcanvas.animation.animation import prepare_animation
         from manimcanvas.web.geometry import GeometryCache, serialize_scene
-        with patch.dict(os.environ, MANIMS_FILL="meshes", MANIMS_BORDER_GENERATOR="gpu", MANIMS_PROGRAMS="strokes"):
+        with patch.dict(os.environ, MANIMS_PROGRAMS="gpu"):
             scene, animations = self._play()
             animations = [prepare_animation(animation) for animation in animations]
             wire = GeometryCache()
@@ -609,14 +670,13 @@ class GeneratedWebGPUStrokePrograms(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_a_format_8_stream_draws_what_its_full_frames_draw(self):
-        # B4.8's equivalence over a Phase A history whose play is drawn from
-        # stroke programs: their scalars travel as scalars ops.
-        import os
+        # B4.8's equivalence over a history whose play is drawn from the
+        # strokes' programs: their scalars travel as scalars ops.
         from unittest.mock import patch
         from manimcanvas.animation.animation import prepare_animation
         from manimcanvas.constants import RIGHT
         from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
-        with patch.dict(os.environ, MANIMS_FILL="meshes", MANIMS_BORDER_GENERATOR="gpu", MANIMS_PROGRAMS="strokes"):
+        with patch.dict(os.environ, MANIMS_PROGRAMS="gpu"):
             scene, animations = self._play()
             full, stream = GeometryCache(), GeometryCache()
             stream.negotiate(True)

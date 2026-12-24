@@ -23,15 +23,11 @@ DEFAULT_ANIMATION_LAG_RATIO = 0
 
 class Animation(object):
     # MANIMS_PROGRAMS (manimcanvas/utils/programs.py), for an animation that
-    # records GPU programs: the places one may be recorded at under
-    # strokes, as programs.begin decided them at its begin (the ids of its
-    # starting members; None where no begin decided, which under strokes
-    # admits nothing), its family's revisions and pending programs as it
+    # records GPU programs: its family's revisions and pending programs as it
     # last left them (programs.stamp; None where nothing was noted), which
     # programs.admits compares so a program never hides another writer's
     # work, and the members whose rows another has written since the begin,
     # which the CPU path draws until the play ends.
-    program_sources: set[int] | None = None
     program_revisions: dict[int, tuple[int, dict | None]] | None = None
     program_refused: set[int] | frozenset[int] = frozenset()
 
@@ -88,10 +84,9 @@ class Animation(object):
             start, end = self.time_span
             self.run_time = max(end, self.run_time)
         self.mobject.set_animating_status(True)
-        # Decided anew once the copies exist, by the begin of an animation
+        # Noted anew once the copies exist, by the begin of an animation
         # that records programs: an id from an earlier begin may name a
         # copy since collected.
-        self.program_sources = None
         self.program_revisions = None
         self.program_refused = set()
         self.starting_mobject = self.create_starting_mobject()

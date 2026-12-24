@@ -8,11 +8,11 @@ after, on the frames of a course episode (docs/phase_b4_plan.md, B6).
         phase_b_forced_records $F --deltas --realm main --rounds 5 --output <d>/browser
     python -m benchmarks.test_point page --stream <d>/browser/phase_a --revision main --rounds 5 \\
         --output <d>/page
-    python -m benchmarks.episode_frames --scene $S --variants gpu_border retained default phase_b_retained \\
+    python -m benchmarks.episode_frames --scene $S --variants gpu_border default phase_b_retained \\
         phase_b_retained_records $F --gpu-timestamps --output <d>/gpu1            (and again, <d>/gpu2)
     python -m benchmarks.episode_frames --scene $S --variants phase_b_retained phase_b_retained_records \\
         gpu_border $F --output <d>/frames_b
-    python -m benchmarks.episode_frames --scene $S --variants retained default gpu_border $F --output <d>/frames_a
+    python -m benchmarks.episode_frames --scene $S --variants default gpu_border $F --output <d>/frames_a
     python -m benchmarks.test_point python --scene $S $F --output <d>/python
     python -m benchmarks.test_point table --serialize <d>/serialize --browser <d>/browser --page <d>/page \\
         --gpu <d>/gpu1 <d>/gpu2 --pixels <d>/frames_b <d>/frames_a --python <d>/python --output <d>/table
@@ -21,8 +21,11 @@ Five stacks (STACKS), as a lecture meets them: ``today``, Phase A without
 the retained frame (MANIMS_RETAINED_FRAME=0) in format 7 full frames, drawn
 by the page of the revision Taylor teaches from (``page``: its webgpu.js
 and renderer_selection.js, which predate the retained slot list), the
-state of the main checkout; ``phase_a``, Phase A forced with the retained
-frame, in format 7 and in the format 8 stream the shipped page negotiates;
+state of the main checkout when B6 measured it; ``phase_a``, Phase A drawn
+by this tree's page, in format 7 and in the format 8 stream the shipped page
+negotiates (B6's had the retained frame, which Phase A lost when it left the
+package for tests/phase_a on 2026-12-24, so both stacks' milliseconds are now
+the whole-frame path's);
 ``default``, the default stack as the generators' defaults leave it, the
 same two ways; and ``phase_b``, the forced Phase B (patches, nets, GPU
 programs, its plays recording programs as the viewer's selection has them
@@ -104,19 +107,18 @@ class Stack:
 
 
 # The default stack's switches, taken out so the generators' and the
-# programs' defaults select them (geometry.DEFAULT_FILL, DEFAULT_SURFACE,
+# programs' defaults select them (geometry.DEFAULT_SURFACE,
 # programs.DEFAULT_MODE, DEFAULT_PATCH_SOURCE), whatever the caller's
 # environment says. The forced Phase B takes the patch source out too, as
 # the viewer's selection sends it (rows since B5.6); phase_b_records states
 # the records packed, the Phase B B6 measured.
-DEFAULTS = {"MANIMS_FILL": None, "MANIMS_SURFACE": None, "MANIMS_PROGRAMS": None, "MANIMS_PATCH_SOURCE": None}
+DEFAULTS = {"MANIMS_SURFACE": None, "MANIMS_PROGRAMS": None, "MANIMS_PATCH_SOURCE": None}
 # How nets are batched (MANIMS_NET_RUNS, B5.7) is the default's in every
 # stack: runs, as they ship.
 STACKS = {
     "today": Stack("phase_a", {"MANIMS_RETAINED_FRAME": "0"}, {}, (7,), "phase_a", "gpu_border", None,
                    revision_page=True),
-    "phase_a": Stack("phase_a", {"MANIMS_RETAINED_FRAME": "1"}, {}, (7, 8), "phase_a", "retained",
-                     "retained_vs_gpu_border"),
+    "phase_a": Stack("phase_a", {"MANIMS_RETAINED_FRAME": "0"}, {}, (7, 8), "phase_a", "gpu_border", None),
     "default": Stack("triangles", {"MANIMS_RETAINED_FRAME": "1", **DEFAULTS}, {"MANIMS_PROGRAMS": None}, (7, 8),
                      "default", "default", "default_vs_gpu_border"),
     "phase_b": Stack("phase_b", {"MANIMS_RETAINED_FRAME": "1", "MANIMS_PATCH_SOURCE": None},
@@ -132,7 +134,7 @@ CLASSES = ("pausepoint", "ticked", "play")
 # that change what a frame costs and are not the run's to set.
 ENVIRONMENT = {"MANIMS_PROGRAMS": "off"}
 CLEARED = ("MANIMS_VERIFY_LEDGER", "MANIMS_RENDER_CACHE", "MANIMS_GPU_TIMESTAMPS", "MANIMS_RETAINED_FRAME",
-           "MANIMS_FILL", "MANIMS_SURFACE", "MANIMS_PATCH_SOURCE", "MANIMS_BORDER_GENERATOR", "MANIMS_NET_RUNS")
+           "MANIMS_SURFACE", "MANIMS_PATCH_SOURCE", "MANIMS_BORDER_GENERATOR", "MANIMS_NET_RUNS")
 # The instrumented run's serializers: the stacks whose costs differ (the
 # default is the forced Phase B's stack since 2026-10-07, its draws the
 # same, and phase_a today's bytes), each in the format its page is sent.
@@ -184,7 +186,8 @@ def load(args):
         scene, error = load_episode(scene_path, args.scene[1])
     indices = select_frames(scene.animation_checkpoints, args.every, args.max_frames)
     paths = [Path(__file__), ROOT / "benchmarks/flip_gates.py", ROOT / "benchmarks/episode_frames.py",
-             *(ROOT / "manimcanvas/web").glob("*.py"), ROOT / "manimcanvas/utils/programs.py", scene_path]
+             *(ROOT / "manimcanvas/web").glob("*.py"), *(ROOT / "tests/phase_a").glob("*.py"),
+             ROOT / "manimcanvas/utils/programs.py", scene_path]
     return scene, indices, about(scene_path, args.scene[1], scene.animation_checkpoints, indices, error, paths), paths
 
 
@@ -237,7 +240,7 @@ class Instrument:
     def patches(self):
         from manimcanvas.web import generated_geometry, geometry
         from manimcanvas.web.retained_frame import RetainedFrame
-        from manimcanvas.web.triangle_geometry import LyonFillTessellator
+        from tests.phase_a.triangle_geometry import LyonFillTessellator
 
         return (patch.object(geometry, "performance", self.stages),
                 patch.object(LyonFillTessellator, "tessellate", self.timed("lyon", LyonFillTessellator.tessellate)),
@@ -267,7 +270,7 @@ def measure_python(scene, indices, instrument, *, samples=12, warmups=3, replays
     the frame before, as play_frames measures it). The serializers take
     turns as measure_serializers has them, so each is the first reader of
     what moved. Returns one block per frame."""
-    from manimcanvas.web.geometry import GeometryCache, serialize_scene
+    from tests.phase_a import GeometryCache, serialize_scene
 
     keys = list(INSTRUMENTED)
     caches = {key: GeometryCache() for key in keys}
@@ -676,7 +679,7 @@ def main(argv=None):
                             "--deltas --rounds N --realm main")
     table.add_argument("--page", type=Path, required=True, help="this module's page output over the phase_a stream")
     table.add_argument("--gpu", type=Path, nargs="+", required=True,
-                       help="episode_frames --variants gpu_border retained default phase_b_retained "
+                       help="episode_frames --variants gpu_border default phase_b_retained "
                             "phase_b_retained_records --gpu-timestamps")
     table.add_argument("--pixels", type=Path, nargs="+", required=True,
                        help="episode_frames runs without the flag, each stack's variant beside gpu_border")

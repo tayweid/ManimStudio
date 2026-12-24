@@ -73,9 +73,6 @@ Modes:
                    ./media/SceneName_print/
   --help, -h       Show this help message
 
-Renderer comparisons:
-  The viewer offers Phase A (default) and Original 2D.
-
 Interactive controls (in the browser viewer):
   RIGHT arrow      Run the next animation (re-executed from source)
   LEFT arrow       Jump to the previous checkpoint

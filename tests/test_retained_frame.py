@@ -1,19 +1,21 @@
 """The golden pin of Phase B4 (docs/phase_b4_plan.md, B4.0).
 
-blake2b digests of ``serialize_scene``'s message bytes, frame by frame
-through one persistent GeometryCache per case and renderer, for
-``renderer="phase_a"`` (Phase A forced) and ``"phase_b"`` (the Phase B
-stack forced), over the renderer fixtures, the quality fixtures, scripted
+blake2b digests of a scene's message bytes, frame by frame through one
+persistent GeometryCache per case and renderer, for ``"phase_b"`` (the
+package's Phase B stack forced) and ``"phase_a"`` (the tests' reference,
+tests/phase_a), over the renderer fixtures, the quality fixtures, scripted
 synthetic sequences and frames of the two course episodes, asserted
-against the recorded files in tests/goldens/retained_frame/. They are the
-contract every increment of the retained frame holds: with
+against the recorded files in tests/goldens/retained_frame/. Phase B's are
+the contract every increment of the retained frame holds: with
 MANIMS_RETAINED_FRAME=0 the bytes may not move, and with the retained
 frame on, the default since B4.5, they are the flag-off bytes. The pin
-runs with whatever the run's switch is. It pins the two forced names, not
-the default ("triangles"), so a default that flips (docs/phase_b4_plan.md,
-"The flips") moves no pinned byte; Phase A's frames are the bytes the
-default wrote before the flips (they were recorded as "triangles", and
-renamed "phase_a" in B5.4 with every digest unchanged).
+runs with whatever the run's switch is. It pins the forced name, not the
+default ("triangles"), so a default that flips (docs/phase_b4_plan.md,
+"The flips") moves no pinned byte. Phase A's hold the reference to the
+bytes the package wrote when it drew Phase A, recorded then, which is what
+makes it a reference: it prepares every frame whole and has no retained
+frame to hold. The surfaces the package draws as grids under
+MANIMS_SURFACE=grids are held to its grids, frame by frame (Pin).
 
 The synthetic cases carry what the per-record loop must preserve, since
 they run everywhere (CI has no episodes): CE's z_index order within a
@@ -29,11 +31,11 @@ flag-off path directly, wherever the goldens cannot reach: one scripted
 history driven on two scenes built alike, one serialized with
 MANIMS_RETAINED_FRAME=1 and one with it 0, equal messages, equal cache
 contents and equal leaf rows and refresh state asserted at every frame.
-Its histories never navigate. RetainedFrameNavigation (B4.4) does,
-through a scene's checkpoints: which thaws hand back a live object
-depends on when the collector last ran, so it runs the collector around
-every navigation and holds it off during one, and both scenes hold the
-same objects.
+Both sides are the package's, on each of its STACKS. Its histories never
+navigate. RetainedFrameNavigation (B4.4) does, through a scene's
+checkpoints: which thaws hand back a live object depends on when the
+collector last ran, so it runs the collector around every navigation and
+holds it off during one, and both scenes hold the same objects.
 
 Record with ``python -m tests.test_retained_frame --record`` (or
 MANIMS_RECORD_GOLDENS=1 under any unittest invocation); only the cases
@@ -44,6 +46,7 @@ glyphs differ from the recording's.
 """
 
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
+import dataclasses
 import gc
 import hashlib
 import io
@@ -78,6 +81,7 @@ from manimcanvas.mobject.types.image_mobject import ImageMobject
 from manimcanvas.mobject.types.point_cloud_mobject import PGroup
 from manimcanvas.mobject.types.surface import TexturedSurface
 from manimcanvas.mobject.types.vectorized_mobject import VGroup, VMobject
+from manimcanvas.performance import performance
 from manimcanvas.scene.scene import Scene
 from manimcanvas.utils import programs
 from manimcanvas.web import generated_geometry, retained_frame, triangle_scene
@@ -86,23 +90,27 @@ from manimcanvas.web.geometry import (
     FULL_FRAME_FORMAT_VERSION, POLYLINE_FACTOR, GeometryCache, _jsonable, _stroke_sqrt_area, _stroke_verts,
     _stroke_verts_at, expand_delta, parse_geometry_message, serialize_scene,
 )
-from manimcanvas.web.triangle_geometry import LyonFillTessellator
+from tests import phase_a
+from tests.phase_a import triangle_scene as phase_a_scene
+from tests.phase_a import requires_lyon
 from tests.renderer_fixtures import build_scene, renderer_cases
 from tests.renderer_quality_fixtures import QualityFixtureUnavailable, quality_cases
 
 GOLDEN_DIR = Path(__file__).resolve().parent / "goldens" / "retained_frame"
 RECORD_ENV = "MANIMS_RECORD_GOLDENS"
+# What the pin draws, both through tests.phase_a.serialize_scene, which
+# hands "phase_b" to the package: the reference, and the package.
 RENDERERS = ("phase_a", "phase_b")
-# The switches the forced renderers still read (the border generator, the
-# patch source, net runs) and the cache policy select other bytes on
-# purpose; the pin is the border generator's and the cache policy's
-# defaults and the patch source and net batches it was recorded under,
-# stated (GoldenCase); the stack's own (fill, surface, programs) the forced
-# names ignore, and are cleared all the same.
+# The switches the two still read (the reference its border generator, the
+# forced Phase B its patch source and net runs) and the cache policy select
+# other bytes on purpose; the pin is the border generator's and the cache
+# policy's defaults and the patch source and net batches it was recorded
+# under, stated (GoldenCase); the default stack's own (surface, programs)
+# both ignore, and are cleared all the same.
 # MANIMS_RETAINED_FRAME and MANIMS_VERIFY_LEDGER stay as the run has them:
 # neither may change a byte.
-PINNED_ENV = ("MANIMS_BORDER_GENERATOR", "MANIMS_FILL", "MANIMS_SURFACE", "MANIMS_PROGRAMS",
-              "MANIMS_PATCH_SOURCE", "MANIMS_NET_RUNS", "MANIMS_RENDER_CACHE", "MANIMS_RENDERER")
+PINNED_ENV = ("MANIMS_BORDER_GENERATOR", "MANIMS_SURFACE", "MANIMS_PROGRAMS", "MANIMS_PATCH_SOURCE",
+              "MANIMS_NET_RUNS", "MANIMS_RENDER_CACHE", "MANIMS_RENDERER")
 # The course episodes the plan's gates are measured on, with the checkpoint
 # each gate names: EpisodeB2's 8.a and PriceDiscovery's 3.a.4.
 EPISODES_ROOT = Path(os.environ.get("MANIMS_EPISODES", Path.home() / "Projects" / "econ0100"))
@@ -121,9 +129,6 @@ def play_frames(count):
     last included (fewer when the play is shorter): the movers appear on
     the first, the landing state is the last."""
     return sorted({round(k * (count - 1) / 9) for k in range(10)})
-
-requires_lyon = unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY"),
-                                    "the Lyon helper is not built (python tools/lyon_fill/build.py)")
 
 
 def recording():
@@ -172,10 +177,29 @@ def expanded(previous, message):
     return header, b"".join((b"\x03", struct.pack("<I", len(text)), text, payload))
 
 
+def grid_batches(message):
+    """The surfaces a format 7 frame draws as grids, each batch with the
+    vertices it carries. (Phase A's fill meshes share their pipeline, and
+    are the only indexed batches.) Where a batch begins in the payload
+    follows from the fills before it, and is left out."""
+    header, payload = parse_geometry_message(message)
+    batches = []
+    for batch in header["batches"]:
+        if "surface" in batch["pipeline"] and not batch["indexed"]:
+            at = batch.pop("offset", None)
+            batches.append((batch, None if at is None else payload[at:at + batch["num_verts"] * batch["stride"]]))
+    return batches
+
+
 class Pin:
     """One case's history: a GeometryCache per renderer that lives across
     the case's frames, as the viewer's does, and the digest of every
     frame's bytes in the order they were produced.
+
+    Phase B draws surfaces as nets, so no digest is of the package's grids
+    (MANIMS_SURFACE=grids). They are held to the reference's, which its
+    digests pin: the default stack is serialized with them through a cache
+    of its own (grid_batches).
 
     The same history is also streamed as format 8 (docs/phase_b4_plan.md,
     B4.8) through a cache per renderer whose receivers negotiated it, after
@@ -186,22 +210,23 @@ class Pin:
     ``kinds`` counts what the streams sent."""
 
     def __init__(self):
-        self.caches = {renderer: GeometryCache() for renderer in RENDERERS}
-        self.streams = {renderer: GeometryCache() for renderer in RENDERERS}
+        self.caches = {renderer: phase_a.GeometryCache() for renderer in RENDERERS}
+        self.streams = {renderer: phase_a.GeometryCache() for renderer in RENDERERS}
         for cache in self.streams.values():
             cache.negotiate(True)
+        self.grids = GeometryCache()
         self.shown = dict.fromkeys(RENDERERS)
         self.kinds = dict.fromkeys(("full", "delta", "silent"), 0)
         self.frames = {}
 
     def frame(self, scene, name):
         label = f"{len(self.frames):02d} {name}"
-        messages = {renderer: serialize_scene(scene, cache, renderer=renderer)
+        messages = {renderer: phase_a.serialize_scene(scene, cache, renderer=renderer)
                     for renderer, cache in self.caches.items()}
         self.frames[label] = {renderer: hashlib.blake2b(message, digest_size=16).hexdigest()
                               for renderer, message in messages.items()}
         for renderer, cache in self.streams.items():
-            message = serialize_scene(scene, cache, renderer=renderer)
+            message = phase_a.serialize_scene(scene, cache, renderer=renderer)
             kind = ("silent" if message is None
                     else "delta" if "base" in parse_geometry_message(message)[0] else "full")
             if kind == "full" and format_seven(message) != messages[renderer]:
@@ -212,12 +237,18 @@ class Pin:
                 raise AssertionError(f"{label} {renderer}: the format 8 {kind} does not stand for the pinned "
                                      f"frame: {difference(messages[renderer], frame)}")
             self.kinds[kind] += 1
+        with patch.dict(os.environ, MANIMS_SURFACE="grids"):
+            grids = grid_batches(serialize_scene(scene, self.grids, renderer="triangles"))
+        pinned = grid_batches(messages["phase_a"])
+        if grids != pinned:
+            raise AssertionError(f"{label}: the package's grids are not the reference's: "
+                                 f"{[batch for batch, _ in grids]} != {[batch for batch, _ in pinned]}")
         return label
 
     def reset(self):
         # What a client's connect does to the viewer's cache: the next
         # message ships every batch in full, and a stream opens an epoch.
-        for cache in (*self.caches.values(), *self.streams.values()):
+        for cache in (*self.caches.values(), *self.streams.values(), self.grids):
             cache.reset()
 
 
@@ -240,8 +271,8 @@ def play(pin, scene, *animations, name, alphas=(.25, .5, .75)):
 
 def batch_counts(scene):
     """Batches per renderer in a cold frame of ``scene``."""
-    return {renderer: len(parse_geometry_message(serialize_scene(scene, GeometryCache(),
-                                                                 renderer=renderer))[0]["batches"])
+    return {renderer: len(parse_geometry_message(phase_a.serialize_scene(scene, phase_a.GeometryCache(),
+                                                                         renderer=renderer))[0]["batches"])
             for renderer in RENDERERS}
 
 
@@ -518,7 +549,9 @@ class SyntheticGoldens(GoldenCase):
                                      fill_border_width=2).shift((i - 3.5) * .8 * RIGHT)
                               for i in range(8)))
         whole = batch_counts(scene)
-        with patch.object(triangle_scene, "MAX_RUN_OUTPUT_BYTES", RUN_CAP_BYTES):
+        # Each of the two coalesces its own draws, under its own cap.
+        with patch.object(triangle_scene, "MAX_RUN_OUTPUT_BYTES", RUN_CAP_BYTES), \
+                patch.object(phase_a_scene, "MAX_RUN_OUTPUT_BYTES", RUN_CAP_BYTES):
             split = batch_counts(scene)
             pin = Pin()
             pin.frame(scene, "cold")
@@ -674,7 +707,6 @@ class PriceDiscoveryGoldens(EpisodeGoldens, GoldenCase):
     EPISODE = "PriceDiscovery"
 
 
-
 class RetainedFrameSwitch(unittest.TestCase):
     """The retained frame is the default since B4.5: MANIMS_RETAINED_FRAME=0
     turns it off, and a cache serialized without it drops it; a frame
@@ -691,7 +723,6 @@ class RetainedFrameSwitch(unittest.TestCase):
             with self.assertRaises(ValueError):
                 retained_frame.retained_frame_enabled()
 
-    @requires_lyon
     def test_a_cache_keeps_draws_by_default(self):
         scene, cache = build_scene(Square(fill_opacity=1)), GeometryCache()
         with patch.dict(os.environ):
@@ -705,6 +736,19 @@ class RetainedFrameSwitch(unittest.TestCase):
             with patch.object(retained_frame, "RetainedFrame") as made:
                 serialize_scene(scene)
             made.assert_not_called()
+
+    def test_it_encodes_the_frame_it_prepared_last(self):
+        # The runs it encodes are the ones its last prepare left. Handed the
+        # frame before, it refuses and is left cold.
+        square = Square(fill_opacity=1)
+        scene, options = build_scene(square), {"leaf_cache": triangle_scene.LeafCache()}
+        retained = retained_frame.RetainedFrame()
+        first = retained.prepare(scene, **options)
+        square.shift(RIGHT)
+        retained.prepare(scene, **options)
+        with self.assertRaisesRegex(RuntimeError, "prepared last"):
+            retained.encode(first, scene.camera.uniforms, GeometryCache())
+        self.assertEqual(retained.leaves, {})
 
 
 class StrokeCountFromTheLargestCurve(unittest.TestCase):
@@ -770,8 +814,90 @@ class StrokeCountFromTheLargestCurve(unittest.TestCase):
 # The retained frame (B4.2): the flag-on serializer against the flag-off one
 # over the same history, frame by frame, wherever the episodes are absent.
 RETAINED_ENV = "MANIMS_RETAINED_FRAME"
+# The stacks a lockstep drives, both the package's: the default under the
+# pin's switches (programs off) with its surfaces stated as grids, and Phase
+# B forced, whose surfaces are nets and whose plays are drawn from GPU
+# programs whatever the switches say. Between them a surface is kept by each
+# of its two rules, and a pending program is drawn and read back into rows.
+STACKS = ("triangles", "phase_b")
 MEMO_TABLES = ("generated_payloads", "generated_paints", "generated_borders", "generated_objects",
                "generated_nets", "generated_rows")
+
+
+class WhatVerificationCompares(unittest.TestCase):
+    """What verification holds a kept leaf to (B4.5). draws_differ holds its
+    draws to its read's: in every field of every draw, as a message would
+    print it (arrays by dtype, shape and bytes, the rest by its spelling: 1
+    and 1.0 are equal, and so are 0.0 and -0.0, and print differently), and
+    in what the leaf notes beside its draws. rows_differ holds its rows to
+    the ones its draws were read from, and moved_without_a_bump names what
+    of it moved, for the refusal's message."""
+
+    def test_a_difference_in_any_field_is_named(self):
+        def leaf(**changes):
+            rows = np.arange(4, dtype=np.float32)
+            draw = dict(pipeline="stroke", vertices=rows, uniforms={"width": 1.0}, count=6, instances=2,
+                        textures={"Texture": "a"}, paint=rows + 1, border_sources=rows + 2, border_capacity=8,
+                        fill_objects=rows + 3, patch_layout=((4, 1, 0),), net=rows + 4, net_shape=(3, 3, 7),
+                        net_capacity=4, net_density=0.0, rows=(rows + 5,), row_parts=((rows + 6, rows + 7),))
+            return triangle_scene.LeafDraws(draws=[triangle_scene.TriangleDraw(**{**draw, **changes})])
+
+        rows = np.arange(4, dtype=np.float32)
+        others = {
+            "pipeline": ("stroke_depth",),
+            "vertices": (rows + 1, np.copysign(rows, [-1, 1, 1, 1], dtype=np.float32), rows.astype(np.float64),
+                         rows[:3], None),
+            "uniforms": ({"width": 1}, {"width": 2.0}, {}, {"width": 1j}),
+            "count": (5, 6.0),
+            "instances": (3,),
+            "textures": ({"Texture": "b"}, {}),
+            "paint": (rows, None),
+            "border_sources": (rows, None),
+            "border_capacity": (16,),
+            "fill_objects": (rows, None),
+            "patch_layout": (((4, 0, 0),), ((4, 1, 0), (4, 1, 0)), None),
+            "net": (rows, None),
+            "net_shape": ((3, 5, 7), None),
+            "net_capacity": (6,),
+            "net_density": (-0.0, 0, 1.0),
+            "net_members": ((),),
+            "program": ({"kind": "blend"},),
+            "rows": ((rows,), (rows + 5, rows + 5), None),
+            "row_parts": (((rows + 6, rows),), ((rows + 6,),), None),
+        }
+        self.assertEqual(list(others), [field.name for field in dataclasses.fields(triangle_scene.TriangleDraw)])
+        self.assertIsNone(retained_frame.draws_differ(leaf(), leaf()))
+        for name, values in others.items():
+            for value in values:
+                with self.subTest(field=name, value=value):
+                    named = f"its {value if name == 'pipeline' else 'stroke'} draw's {name}"
+                    self.assertEqual(retained_frame.draws_differ(leaf(), leaf(**{name: value})), named)
+        for noted, change in (("0 draws where the read makes 1", {"draws": []}),
+                              ("the limitations it notes", {"limitations": ("a limit",)}),
+                              ("the textures it sends", {"textures": {"a": b"bytes"}})):
+            with self.subTest(noted=noted):
+                self.assertEqual(retained_frame.draws_differ(dataclasses.replace(leaf(), **change), leaf()), noted)
+
+    def test_what_moved_is_named(self):
+        # The columns that differ, 'data' where the rows are of another
+        # shape, and the uniforms; and neither of what the leaf's draws have
+        # no record of: rows no read is known to have drawn, uniforms no
+        # text holds.
+        square = Square(side_length=1, fill_opacity=1).set_uniform(marked=1.0)
+        rows, text = square.data.copy(), retained_frame.override_text(square)[1]
+        square.data["stroke_rgba"][:, 0] = .5
+        square.data["point"][0] = 3
+        square.uniforms.update(marked=2.0, other=1)
+        columns, uniforms = "'point', 'stroke_rgba'", "uniforms['marked'], uniforms['other']"
+        for held, spelled, differ, named in ((rows, text, True, f"{columns}, {uniforms}"),
+                                             (rows[2:], text, True, f"'data', {uniforms}"),
+                                             (None, text, False, uniforms),
+                                             (rows, None, True, columns),
+                                             (None, None, False, "")):
+            with self.subTest(named=named):
+                entry = SimpleNamespace(rows=held, text=spelled, classes=None)
+                self.assertEqual(retained_frame.moved_without_a_bump(square, entry), named)
+                self.assertIs(retained_frame.rows_differ(square, entry), differ)
 
 
 def verifying():
@@ -784,25 +910,35 @@ def verifying():
 def adopting_under_verification(stats):
     """Whether the last frame, verified, prepared a leaf it would have
     adopted: every kept leaf is verified, so any other is one. Its counts,
-    and the meshes its caches made from scratch, are then not the ones the
-    tests expect of the run without verification."""
+    and the sources its caches packed, are then not the ones the tests
+    expect of the run without verification."""
     return verifying() and stats["leaves_verified"] > stats["leaves_kept"]
 
 
-def census(cache):
+def census(cache, scene):
     """What a GeometryCache holds beside the bytes it wrote: the names the
     receiver is recorded as holding, the digest memos, and what each render
-    cache retains. The retained frame must leave the same, or a later
-    frame's bytes follow another history: a budget evicts by recency, and a
-    reservation kept one frame too long stays grown."""
+    cache retains of ``scene``'s leaves, each by its place in the draw
+    order: the classifications and whether each was read at its leaf's
+    revision (the next read then takes it unread), the border sources and
+    the nets in the order a budget would let them go, and what is reserved
+    for each. The retained frame must leave the same, or a later frame
+    follows another history: a budget evicts by recency, and a reservation
+    kept one frame too long stays grown."""
     held = {"sent": set(cache.sent),
             "memos": [len(getattr(cache, name, {})) for name in MEMO_TABLES]}
-    meshes = cache.triangle_meshes
-    if meshes is not None:
-        border, nets = meshes.gpu_border_cache, meshes.gpu_net_cache
-        held.update(meshes=(len(meshes._entries), meshes._bytes, len(meshes._classes)),
+    leaves = cache.leaf_cache
+    if leaves is not None:
+        border, nets = leaves.gpu_border_cache, leaves.gpu_net_cache
+        drawn = triangle_scene.draw_order(scene)
+        place = {id(sm): index for index, sm in enumerate(drawn)}
+        held.update(classified=[leaves.read_at(sm) for sm in drawn],
+                    classes={place.get(key): entry[2] for key, entry in leaves._classes.items()},
+                    sources=[(place.get(key), entry.nbytes) for key, entry in border.sources.items()],
+                    reserved={place.get(key): (entry[1], *entry[3:]) for key, entry in border.capacities.items()},
                     border=(len(border.sources), len(border.capacities), len(border.runs), border.nbytes),
-                    nets=(len(nets.entries), nets.nbytes))
+                    nets=[(place.get(key), entry.net.nbytes, entry.capacity) for key, entry in nets.entries.items()],
+                    net_bytes=nets.nbytes)
     return held
 
 
@@ -883,28 +1019,29 @@ class Lockstep:
         with patch.dict(os.environ, {RETAINED_ENV: "1" if retained else "0"}):
             return serialize_scene(self.sides[index].scene, self.caches[index], renderer=renderer)
 
-    def messages(self, renderer="phase_a", *, retained=True):
+    def messages(self, renderer="triangles", *, retained=True):
         """This frame's two messages, flag off then flag on, uncompared.
         ``retained=False`` serializes the flag-on side without the flag
         too, as a run that turned it off would."""
         self.count += 1
         return self.serialize(0, renderer, False), self.serialize(1, renderer, retained)
 
-    def frame(self, label, renderer="phase_a", *, retained=True):
+    def frame(self, label, renderer="triangles", *, retained=True):
         """Both sides' messages for this frame (``messages``), compared; the
         flag-off one is returned."""
         messages = self.messages(renderer, retained=retained)
         where = f"frame {self.count} ({label}, {renderer})"
         if messages[1] != messages[0]:
             self.test.fail(f"{where}: flag on differs from flag off: {difference(*messages)}")
-        self.test.assertEqual(census(self.caches[1]), census(self.caches[0]), f"{where}: the caches differ")
+        self.test.assertEqual(*(census(cache, side.scene) for cache, side in zip(self.caches[::-1], self.sides[::-1])),
+                              f"{where}: the caches differ")
         states = [leaf_states(side.scene) for side in self.sides]
         if states[1] != states[0]:
             leaf = next((index for index, (a, b) in enumerate(zip(*states)) if a != b), "count")
             self.test.fail(f"{where}: the retained frame left another scene (leaf {leaf})")
         return messages[0]
 
-    def raises(self, label, exception, renderer="phase_a"):
+    def raises(self, label, exception, renderer="triangles"):
         """Both sides refuse this frame with ``exception``, and leave the
         same scene: the leaves read before the refusal as their reads
         leave them, the rest as they were."""
@@ -920,7 +1057,8 @@ class Lockstep:
 
     def play(self, animations, name, renderer, alphas=(.25, .5, .75)):
         """Each side's ``animations(side)`` driven through a play by hand, a
-        frame at its start, at each of ``alphas`` and at its landing."""
+        frame at its start, at each of ``alphas`` and at its landing; the
+        message of the last frame before the landing is returned."""
         plays = [[prepare_animation(animation) for animation in animations(side)] for side in self.sides]
         for animation in (animation for group in plays for animation in group):
             animation.begin()
@@ -928,10 +1066,11 @@ class Lockstep:
         for alpha in alphas:
             for animation in (animation for group in plays for animation in group):
                 animation.interpolate(alpha)
-            self.frame(f"{name} at {alpha}", renderer)
+            message = self.frame(f"{name} at {alpha}", renderer)
         for animation in (animation for group in plays for animation in group):
             animation.finish()
         self.frame(f"{name} lands", renderer)
+        return message
 
     def expect(self, **counts):
         """The flag-on side's counts for the last frame, where a leaf may be
@@ -1058,10 +1197,9 @@ def updater_scene():
     ring.add_updater(lambda m: m.move_to(m.get_center()))
     glyph = VMobject(fill_color=BLUE, fill_opacity=1, stroke_width=0, fill_border_width=0)
     outline = [[2, 1, 0], [2.8, 1, 0], [2.4, 1.8, 0], [2, 1, 0]]
-    # A fill Phase A draws from its mesh alone: no read refreshes its
-    # joint angles, so its rows are never a refresh's own output, and with
-    # both flags set it is prepared every tick. Phase B reads its border
-    # source, which refreshes them, and keeps it.
+    # The same corners, of a fill with neither stroke nor border: its read
+    # goes through its shader data all the same, which refreshes its joint
+    # angles, so its rows are that refresh's own output and it is kept.
     glyph.add_updater(lambda m: m.set_points_as_corners(outline))
     hidden = VMobject(fill_opacity=0, stroke_width=0)
     # Nothing to fill or stroke, as a dashed line's own path under its
@@ -1075,7 +1213,7 @@ def updater_scene():
     dots.add_updater(lambda m: m.set_points(spots))
     globe = Sphere(radius=.4, resolution=(7, 7)).shift(3 * RIGHT + 1.5 * DOWN)
     net = globe.get_points().copy()
-    # A plain leaf under Phase A, a net under Phase B.
+    # A plain leaf where surfaces are grids, a net where they are nets.
     globe.add_updater(lambda m: m.set_points(net))
     mover = Square(side_length=.4, fill_color=YELLOW, fill_opacity=1, stroke_color=BLUE, stroke_width=2).shift(DOWN)
     mover.add_updater(lambda m, dt: m.shift(.5 * dt * RIGHT))
@@ -1111,40 +1249,42 @@ def remove(side, name):
     side.scene.render_groups[0].remove(mobject)
 
 
-@requires_lyon
 class RetainedFrameLockstep(GoldenCase):
     """The flag-on bytes are the flag-off bytes of the same history (B4.2,
     B4.3), and the flag-on scene is the scene the flag-off reads leave.
 
-    The scripted sequence runs under each renderer: a cold frame, twenty
-    stills that keep every leaf and reuse every descriptor, a leaf added,
-    moved and removed, a child's z_index, a stroke moved behind (and the
-    same flag and the depth test written as plain attributes), a client's
-    connect (cache.reset()), the renderer switched and back (Phase A and
-    Phase B each way, and Original 2D, which clears the triangle caches), a
-    6x zoom and back followed by a paint-only edit (a kept leaf must keep
-    its refined mesh and grown reservation), a pan, six pans, four zooms in
-    and four out, a texture file rewritten in place (no revision moves),
-    the flag turned off for a frame, a frame that raises, two plays
-    (uniforms only; a program play, drawn from GPU programs under Phase B)
-    and a cold cache.
+    The scripted sequence runs under each of STACKS, and under what the
+    default's switches select beside them: a cold frame, twenty stills that
+    keep every leaf and reuse every descriptor, a leaf added, moved and
+    removed, a child's z_index, a stroke moved behind (and the same flag
+    and the depth test written as plain attributes), a client's connect
+    (cache.reset()), the renderer switched and back (each stack to the
+    other, and Original 2D, which clears the leaf cache), a 6x zoom and
+    back followed by a paint-only edit (a kept leaf must keep its grown
+    reservation), a pan, six pans, four zooms in and four out, a texture
+    file rewritten in place (no revision moves), the flag turned off for a
+    frame, a frame that raises, two plays (uniforms only; a program play,
+    drawn from GPU programs where the stack draws them) and a cold cache.
 
     Beside it: a pausepoint whose updaters tick, most rewriting the same
     bytes each its own way and two really moving, through twenty ticks and
     the same camera moves; each way a moved revision can or cannot leave
-    the drawn rows alone; a leaf compared and then prepared by a zoom; the
-    reads that write to the scene or read other leaves (a program packing
-    a later leaf's rows, a getter moving a later leaf or writing its rows
-    without a bump, a frame refused before a leaf the walk found
-    unchanged); uniforms a camera move changes; a full budget evicting in
-    the frame's order, and a mesh no budget holds; the memos and the
-    frame's own bytes bounded by one frame, and what the retired store and
-    the gauge count; leaves read through getters of their own (a
-    subclass's, an instance's), a point-cloud group rewriting its members,
-    and the writes that bump no revision, which a kept leaf does not see
-    until a bump has the frame's loop read them, cached reads or not. Then
-    verification (B4.5): those writes refused, naming the leaf (a
-    surface's too, whose read hands its cached grid back); every kept leaf
+    the drawn rows alone; a leaf compared and then prepared by a zoom, a
+    zoom a stroke's count holds across, a path of one point, whose draw is
+    no batch, and a taller output; the reads that write to the scene or
+    read other leaves (a program packing a later leaf's rows, a getter
+    moving a later leaf or writing its rows without a bump, a frame refused
+    before a leaf the walk found unchanged); a frame refused for its
+    camera's scale, and one while it is encoded; uniforms a camera move
+    changes, and one the camera gains; a full budget evicting in the
+    frame's order, and a net no budget holds; the memos and the frame's own
+    bytes bounded by one frame, the uniform sets by its leaves, and what
+    the retired store and the gauge count; leaves read through getters of
+    their own (a subclass's, an instance's), a point-cloud group rewriting
+    its members, and the writes that bump no revision, which a kept leaf
+    does not see until a bump has the frame's loop read them, cached reads
+    or not. Then verification (B4.5): those writes refused, naming the leaf
+    (a surface's too, whose read hands its cached grid back); every kept leaf
     read again, the frame keeping exactly what it keeps unverified, and
     every leaf that would adopt prepared, with the bytes still the
     flag-off bytes; and a rule that keeps or adopts a leaf its read draws
@@ -1154,13 +1294,15 @@ class RetainedFrameLockstep(GoldenCase):
     """
 
     def setUp(self):
+        # The default stack's surfaces, as STACKS says.
+        self.enterContext(patch.dict(os.environ, MANIMS_SURFACE="grids"))
         # The serializer finds texture bytes in the frame alone, as in the
         # textures pin: a kept leaf that lost its payload must fail here.
         self.enterContext(patch.object(generated_geometry, "_TEXTURE_BY_HASH", {}))
         self.addCleanup(programs.set_override, None)
 
     def test_scripted_sequence(self):
-        for renderer in RENDERERS:
+        for renderer in STACKS:
             with self.subTest(renderer=renderer), tempfile.TemporaryDirectory() as tmp:
                 self.scripted_sequence(renderer, Path(tmp) / "texture.bmp")
 
@@ -1168,12 +1310,23 @@ class RetainedFrameLockstep(GoldenCase):
         # The same history streamed (B4.8): the retained frame's deltas are
         # the whole-frame path's, byte for byte, silence included, across
         # resets, renderer switches, a refused frame and the flag's toggle.
-        for renderer in RENDERERS:
+        for renderer in STACKS:
             with self.subTest(renderer=renderer), tempfile.TemporaryDirectory() as tmp:
                 self.scripted_sequence(renderer, Path(tmp) / "texture.bmp", deltas=True)
 
+    def test_scripted_sequence_under_the_default_switches(self):
+        # The default stack under what its switches select beside STACKS'
+        # grids and rows written by the CPU: surfaces as nets, plays drawn
+        # from programs, and both, which is the stack as it ships (with
+        # RowSourcesLockstep's patch source).
+        for (surface, mode), deltas in itertools.product((("nets", "off"), ("grids", "gpu"), ("nets", "gpu")),
+                                                         (False, True)):
+            with self.subTest(surface=surface, programs=mode, deltas=deltas), tempfile.TemporaryDirectory() as tmp, \
+                    patch.dict(os.environ, MANIMS_SURFACE=surface, MANIMS_PROGRAMS=mode, MANIMS_NET_RUNS="1"):
+                self.scripted_sequence("triangles", Path(tmp) / "texture.bmp", deltas=deltas)
+
     def scripted_sequence(self, renderer, texture, deltas=False):
-        other = "phase_b" if renderer == "phase_a" else "phase_a"
+        other = "phase_b" if renderer == "triangles" else "triangles"
         write_texture(texture, 200)
         lock = Lockstep(self, lambda: lockstep_scene(texture), deltas=deltas)
         lock.frame("cold", renderer)
@@ -1245,9 +1398,10 @@ class RetainedFrameLockstep(GoldenCase):
             lock.frame("still", renderer)
             lock.expect(leaves_prepared=0, batches_encoded=0)
 
-        # A zoom in grows the disc's mesh and border reservation; the zoom
-        # back keeps them; a paint-only edit then refreshes the mesh it
-        # kept, which the kept leaf must not have let the caches sweep.
+        # A zoom in grows the disc's border reservation; the zoom back keeps
+        # it; a paint-only edit then reads the disc again under the
+        # reservation it kept, which the kept leaf must not have let the
+        # caches sweep.
         lock.step(lambda side: side.scene.camera.frame.scale(1 / 6))
         lock.frame("zoom in 6x", renderer)
         lock.step(lambda side: side.scene.camera.frame.scale(6))
@@ -1299,8 +1453,11 @@ class RetainedFrameLockstep(GoldenCase):
                                 side.globe.animate.set_shading(.6, .2, .4)],
                   "a uniforms-only play", renderer)
         programs.set_override("gpu")
-        lock.play(lambda side: [side.family.animate.shift(.3 * DOWN)], "a program play", renderer)
+        moving = lock.play(lambda side: [side.family.animate.shift(.3 * DOWN)], "a program play", renderer)
         programs.set_override(None)
+        if not deltas:
+            self.assertEqual(any("program" in batch for batch in parse_geometry_message(moving)[0]["batches"]),
+                             renderer == "phase_b" or programs.env_mode() == "gpu")
         lock.frame("still", renderer)
 
         lock.fresh_caches()
@@ -1313,13 +1470,11 @@ class RetainedFrameLockstep(GoldenCase):
         # leaves whose updaters change no byte are kept, whatever their
         # revision says, and the ones that move are prepared. Twenty ticks,
         # then the six pans, four zooms in and four out with the updaters
-        # ticking, then the same moves with the scene still. Under Phase A
-        # the glyph is prepared every tick too (updater_scene says why).
-        for renderer in RENDERERS:
+        # ticking, then the same moves with the scene still.
+        for renderer in STACKS:
             with self.subTest(renderer=renderer):
                 lock = Lockstep(self, updater_scene)
-                leaves = 11
-                moving = 3 if renderer == "phase_a" else 2
+                leaves, moving = 11, 2
                 lock.frame("cold", renderer)
                 lock.frame("still", renderer)
                 for index in range(20):
@@ -1336,7 +1491,7 @@ class RetainedFrameLockstep(GoldenCase):
                             lock.expect(leaves_prepared=moving if ticking else 0,
                                         leaves_revalidated=leaves - moving if ticking else leaves)
                 lock.frame("still", renderer)
-                lock.expect(leaves_prepared=0, batches_encoded=0)
+                lock.expect(leaves_prepared=0, leaves_revalidated=0, batches_encoded=0)
 
     def test_a_moved_revision_keeps_only_what_the_read_would_draw(self):
         # A leaf whose revision moved is kept only where prepare_leaf would
@@ -1352,8 +1507,8 @@ class RetainedFrameLockstep(GoldenCase):
             hidden.set_points_as_corners([[-2, -1, 0], [2, -1, 0]])
             dots = DotCloud(np.array([[-2, 1.5, 0], [0, 1.6, 0], [2, 1.5, 0]]))
             globe = Sphere(radius=.4, resolution=(7, 7)).shift(2.5 * LEFT + 1.2 * DOWN)
-            # A fill with no stroke and no border: under Phase A only its
-            # mesh is read, which never refreshes its joint angles.
+            # A fill with no stroke and no border, built with its joint
+            # angles' flag alone set.
             blot = Circle(radius=.3, fill_color=RED, fill_opacity=1, stroke_width=0,
                           fill_border_width=0).shift(2.5 * RIGHT + 1.2 * DOWN)
             return SimpleNamespace(scene=build_scene(path, box, hidden, dots, globe, blot), path=path, box=box,
@@ -1367,6 +1522,10 @@ class RetainedFrameLockstep(GoldenCase):
 
         def joint_angles(side):
             side.path.data["joint_angle"][:, 0] = .5
+            side.path.note_changed_data()
+
+        def base_points(side):
+            side.path.data["base_normal"][0::2] = 7
             side.path.note_changed_data()
 
         def negative_zero(side):
@@ -1390,6 +1549,14 @@ class RetainedFrameLockstep(GoldenCase):
                 mobject.refresh_joint_angles()
                 mobject.note_changed_data()
             return action
+
+        def normal_flagged(side):
+            side.path.refresh_unit_normal()
+            side.path.note_changed_data()
+
+        def normal_read(side):
+            rewrite(side)
+            side.path.get_unit_normal()
 
         def normal_written(side):
             # Another unit normal than the points give, which the joint
@@ -1417,17 +1584,18 @@ class RetainedFrameLockstep(GoldenCase):
             side.globe.sort_faces_back_to_front(RIGHT)
 
         def steps(renderer):
-            # (step, what it does, prepared, compared). Phase B reads the
-            # blot's border source, through its shader data, and draws the
-            # globe from its net.
-            phase_a = renderer == "phase_a"
+            # (step, what it does, prepared, compared). The globe is a grid
+            # under the default stack here, and a net under Phase B.
+            grids = renderer == "triangles"
             return (
                 (rewrite, "the same points set again: both flags, the rows the refresh makes", 0, 1),
                 (bump, "a bump alone", 0, 1),
                 (joint_angles, "joint angles written, no flag: the read draws them", 1, 0),
                 (rewrite, "the same points again, over rows no refresh made", 1, 0),
                 (rewrite, "and again, over the rows that refresh made", 0, 1),
+                (base_points, "base points written over, no flag: the read writes its own", 0, 1),
                 (negative_zero, "0.0 written as -0.0: equal values, other bytes", 1, 0),
+                (rewrite, "the same points again, over rows no refresh made", 1, 0),
                 (lock_joints, "the joint angles locked: the refresh leaves them", 1, 0),
                 (unlock_joints, "unlocked", 1, 0),
                 (rewrite, "the same points once more", 0, 1),
@@ -1437,8 +1605,13 @@ class RetainedFrameLockstep(GoldenCase):
                 (normal_written, "and from another unit normal, which the refresh reads", 1, 0),
                 (rewrite, "the same points again, both flags", 1, 0),
                 (rewrite, "and again", 0, 1),
-                (joints_flagged("blot"), "and a fill's, which its read does not reach", 0 if phase_a else 1,
-                 1 if phase_a else 0),
+                (normal_read, "and again, the unit normal read before the frame", 0, 1),
+                (normal_read, "and once more", 0, 1),
+                (normal_flagged, "the unit normal flagged alone: a read leaves it so", 1, 0),
+                (joints_flagged("blot"), "and a fill's, over rows no refresh of every derived column made", 1, 0),
+                (same_points("blot"), "its points set again, over rows a refresh of the joint angles alone made", 1, 0),
+                (same_points("blot"), "and again, over the rows that refresh made", 0, 1),
+                (joints_flagged("blot"), "and its joint angles flagged alone over those", 0, 1),
                 (hidden_moves, "a path that draws nothing moved", 0, 1),
                 (hidden_stroked, "and stroked", 1, 0),
                 (same_points("dots"), "a dot cloud set to its own points", 0, 1),
@@ -1447,10 +1620,10 @@ class RetainedFrameLockstep(GoldenCase):
                 (shifted("globe"), "and shifted", 1, 0),
                 # Its rows unchanged, its triangles reordered in place: a
                 # grid draws them in the new order, a net draws no triangles.
-                (sorted_faces, "its faces sorted", 1 if phase_a else 0, 0 if phase_a else 1),
+                (sorted_faces, "its faces sorted", 1 if grids else 0, 0 if grids else 1),
             )
 
-        for renderer in RENDERERS:
+        for renderer in STACKS:
             with self.subTest(renderer=renderer):
                 lock = Lockstep(self, build)
                 lock.frame("cold", renderer)
@@ -1473,7 +1646,7 @@ class RetainedFrameLockstep(GoldenCase):
         def still_move(side):
             side.ring.move_to(side.ring.get_center())
 
-        for renderer in RENDERERS:
+        for renderer in STACKS:
             with self.subTest(renderer=renderer):
                 lock = Lockstep(self, build)
                 lock.frame("cold", renderer)
@@ -1484,6 +1657,87 @@ class RetainedFrameLockstep(GoldenCase):
                 lock.step(still_move)
                 lock.frame("a zero move", renderer)
                 lock.expect(leaves_prepared=0, leaves_compared=1)
+
+    def test_a_zoom_a_strokes_count_holds_across(self):
+        # A curved stroke's count is its largest curve's at the frame's
+        # scale: the leaf is kept across a zoom too small to change it, and
+        # prepared by one that does.
+        def build():
+            ring = Circle(radius=.3, stroke_color=WHITE, stroke_width=3, fill_opacity=0)
+            return SimpleNamespace(scene=build_scene(ring))
+
+        for renderer in STACKS:
+            with self.subTest(renderer=renderer):
+                lock = Lockstep(self, build)
+                cold = lock.frame("cold", renderer)
+                for index in range(3):
+                    lock.step(lambda side: side.scene.camera.frame.scale(.999))
+                    lock.frame(f"a small zoom {index}", renderer)
+                    lock.expect(leaves_prepared=0, leaves_revalidated=1, batches_encoded=0)
+                lock.step(lambda side: side.scene.camera.frame.scale(1 / 2))
+                near = lock.frame("a zoom in", renderer)
+                lock.expect(leaves_prepared=1)
+                self.assertGreater(*(parse_geometry_message(message)[0]["batches"][0]["count"]
+                                     for message in (near, cold)))
+
+    def test_a_path_of_one_point(self):
+        # A traced path begins as one point: a stroke of no curves, which is
+        # a draw and no batch. Its leaf is kept as any other, and the
+        # message carries nothing for it, until it has a curve.
+        def build():
+            square = Square(side_length=.6, fill_color=RED, fill_opacity=1, stroke_width=0)
+            trace = VMobject(stroke_color=WHITE, stroke_width=3, fill_opacity=0).set_points([RIGHT])
+            return SimpleNamespace(scene=build_scene(square, trace), trace=trace)
+
+        for renderer, deltas in itertools.product(STACKS, (False, True)):
+            with self.subTest(renderer=renderer, deltas=deltas):
+                lock = Lockstep(self, build, deltas=deltas)
+                message = lock.frame("cold", renderer)
+                self.assertEqual([batch["pipeline"] for batch in parse_geometry_message(message)[0]["batches"]],
+                                 ["patch"])
+                lock.frame("still", renderer)
+                lock.expect(leaves_prepared=0, batches_encoded=0, batches_reused=2)
+                lock.step(lambda side: side.scene.camera.frame.shift(.2 * RIGHT))
+                lock.frame("a pan", renderer)
+                lock.expect(leaves_prepared=0, batches_encoded=0)
+                lock.step(lambda side: side.trace.add_line_to(RIGHT + UP))
+                lock.frame("its first curve", renderer)
+                lock.expect(leaves_prepared=1, batches_encoded=1)
+                lock.step(lambda side: side.trace.set_points([RIGHT]))
+                lock.frame("one point again", renderer)
+                lock.expect(leaves_prepared=1, batches_encoded=1)
+                lock.frame("still", renderer)
+                lock.expect(leaves_prepared=0, batches_encoded=0)
+
+    def test_a_taller_picture(self):
+        # The output's height is in no camera uniform, and a net's steps are
+        # reserved for it: eight times as many pixels to a unit reserve
+        # more, as a zoom in would. The square, whose count and reservation
+        # follow the uniforms alone, is kept.
+        def build():
+            globe = Sphere(radius=.5, resolution=(7, 7)).shift(RIGHT)
+            square = Square(side_length=.6, fill_color=RED, fill_opacity=1, stroke_width=2).shift(LEFT)
+            return SimpleNamespace(scene=build_scene(globe, square))
+
+        def taller(side):
+            camera = side.scene.camera
+            camera.fbo = camera.draw_fbo = SimpleNamespace(size=(384, 8 * 216))
+
+        with patch.dict(os.environ, MANIMS_SURFACE="nets"):
+            for renderer in STACKS:
+                with self.subTest(renderer=renderer):
+                    lock = Lockstep(self, build)
+                    before = parse_geometry_message(lock.frame("cold", renderer))[0]
+                    lock.frame("still", renderer)
+                    lock.expect(leaves_prepared=0)
+                    lock.step(taller)
+                    after = parse_geometry_message(lock.frame("a taller picture", renderer))[0]
+                    lock.expect(leaves_prepared=1, leaves_kept=1)
+                    self.assertEqual(after["camera"], before["camera"])
+                    self.assertEqual((before["resolution"], after["resolution"]), ([384, 216], [384, 1728]))
+                    self.assertGreater(after["batches"][0]["net"]["capacity"], before["batches"][0]["net"]["capacity"])
+                    lock.frame("still", renderer)
+                    lock.expect(leaves_prepared=0)
 
     def test_a_program_reads_a_later_leaf_as_the_frame_leaves_it(self):
         # A program packs its endpoints' rows as they stand when its own
@@ -1503,7 +1757,7 @@ class RetainedFrameLockstep(GoldenCase):
             return SimpleNamespace(scene=build_scene(start, target), start=start, target=target)
 
         programs.set_override("gpu")
-        for renderer in RENDERERS:
+        for renderer in STACKS:
             with self.subTest(renderer=renderer):
                 lock = Lockstep(self, build)
                 lock.frame("cold", renderer)
@@ -1528,17 +1782,18 @@ class RetainedFrameLockstep(GoldenCase):
     def test_a_read_that_moves_a_later_leaf(self):
         # The walk decides from each leaf as it stands, and the reads come
         # after it, in draw order. Here a leaf's own getter moves a later
-        # leaf in the frame that leaf's revision moved over the same bytes:
-        # the walk compares it and finds it unchanged, then the read moves
-        # it. The frame's loop draws it moved; the retained frame prepares
-        # it rather than keep what the walk vouched for, or stamp its caches
-        # with the revision the move made. So too where the getter writes
-        # its rows without a bump: the frame's loop reads a leaf whose
-        # revision moved from its arrays and draws the write, so the
-        # retained frame compares it again in its place once a getter of a
-        # leaf's own has run, rather than stamp the caches' old reads with
-        # its revision, which would keep them on screen until its next
-        # bump.
+        # leaf, one that stood still or one whose revision moved in that
+        # frame over the same bytes: the walk finds it unchanged, then the
+        # read moves it. The frame's loop draws it moved; the retained frame
+        # prepares it rather than keep what the walk vouched for, or stamp
+        # its caches with the revision the move made. So too where the
+        # getter writes the rows of the leaf whose revision moved without a
+        # bump: the frame's loop reads such a leaf from its arrays and draws
+        # the write, so the retained frame compares it again in its place
+        # once a getter of a leaf's own has run, rather than stamp the
+        # caches' old reads with its revision, which would keep them on
+        # screen until its next bump. (Such a write to a leaf at rest is one
+        # the contract does not cover: test_writes_that_bump_no_revision.)
         def build(quietly=False):
             driver = MovesAnother(side_length=.5, fill_opacity=0, stroke_width=3)
             follower = Circle(radius=.4, fill_color=RED, fill_opacity=1, stroke_color=BLUE,
@@ -1546,22 +1801,26 @@ class RetainedFrameLockstep(GoldenCase):
             driver.follower, driver.quietly = follower, quietly
             return SimpleNamespace(scene=build_scene(driver, follower), driver=driver, follower=follower)
 
-        def arm(side):
-            side.follower.shift(0 * UP)
+        def arm(side, bumped):
+            if bumped:
+                side.follower.shift(0 * UP)
             side.driver.armed = True
 
-        for renderer, quietly in itertools.product(RENDERERS, (False, True)):
-            with self.subTest(renderer=renderer, quietly=quietly):
+        for renderer, (quietly, bumped) in itertools.product(STACKS, ((False, True), (False, False), (True, True))):
+            with self.subTest(renderer=renderer, quietly=quietly, bumped=bumped):
                 lock = Lockstep(self, lambda: build(quietly))
                 lock.frame("cold", renderer)
                 still = lock.frame("still", renderer)
-                lock.step(arm)
+                lock.step(lambda side: arm(side, bumped))
                 self.assertNotEqual(lock.frame("the follower moved by the driver's read", renderer), still)
                 # The driver, read through its own getter, is prepared every frame.
                 lock.expect(leaves_prepared=2, leaves_compared=0)
                 for index in range(3):
                     lock.frame(f"still {index}", renderer)
                     lock.expect(leaves_prepared=1)
+                lock.step(lambda side: side.follower.shift(0 * UP))
+                lock.frame("the follower bumped, the driver at rest", renderer)
+                lock.expect(leaves_prepared=1, leaves_compared=1)
 
     def test_a_refused_frame_leaves_the_later_leaves_alone(self):
         # A frame refused at a leaf has read the leaves before it and none
@@ -1581,7 +1840,7 @@ class RetainedFrameLockstep(GoldenCase):
             return SimpleNamespace(scene=build_scene(refused.shift(3 * LEFT), framed), refused=refused,
                                    template=template, framed=framed)
 
-        for renderer in RENDERERS:
+        for renderer in STACKS:
             with self.subTest(renderer=renderer):
                 lock = Lockstep(self, build)
                 lock.frame("cold", renderer)
@@ -1599,9 +1858,11 @@ class RetainedFrameLockstep(GoldenCase):
         # A batch prints its draw's uniforms where they differ from the
         # camera's. One whose leaf sets a camera uniform of its own prints
         # it only while the two differ, so its descriptor is encoded again
-        # after a camera move, where the others are reused; and a leaf
-        # whose own uniforms hold a NaN draws with a dict of its own, which
-        # no camera move is written into, so it is prepared again.
+        # after a camera move, where the others are reused, and a stream
+        # compares the new one from then on; and a leaf whose own uniforms
+        # hold a NaN draws with a dict of its own, which no camera move is
+        # written into, so it is prepared again, and neither parked when it
+        # is taken off nor adopted for a copy of it.
         def build():
             plain = Square(side_length=.6, fill_color=BLUE, fill_opacity=1, stroke_width=2).shift(2 * LEFT)
             named = Square(side_length=.6, fill_color=RED, fill_opacity=1, stroke_width=2)
@@ -1610,11 +1871,11 @@ class RetainedFrameLockstep(GoldenCase):
             scene.camera.refresh_uniforms()
             named.set_uniform(frame_scale=scene.camera.uniforms["frame_scale"])
             odd.set_uniform(unused=float("nan"))
-            return SimpleNamespace(scene=scene)
+            return SimpleNamespace(scene=scene, plain=plain, odd=odd)
 
-        for renderer in RENDERERS:
-            with self.subTest(renderer=renderer):
-                lock = Lockstep(self, build)
+        for renderer, deltas in itertools.product(STACKS, (False, True)):
+            with self.subTest(renderer=renderer, deltas=deltas):
+                lock = Lockstep(self, build, deltas=deltas)
                 lock.frame("cold", renderer)
                 lock.frame("still", renderer)
                 lock.step(lambda side: side.scene.camera.frame.scale(1.2))
@@ -1622,101 +1883,233 @@ class RetainedFrameLockstep(GoldenCase):
                 lock.expect(leaves_prepared=1, leaves_revalidated=2)
                 self.assertGreater(lock.retained.stats["batches_encoded"], 0)
                 self.assertGreater(lock.retained.stats["batches_reused"], 0)
+                lock.frame("still", renderer)
                 lock.step(lambda side: side.scene.camera.frame.scale(1 / 1.2))
                 lock.frame("zoom back", renderer)
                 lock.frame("still", renderer)
+                lock.step(lambda side: [remove(side, name) for name in ("plain", "odd")])
+                lock.frame("two squares taken off", renderer)
+                lock.expect(leaves_retired=1)
+                lock.step(lambda side: [add(side, name, getattr(side, name).copy()) for name in ("odd", "plain")])
+                lock.frame("copies of both put back", renderer)
+                lock.expect(leaves_prepared=1, leaves_adopted=1)
+
+    def test_a_camera_frame_of_no_height(self):
+        # At a scale of zero no reservation can be made, and a stroke's
+        # count is not its largest curve's to tell. So the ring, its points
+        # set again over the same rows, is not kept by its count, nor the
+        # copy of a parked disc adopted by its reservation: the frame is
+        # refused in a leaf's own read, where the frame's loop refuses it,
+        # and the leaves are left as those reads leave them. (But for the
+        # leaf it is refused at, under verification: its reservation is
+        # refused before the read that would refresh it. Sent as rows the
+        # ring is that leaf, and stands at rest there.) The camera put back,
+        # the next frame is the flag-off one.
+        def build():
+            ring = Circle(radius=.5, stroke_width=3, fill_opacity=0).shift(LEFT)
+            disc = Circle(radius=.5, fill_color=RED, fill_opacity=1, stroke_width=0, fill_border_width=2).shift(RIGHT)
+            scene = build_scene(ring, disc)
+            return SimpleNamespace(scene=scene, ring=ring, disc=disc, frame=scene.camera.frame.get_points().copy())
+
+        def rewrite(side):
+            side.ring.set_points(side.ring.get_points().copy())
+
+        def collapse(side):
+            if not (verifying() and os.environ["MANIMS_PATCH_SOURCE"] == "rows"):
+                rewrite(side)
+            add(side, "disc", side.disc.copy())
+            side.scene.camera.frame.stretch(0, 1)
+
+        for renderer in STACKS:
+            with self.subTest(renderer=renderer), np.errstate(divide="ignore", invalid="ignore"):
+                lock = Lockstep(self, build)
+                lock.frame("cold", renderer)
+                lock.step(lambda side: remove(side, "disc"))
+                lock.frame("the disc taken off", renderer)
+                lock.expect(leaves_retired=1)
+                for prepared in (1, 0):  # over rows no refresh made, then over the rows that refresh made
+                    lock.step(rewrite)
+                    lock.frame("the ring's points set again", renderer)
+                    lock.expect(leaves_prepared=prepared)
+                lock.step(collapse)
+                lock.raises("its copy put on, and the camera's frame collapsed", ValueError, renderer)
+                self.assertEqual(lock.retained.leaves, {})
+                lock.step(lambda side: side.scene.camera.frame.set_points(side.frame))
+                lock.frame("the camera put back", renderer)
+                lock.expect(leaves_prepared=2)
+
+    def test_a_frame_refused_while_it_is_encoded(self):
+        # A uniform JSON cannot spell is refused where its batch is encoded,
+        # every leaf read by then. The retained frame is left cold, whatever
+        # it had prepared, and the uniform mended, the next frame is the
+        # flag-off one.
+        def build():
+            square = Square(side_length=.6, fill_color=RED, fill_opacity=1, stroke_width=2)
+            ring = Circle(radius=.3, stroke_width=2, fill_opacity=0).shift(2 * RIGHT)
+            return SimpleNamespace(scene=build_scene(square, ring), square=square)
+
+        for renderer in STACKS:
+            with self.subTest(renderer=renderer):
+                lock = Lockstep(self, build)
+                lock.frame("cold", renderer)
+                lock.frame("still", renderer)
+                lock.step(lambda side: side.square.set_uniform(unused=1j))
+                lock.raises("a complex uniform", TypeError, renderer)
+                self.assertEqual((lock.retained.leaves, lock.retained.runs), ({}, {}))
+                lock.step(lambda side: side.square.set_uniform(unused=1.0))
+                lock.frame("mended", renderer)
+                lock.expect(leaves_prepared=2)
+                lock.frame("still", renderer)
+                lock.expect(leaves_prepared=0)
+
+    def test_a_uniform_the_camera_gains(self):
+        # A leaf's merged uniforms follow the order of the camera's names,
+        # and a batch prints them in it. A camera given another uniform
+        # therefore has every set made again and every leaf prepared: the
+        # square with a value of its own for it now prints that value where
+        # the camera's order has it. The sets before it follow no camera
+        # move any more, so a path parked with one is not adopted after
+        # one, nor is any leaf kept with one across it.
+        def build():
+            plain = Square(side_length=.6, fill_color=BLUE, fill_opacity=1, stroke_width=2).shift(2 * LEFT)
+            named = Square(side_length=.6, fill_color=RED, fill_opacity=1, stroke_width=2)
+            named.set_uniform(unused=3.0).set_uniform(marked=2.0)
+            other = plain.copy().shift(4 * RIGHT)
+            return SimpleNamespace(scene=build_scene(plain, named, other), other=other)
+
+        for renderer in STACKS:
+            with self.subTest(renderer=renderer):
+                lock = Lockstep(self, build)
+                lock.frame("cold", renderer)
+                lock.step(lambda side: remove(side, "other"))
+                lock.frame("a square taken off", renderer)
+                lock.expect(leaves_prepared=0, leaves_retired=1)
+                lock.step(lambda side: side.scene.camera.uniforms.update(marked=1.0))
+                lock.frame("another uniform", renderer)
+                lock.expect(leaves_prepared=2)
+                lock.step(lambda side: side.scene.camera.frame.shift(.3 * RIGHT))
+                lock.frame("a pan", renderer)
+                lock.expect(leaves_prepared=0, leaves_revalidated=2)
+                lock.step(lambda side: add(side, "other", side.other.copy()))
+                lock.frame("a copy of the square put back", renderer)
+                lock.expect(leaves_prepared=1, leaves_adopted=0)
+                lock.step(lambda side: side.scene.camera.uniforms.update(marked=2.0))
+                lock.frame("the uniform's value changed", renderer)
+                lock.expect(leaves_prepared=0, leaves_revalidated=3)
 
     def test_a_budget_evicts_what_the_frame_would(self):
-        # The caches evict by recency, so a kept leaf must be marked used
-        # where the frame's own loop reads it, in draw order. Six discs
-        # refined by a zoom in and kept by the zoom back fill the mesh
-        # budget exactly; one grows, and its new mesh evicts the entry used
-        # longest ago, which regenerates coarser at this zoom: evicting
-        # another shows in the bytes. No fill borders, whose recipes the
-        # full budget would leave no room (every leaf would be prepared
-        # again, hiding the order), and Phase A only: Phase B's patch fills
-        # keep no meshes.
+        # The border cache evicts by recency, so a kept leaf must be marked
+        # used where the frame's own loop reads it, in draw order. Six
+        # discs' sources and the run they are drawn as fill the budget
+        # exactly. One is given many more curves: its source takes more
+        # than its old one and the run leave, so the source read longest
+        # ago goes too, the next disc's, whose own read lets the one after
+        # it go, and so on to the last. Marked in another order, other
+        # discs would go: the census lists the ones that hold a source, in
+        # the order they would go. The reservations, which a zoom in grew
+        # and the zoom back kept, outlive the sources and are in the bytes.
+        # With the old path back everything fits, once the discs that went
+        # are packed again. Last, a budget the sources fill and their run
+        # does not fit in: every disc is kept, and the run, which the cache
+        # keeps no assembly of, is assembled for every frame.
         def build():
             discs = [Circle(radius=.3, fill_color=GREEN, fill_opacity=1, stroke_width=0,
-                            fill_border_width=0).shift((index - 2.5) * .8 * RIGHT)
+                            fill_border_width=2).shift((index - 2.5) * .8 * RIGHT)
                      for index in range(6)]
-            return SimpleNamespace(scene=build_scene(*discs), discs=discs)
+            return SimpleNamespace(scene=build_scene(*discs), discs=discs, points=discs[2].get_points().copy())
+
+        def held():
+            """The discs that hold a source, next to go first, and what is
+            reserved for each."""
+            counts = census(lock.caches[0], lock.sides[0].scene)
+            return [index for index, _ in counts["sources"]], counts["reserved"]
 
         lock = Lockstep(self, build)
         lock.frame("cold")
+        first = held()[1]
         lock.step(lambda side: side.scene.camera.frame.scale(1 / 4))
         lock.frame("zoom in 4x")
         lock.step(lambda side: side.scene.camera.frame.scale(4))
         lock.frame("zoom back")
-        for cache in lock.caches:
-            cache.triangle_meshes.max_bytes = cache.triangle_meshes._bytes
+        borders = [cache.leaf_cache.gpu_border_cache for cache in lock.caches]
+        for border in borders:
+            border.max_bytes = border.nbytes
         lock.frame("a full budget")
-        meshes = lock.caches[0].triangle_meshes
-        evictions = meshes.stats["evictions"]
-        lock.step(lambda side: side.discs[2].scale(6))
-        lock.frame("a disc grows")
-        # Its own old entry, and at least one other's.
-        self.assertGreater(meshes.stats["evictions"], evictions + 1, "the budget evicted nothing")
-        lock.expect(leaves_prepared=2)
+        lock.expect(leaves_prepared=0, batches_encoded=0)
+        sources, grown = held()
+        self.assertEqual(sources, [0, 1, 2, 3, 4, 5])
+        self.assertTrue(all(grown[index][0] > first[index][0] for index in range(6)))
+        for label, step, prepared, left in (
+                ("a disc takes more curves", lambda side: side.discs[2].insert_n_curves(90), 4, [2, 3, 4, 5]),
+                ("its old path back", lambda side: side.discs[2].set_points(side.points.copy()), 3, list(range(6)))):
+            packed = [border.source_updates + prepared for border in borders]
+            lock.step(step)
+            lock.frame(label)
+            lock.expect(leaves_prepared=prepared)
+            self.assertEqual([border.source_updates for border in borders], packed)
+            sources, reserved = held()
+            self.assertEqual(sources, left)
+            self.assertEqual([reserved[index][0] for index in range(6)], [grown[index][0] for index in range(6)])
         for index in range(3):
             lock.frame(f"still {index}")
-        lock.expect(leaves_prepared=0, batches_encoded=0)
+            lock.expect(leaves_prepared=0, batches_encoded=0)
+        for border in borders:
+            border.max_bytes = sum(entry.nbytes for entry in border.sources.values())
+        lock.frame("no room for the run")
+        for index in range(2):
+            assembled = [border.assemblies + 1 for border in borders]
+            lock.frame(f"still {index}, no room for the run")
+            lock.expect(leaves_prepared=0, runs_combined=1, runs_reused=False)
+            self.assertEqual([border.assemblies for border in borders], assembled)
 
-    def test_a_mesh_the_cache_does_not_hold_is_made_at_every_camera(self):
-        # A fill mesh larger than the mesh cache's budget is drawn and not
-        # retained, so the frame's loop makes it again every frame, at that
-        # frame's camera. A kept leaf's draws hold the mesh made last: the
-        # same bytes while the camera stands, a coarser one after a zoom in,
-        # so on a camera move the leaf is prepared. A zero budget stands for
-        # a mesh over 64 MiB. The retained frame then holds meshes no cache
-        # counts, which its gauge does. Phase A only: patch fills keep no
-        # meshes.
+    def test_a_net_no_budget_holds(self):
+        # The net cache lets go of what is over its budget at the end of a
+        # frame, the net read longest ago first, and the next frame's read
+        # packs it again: a globe whose net went is prepared. With room for
+        # one of two, that is the first of them in every frame, the second
+        # kept and marked used in its place; with room for none, both.
         def build():
-            discs = [Circle(radius=radius, fill_color=color, fill_opacity=1, stroke_width=0,
-                            fill_border_width=0).shift(x * RIGHT)
-                     for radius, color, x in ((1.5, RED, 0), (.2, BLUE, 3))]
-            return SimpleNamespace(scene=build_scene(*discs))
+            globes = [Sphere(radius=.4, resolution=(7, 7)).shift(x * RIGHT) for x in (-1, 1)]
+            return SimpleNamespace(scene=build_scene(*globes))
 
-        def mesh_bytes():
-            return sum(draw.vertices.nbytes + draw.indices.nbytes
-                       for entry in lock.retained.leaves.values() for draw in entry.leaf.draws)
-
-        lock = Lockstep(self, build)
-        lock.frame("cold")
-        lock.frame("still")
-        held = lock.retained.retained_bytes()
-        for cache in lock.caches:
-            cache.triangle_meshes.max_bytes = 0
-        # The first read evicts both entries, the second disc's before it
-        # is read; the first disc's goes the frame after.
-        lock.frame("the budget emptied")
-        lock.frame("still")
-        lock.frame("still")
-        lock.expect(leaves_prepared=0, batches_encoded=0)
-        self.assertEqual(lock.retained.retained_bytes() - held, mesh_bytes())
-        for index in range(3):
-            lock.step(lambda side: side.scene.camera.frame.scale(1 / 3))
-            lock.frame(f"zoom in {index}")
-            lock.expect(leaves_prepared=2)
-        lock.step(lambda side: side.scene.camera.frame.shift(.2 * RIGHT))
-        lock.frame("a pan")
-        lock.expect(leaves_prepared=2)
+        with patch.dict(os.environ, MANIMS_SURFACE="nets"):
+            for renderer in STACKS:
+                with self.subTest(renderer=renderer):
+                    lock = Lockstep(self, build)
+                    lock.frame("cold", renderer)
+                    lock.frame("still", renderer)
+                    lock.expect(leaves_prepared=0)
+                    nets = [cache.leaf_cache.gpu_net_cache for cache in lock.caches]
+                    for room, held in ((nets[0].nbytes // 2, [1]), (0, [])):
+                        for cache in nets:
+                            cache.max_bytes = room
+                        lock.frame("the budget set", renderer)
+                        self.assertEqual([place for place, *_ in census(lock.caches[1], lock.sides[1].scene)["nets"]],
+                                         held)
+                        for index in range(3):
+                            packed = [cache.updates + 2 - len(held) for cache in nets]
+                            lock.frame(f"still {index}, room for {len(held)}", renderer)
+                            lock.expect(leaves_prepared=2 - len(held), leaves_kept=len(held))
+                            self.assertEqual([cache.updates for cache in nets], packed)
+                    lock.step(lambda side: side.scene.camera.frame.shift(.2 * RIGHT))
+                    lock.frame("a pan", renderer)
+                    lock.expect(leaves_prepared=2)
 
     def test_memos_stay_bounded_by_one_frame(self):
         # The digest memos hold what the last message named, reused batches
-        # included, and nothing else: the prototype merged them instead and
-        # kept every regenerated mesh alive (984 KB after sixty frames of
-        # ten moving circles). Five circles move and five stand still, so
-        # half the batches are reused every frame. What the retained frame
-        # itself holds outside the caches' budget (its gauge) is one
-        # frame's too, the same from the second frame on.
+        # included, and nothing else: merged from message to message
+        # instead, they would keep every source a moving circle ever had
+        # (over 300 KB after sixty frames of these). Five circles move and
+        # five stand still, so half the batches are reused every frame.
+        # What the retained frame itself holds outside the caches' budget
+        # (its gauge) is one frame's too, the same from the second frame on.
         def build():
             circles = [Circle(radius=.25, fill_color=BLUE, fill_opacity=1, stroke_color=WHITE, stroke_width=2,
                               fill_border_width=1).shift((index - 4.5) * .7 * RIGHT + (index % 2) * UP)
                        for index in range(10)]
             return SimpleNamespace(scene=build_scene(*circles), circles=circles)
 
-        for renderer in RENDERERS:
+        for renderer in STACKS:
             with self.subTest(renderer=renderer):
                 lock = Lockstep(self, build)
                 held = []
@@ -1728,30 +2121,56 @@ class RetainedFrameLockstep(GoldenCase):
                 batches = len(parse_geometry_message(message)[0]["batches"])
                 for name in MEMO_TABLES:
                     self.assertLessEqual(len(getattr(lock.caches[1], name, {})), batches, name)
-                retained = sum(value[0].nbytes + (0 if value[1] is None else value[1].nbytes)
-                               for value in lock.caches[1].generated_payloads.values())
+                retained = sum(array.nbytes for name in MEMO_TABLES
+                               for value in getattr(lock.caches[1], name, {}).values()
+                               for array in value if isinstance(array, np.ndarray))
+                self.assertGreater(retained, 0)
                 self.assertLess(retained, 64 << 10)
+
+    def test_uniform_sets_are_let_go(self):
+        # A leaf whose own uniforms change every frame leaves a merged set
+        # behind it each time. Once they outnumber the frame's leaves, the
+        # sets no leaf is drawn with or parked with are let go: the line
+        # taken off before them is adopted after them.
+        def build():
+            line = Line(LEFT, RIGHT, stroke_width=3).set_uniform(marked=1.0)
+            square = Square(side_length=.6, fill_color=RED, fill_opacity=1, stroke_width=0).shift(UP)
+            return SimpleNamespace(scene=build_scene(line, square), line=line, square=square)
+
+        lock = Lockstep(self, build)
+        lock.frame("cold")
+        lock.step(lambda side: remove(side, "line"))
+        lock.frame("the line taken off")
+        held = []
+        for index in range(80):
+            lock.step(lambda side: side.square.set_anti_alias_width(1.5 + index / 100))
+            lock.frame(f"another uniform {index}")
+            held.append(len(lock.retained.uniform_sets.sets))
+        self.assertLessEqual(max(held), 2 * 1 + 64)
+        self.assertLess(held[-1], len(held))
+        lock.step(lambda side: add(side, "line", side.line.copy()))
+        lock.frame("a copy of the line put back")
+        lock.expect(leaves_adopted=1)
 
     def test_the_retired_store_counts_what_its_entries_hold(self):
         # A parked path's entry counts every array it keeps alive against
-        # the caches' budget (B4.4), the patch fill's object words and
+        # the border cache's budget (B4.4), the patch fill's object words and
         # paint field among them, which the border cache's own count of a
         # source leaves out: eighteen stroked circles with a gradient fill
-        # taken off at once. And the retained frame's gauge counts the
+        # taken off at once. What the caches are reported to retain counts
+        # the store with them. And the retained frame's gauge counts the
         # texture payloads a kept textured leaf carries, which live outside
         # the texture read cache's bound while the leaf is drawn.
         def arrays(entry):
             held = {}
             reached = [entry.rows]
-            if entry.mesh_entry is not None:
-                reached += [*entry.mesh_entry.source.arrays(), *entry.mesh_entry.geometry.arrays()]
-                if entry.mesh_entry.paint_field is not None:
-                    reached.append(entry.mesh_entry.paint_field.wire())
             source = entry.source_entry
             if source is not None:
                 reached += [*source.source.arrays(), source.rgba, source.curves, source.record, source.paint]
             reached += [getattr(draw, name) for draw in entry.leaf.draws
-                        for name in ("vertices", "indices", "paint", "border_sources", "fill_objects")]
+                        for name in ("vertices", "paint", "border_sources", "fill_objects")]
+            reached += [array for draw in entry.leaf.draws for array in draw.rows or ()]
+            reached += [array for draw in entry.leaf.draws for pair in draw.row_parts or () for array in pair]
             for array in reached:
                 if isinstance(array, np.ndarray):
                     while isinstance(array.base, np.ndarray):
@@ -1759,7 +2178,7 @@ class RetainedFrameLockstep(GoldenCase):
                     held[id(array)] = array.nbytes
             return held
 
-        for renderer in RENDERERS:
+        for renderer in STACKS:
             with self.subTest(renderer=renderer), patch.dict(os.environ, {RETAINED_ENV: "1"}):
                 shapes = VGroup(*(Circle(radius=.3, stroke_width=2).set_fill([RED, YELLOW, BLUE, GREEN], opacity=1)
                                   .shift((index % 6 - 2.5) * RIGHT + (index // 6 - 1) * UP) for index in range(18)))
@@ -1768,11 +2187,14 @@ class RetainedFrameLockstep(GoldenCase):
                     serialize_scene(scene, cache, renderer=renderer)
                 scene.mobjects.remove(shapes)
                 scene.render_groups[0].remove(shapes)
-                serialize_scene(scene, cache, renderer=renderer)
+                with patch.object(performance, "gauge") as gauge:
+                    serialize_scene(scene, cache, renderer=renderer)
                 retained = cache.retained_frame
                 self.assertEqual(len(retained.retired), 18)
                 self.assertEqual(retained.retired_bytes,
                                  sum(sum(arrays(entry).values()) for entry in retained.retired.values()))
+                self.assertEqual(dict(call.args for call in gauge.call_args_list)["geometry.triangle_retained_bytes"],
+                                 cache.leaf_cache.gpu_border_cache.nbytes + retained.retired_bytes)
         with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, {RETAINED_ENV: "1"}):
             texture = Path(folder) / "texture.bmp"
             write_texture(texture, 40)
@@ -1787,14 +2209,35 @@ class RetainedFrameLockstep(GoldenCase):
             with patch.object(cache.retained_frame.leaves[id(scene.mobjects[0])].leaf, "textures", None):
                 self.assertEqual(held[2] - cache.retained_frame.retained_bytes(), texture.stat().st_size)
 
+    def test_the_gauge_counts_what_no_budget_does(self):
+        # Two outlines drawn as one run: each path's rows, copied where no
+        # border source holds them, each stroke's instances, the ones the
+        # run was combined into, and the run's descriptor. Where the paths
+        # are sent as rows, their sources hold them and the run names them,
+        # and the descriptor is all that is left.
+        rings = [Circle(radius=.4, stroke_width=3, fill_opacity=0).shift(x * RIGHT) for x in (-1, 1)]
+        scene, cache = build_scene(*rings), GeometryCache()
+        with patch.dict(os.environ, {RETAINED_ENV: "1"}):
+            for _ in range(3):
+                serialize_scene(scene, cache)
+        retained = cache.retained_frame
+        memo, = retained.runs.values()
+        self.assertEqual(len(memo.members), 2)
+        held = [entry.rows for entry in retained.leaves.values() if entry.source_entry is None]
+        held += [draw.vertices for draw in (*memo.members, memo.draw)]
+        self.assertEqual(sum(array.nbytes > 0 for array in held),
+                         0 if os.environ["MANIMS_PATCH_SOURCE"] == "rows" else 5)
+        self.assertGreater(len(memo.held_text), 0)
+        self.assertEqual(retained.retained_bytes(), sum(array.nbytes for array in held) + len(memo.held_text))
+
     def test_a_surface_written_in_place(self):
-        # A surface's grid (Phase A) is cached per revision
-        # (Surface.get_grid_data), so a write to its rows that bumps
-        # nothing is drawn by neither path, and its read hands the cached
-        # grid back: verification (B4.5) holds a kept plain leaf to the
-        # rows its draws were made from as well, and refuses the write on
-        # the flag-on side. Under Phase B the net cache compares the rows
-        # itself, and both sides refuse it.
+        # A surface's grid is cached per revision (Surface.get_grid_data),
+        # so a write to its rows that bumps nothing is drawn by neither
+        # path, and its read hands the cached grid back: verification
+        # (B4.5) holds a kept plain leaf to the rows its draws were made
+        # from as well, and refuses the write on the flag-on side. Where
+        # surfaces are nets the net cache compares the rows itself, and
+        # both sides refuse it.
         def build():
             globe = Sphere(radius=.6, resolution=(7, 7)).shift(RIGHT)
             return SimpleNamespace(scene=build_scene(globe), globe=globe)
@@ -1802,7 +2245,7 @@ class RetainedFrameLockstep(GoldenCase):
         def write(side):
             side.globe.data["point"][:, 0] += .5
 
-        for renderer, verifying in itertools.product(RENDERERS, (False, True)):
+        for renderer, verifying in itertools.product(STACKS, (False, True)):
             with self.subTest(renderer=renderer, verifying=verifying), \
                     patch.dict(os.environ, {"MANIMS_VERIFY_LEDGER": "1" if verifying else "0"}):
                 lock = Lockstep(self, build)
@@ -1842,7 +2285,7 @@ class RetainedFrameLockstep(GoldenCase):
             side.dots.factor = 1 + .5 * k
             side.state["factor"] = 1 + k
 
-        for renderer in RENDERERS:
+        for renderer in STACKS:
             with self.subTest(renderer=renderer):
                 lock = Lockstep(self, build)
                 lock.frame("cold", renderer)
@@ -1864,7 +2307,7 @@ class RetainedFrameLockstep(GoldenCase):
             group = PGroup(a, b)
             return SimpleNamespace(scene=build_scene(group), group=group)
 
-        for renderer in RENDERERS:
+        for renderer in STACKS:
             with self.subTest(renderer=renderer):
                 lock = Lockstep(self, build)
                 lock.frame("cold", renderer)
@@ -1890,15 +2333,18 @@ class RetainedFrameLockstep(GoldenCase):
         # frame reads every leaf it keeps as well (B4.5) and refuses the
         # frame with RenderCacheStale naming the leaf, its place in the
         # draw order and what moved; where a cache's own check sees the
-        # write first (the patch fill's border source compares every
-        # column), both sides refuse it there. Each write is run both ways,
-        # whatever the suite's switch.
+        # write first (a filled path's border source, packed as records,
+        # compares every column), both sides refuse it there. Each write is
+        # run both ways, whatever the suite's switch.
         def build():
             scene, family, path, cloud, _ = synthetic_scene()
             return SimpleNamespace(scene=scene, family=family, path=path, cloud=cloud)
 
         def stroke_color(side):
             side.family[0].data["stroke_rgba"][:, :2] = (1, 0)
+
+        def path_color(side):
+            side.path.data["stroke_rgba"][:, :2] = (1, 0)  # of a path without a fill's source
 
         def uniform(side):
             side.family[0].uniforms["anti_alias_width"] = 4.0
@@ -1912,10 +2358,11 @@ class RetainedFrameLockstep(GoldenCase):
 
         # (write, the leaf the refusal names, what moved)
         writes = ((stroke_color, "Square (leaf 0 of the draw order)", "'stroke_rgba'"),
+                  (path_color, "VMobject (leaf 3 of the draw order)", "'stroke_rgba'"),
                   (uniform, "Square (leaf 0 of the draw order)", "uniforms['anti_alias_width']"),
                   (radius, "DotCloud (leaf 4 of the draw order)", "'radius'"),
                   (point_view, "VMobject (leaf 3 of the draw order)", "'point'"))
-        for (write, leaf, moved), renderer, verifying in itertools.product(writes, RENDERERS, (False, True)):
+        for (write, leaf, moved), renderer, verifying in itertools.product(writes, STACKS, (False, True)):
             with self.subTest(write=write.__name__, renderer=renderer, verifying=verifying), \
                     patch.dict(os.environ, {"MANIMS_VERIFY_LEDGER": "1" if verifying else "0"}):
                 lock = Lockstep(self, build)
@@ -1931,7 +2378,8 @@ class RetainedFrameLockstep(GoldenCase):
                 try:
                     lock.serialize(0, renderer, False)
                 except RenderCacheStale:
-                    self.assertEqual((write, renderer), (stroke_color, "phase_b"), "a cache saw the write")
+                    self.assertEqual((write, os.environ["MANIMS_PATCH_SOURCE"]), (stroke_color, "records"),
+                                     "a cache saw the write")
                     with self.assertRaises(RenderCacheStale):
                         lock.serialize(1, renderer, True)
                     continue
@@ -1944,45 +2392,50 @@ class RetainedFrameLockstep(GoldenCase):
 
     def test_a_bump_after_a_write_no_read_saw(self):
         # A cache that holds a read made at a leaf's revision hands it back
-        # without reading the arrays: a fill's mesh or border source, a
-        # surface's grid or net. So a write that bumps nothing goes unseen
-        # with the flag off too while the revision stands, even through a
-        # frame that prepares the leaf again (stroke_behind set as an
-        # attribute, a zoom that refines the mesh, a retained frame made
-        # anew over warm caches), whose draws are made from the rows the
-        # cached read was made from, not the arrays. The bump after it has
-        # the frame's loop read the arrays and draw the write. A kept leaf
-        # held to the written rows would find them unchanged and keep the
-        # old draws, and stamp the caches' old reads with the new revision,
-        # so that the flag-off path on the same caches would trust them
-        # too: the last frame serializes the flag-on side's caches with the
-        # flag off.
+        # without reading the arrays: a fill's border source, a surface's
+        # grid or net. So a write that bumps nothing goes unseen with the
+        # flag off too while the revision stands, even through a frame that
+        # prepares the leaf again (stroke_behind set as an attribute, a
+        # zoom that grows the disc's border reservation, a retained frame
+        # made anew over warm caches), whose draws are made from the rows
+        # the cached read was made from, not the arrays. The bump after it
+        # has the frame's loop read the arrays and draw the write. A kept
+        # leaf held to the written rows would find them unchanged and keep
+        # the old draws, and stamp the caches' old reads with the new
+        # revision, so that the flag-off path on the same caches would
+        # trust them too: the last frame serializes the flag-on side's
+        # caches with the flag off.
         def build():
-            disc = Circle(radius=.5, fill_color=RED, fill_opacity=1, stroke_width=0, fill_border_width=0)
+            disc = Circle(radius=.5, fill_color=RED, fill_opacity=1, stroke_width=0, fill_border_width=2)
+            blot = Circle(radius=.3, fill_color=BLUE, fill_opacity=1, stroke_width=0,
+                          fill_border_width=0).shift(2 * LEFT)
             globe = Sphere(radius=.4, resolution=(7, 7)).shift(2 * RIGHT)
-            return SimpleNamespace(scene=build_scene(disc, globe), disc=disc, globe=globe)
+            return SimpleNamespace(scene=build_scene(disc, blot, globe), written=(disc, blot, globe))
 
         def write(side):
-            for mobject in (side.disc, side.globe):
+            for mobject in side.written:
                 mobject.data["point"][:, 0] += .5
 
         def behind(lock, renderer):
-            lock.step(lambda side: [setattr(mobject, "stroke_behind", True) for mobject in (side.disc, side.globe)])
+            lock.step(lambda side: [setattr(mobject, "stroke_behind", True) for mobject in side.written])
             lock.frame("stroke_behind set as an attribute", renderer)
+            lock.expect(leaves_prepared=3)
 
         def zoom(lock, renderer):
             lock.step(lambda side: side.scene.camera.frame.scale(1 / 6))
             lock.frame("a zoom in", renderer)
+            # The disc, and the globe where it is a net.
+            lock.expect(leaves_prepared=1 if renderer == "triangles" else 2)
 
         def anew(lock, renderer):
             lock.frame("the flag off", renderer, retained=False)
             lock.frame("the flag on again", renderer)
 
         def bump(side):
-            for mobject in (side.disc, side.globe):
+            for mobject in side.written:
                 mobject.note_changed_data()
 
-        for renderer in RENDERERS:
+        for renderer in STACKS:
             for trigger in (behind, zoom, anew):
                 with self.subTest(renderer=renderer, trigger=trigger.__name__):
                     lock = Lockstep(self, build)
@@ -2000,23 +2453,56 @@ class RetainedFrameLockstep(GoldenCase):
                     self.assertNotEqual(lock.frame("a bump over the written rows", renderer), still)
                     lock.frame("the flag-on side's caches with the flag off", renderer, retained=False)
 
+    def test_a_bump_after_a_write_to_what_a_path_draws(self):
+        # Whether a path has a fill is its classification, which the cache
+        # hands back at an unchanged revision; its stroke is read from the
+        # arrays every frame. So a frame that prepares an outline again
+        # (stroke_behind set as an attribute) after a write that bumps
+        # nothing gave it a fill draws the arrays' stroke and no fill, and
+        # there are no rows its draws are known to be made from. The bump
+        # after it has the frame's loop classify it again and draw the
+        # fill, where a leaf held to the written rows would be kept without.
+        def build():
+            ring = Circle(radius=.5, stroke_color=WHITE, stroke_width=3, fill_color=RED, fill_opacity=0)
+            return SimpleNamespace(scene=build_scene(ring), ring=ring)
+
+        def filled(side):
+            side.ring.data["fill_rgba"][:, 3] = 1
+            side.ring.stroke_behind = True
+
+        for renderer in STACKS:
+            with self.subTest(renderer=renderer):
+                lock = Lockstep(self, build)
+                lock.frame("cold", renderer)
+                lock.frame("still", renderer)
+                lock.step(filled)
+                if verifying():
+                    lock.raises("a fill written in place", RenderCacheStale, renderer)
+                    continue
+                for label, step, pipelines in (("a fill written in place", None, ["stroke"]),
+                                               ("a bump over the written rows",
+                                                lambda side: side.ring.note_changed_data(), ["stroke", "patch"])):
+                    if step is not None:
+                        lock.step(step)
+                    header = parse_geometry_message(lock.frame(label, renderer))[0]
+                    lock.expect(leaves_prepared=1)
+                    self.assertEqual([batch["pipeline"] for batch in header["batches"]], pipelines)
 
     def test_verification_reads_every_leaf_it_keeps(self):
         # Under MANIMS_VERIFY_LEDGER=1 (B4.5) every leaf the frame keeps is
         # read as well, and the frame is still the flag-off frame of the
         # same history, and keeps exactly what it keeps without the switch:
         # a pausepoint's updaters ticking, then the camera moves (a fill's
-        # mesh held to its error bound and read through mesh(), a border
-        # source packed again by a zoom's read). And a rule that keeps a
-        # leaf its read draws otherwise is refused at that leaf, as the
-        # retained frame's own, where without the switch the frame sends
-        # the old draws: compare_rows finding every moved path unchanged
-        # (a line an updater moves keeps its old stroke), or refreshing a
-        # path whose joint angles are locked (the read keeps the locked
-        # ones, the rule would write the refreshed ones over them). Nothing
-        # is written or stamped for a kept leaf before its read, so the
-        # read refreshes the path itself and no cache vouches for rows the
-        # rule compared.
+        # border reservation held to the zoom, a stroke's count to its
+        # largest curve). And a rule that keeps a leaf its read draws
+        # otherwise is refused at that leaf, as the retained frame's own,
+        # where without the switch the frame sends the old draws:
+        # compare_rows finding every moved path unchanged (a line an
+        # updater moves keeps its old stroke), or refreshing a path whose
+        # joint angles are locked (the read keeps the locked ones, the rule
+        # would write the refreshed ones over them). Nothing is written or
+        # stamped for a kept leaf before its read, so the read refreshes
+        # the path itself and no cache vouches for rows the rule compared.
         def decisions(renderer, verify):
             counts = []
             with patch.dict(os.environ, {"MANIMS_VERIFY_LEDGER": "1" if verify else "0"}):
@@ -2036,7 +2522,7 @@ class RetainedFrameLockstep(GoldenCase):
                         self.assertEqual(stats["leaves_verified"], stats["leaves_kept"], label)
             return counts
 
-        for renderer in RENDERERS:
+        for renderer in STACKS:
             with self.subTest(renderer=renderer):
                 verified = decisions(renderer, True)
                 self.assertEqual(verified, decisions(renderer, False))
@@ -2088,7 +2574,7 @@ class RetainedFrameLockstep(GoldenCase):
                   "VMobject (leaf 0 of the draw order) was kept over a moved revision, its rows judged 'refreshed'",
                   "'joint_angle'"))
         for (rule, compare, scene, step, leaf, moved), renderer, verifying in itertools.product(
-                rules, RENDERERS, (False, True)):
+                rules, STACKS, (False, True)):
             with self.subTest(renderer=renderer, verifying=verifying, rule=rule), \
                     patch.dict(os.environ, {"MANIMS_VERIFY_LEDGER": "1" if verifying else "0"}):
                 lock = Lockstep(self, scene)
@@ -2121,7 +2607,7 @@ class RetainedFrameLockstep(GoldenCase):
         # draws and uniform set are held to that read's (B4.5): the disc
         # taken off and put back in one frame is prepared and matches; a
         # digest that ignores the rows, with compare_rows finding them
-        # unchanged, has a wider disc adopt the narrower one's mesh; and a
+        # unchanged, has a wider disc adopt the narrower one's draws; and a
         # camera move that is not written into one uniform set has a line
         # put back across a pan adopt draws of the old camera. Without the
         # switch both are sent, with it refused.
@@ -2142,7 +2628,7 @@ class RetainedFrameLockstep(GoldenCase):
             return action
 
         with patch.dict(os.environ, {"MANIMS_VERIFY_LEDGER": "1"}):
-            for renderer in RENDERERS:
+            for renderer in STACKS:
                 with self.subTest(renderer=renderer):
                     lock = Lockstep(self, build)
                     lock.frame("cold", renderer)
@@ -2159,7 +2645,7 @@ class RetainedFrameLockstep(GoldenCase):
 
         with patch.object(retained_frame, "leaf_digest", rowless), \
                 patch.object(retained_frame, "compare_rows", lambda sm, entry: retained_frame.SAME):
-            for renderer, verifying in itertools.product(RENDERERS, (False, True)):
+            for renderer, verifying in itertools.product(STACKS, (False, True)):
                 with self.subTest(renderer=renderer, verifying=verifying, rule="a digest without the rows"), \
                         patch.dict(os.environ, {"MANIMS_VERIFY_LEDGER": "1" if verifying else "0"}):
                     lock = Lockstep(self, build)
@@ -2169,7 +2655,7 @@ class RetainedFrameLockstep(GoldenCase):
                     if not verifying:
                         off, on = lock.messages(renderer)
                         self.assertEqual(lock.retained.stats["leaves_adopted"], 1)
-                        self.assertNotEqual(on, off, "the wider disc drew its own mesh")
+                        self.assertNotEqual(on, off, "the wider disc drew its own rows")
                         continue
                     lock.serialize(0, renderer, False)
                     with self.assertRaises(RenderCacheStale) as refused:
@@ -2199,7 +2685,7 @@ class RetainedFrameLockstep(GoldenCase):
             return followed
 
         with patch.object(retained_frame.UniformSets, "camera_moved", forgets_one):
-            for renderer, verifying in itertools.product(RENDERERS, (False, True)):
+            for renderer, verifying in itertools.product(STACKS, (False, True)):
                 with self.subTest(renderer=renderer, verifying=verifying, rule="a set the camera skips"), \
                         patch.dict(os.environ, {"MANIMS_VERIFY_LEDGER": "1" if verifying else "0"}):
                     lock = Lockstep(self, build_marked)
@@ -2230,7 +2716,7 @@ class RetainedFrameLockstep(GoldenCase):
             return SimpleNamespace(scene=scene, family=family, path=path, cloud=cloud)
 
         with patch.dict(os.environ, {"MANIMS_RENDER_CACHE": "bytes"}):
-            for renderer in RENDERERS:
+            for renderer in STACKS:
                 with self.subTest(renderer=renderer):
                     lock = Lockstep(self, build)
                     lock.frame("cold", renderer)
@@ -2249,16 +2735,100 @@ class RetainedFrameLockstep(GoldenCase):
 
 
 class RowSourcesLockstep(RetainedFrameLockstep):
-    """Every lockstep above with Phase B's patch fills and strokes sent as
-    rows (MANIMS_PATCH_SOURCE=rows, docs/phase_b4_plan.md B5.1): the rows
+    """Every lockstep above with the paths sent as rows, the patch source's
+    default (MANIMS_PATCH_SOURCE=rows, docs/phase_b4_plan.md B5.1): the rows
     entry is the border cache's, kept, compared, parked and adopted as a
     curve source is, and a stroke's rows are compared every frame as its
     shader data is read every frame, so the same writes that bump nothing
-    stay off a kept leaf and reach the frame's loop."""
+    stay off a kept leaf and reach the frame's loop. A path without fill has
+    a source here as well, which a budget may be too small for."""
 
     def setUp(self):
         super().setUp()
         self.enterContext(patch.dict(os.environ, MANIMS_PATCH_SOURCE="rows"))
+
+    def test_a_source_no_budget_holds(self):
+        # A path whose rows alone are over the border cache's budget has its
+        # source made and let go in every read, which the frame's loop
+        # makes every frame, and only its reservation stays. Its draws hold
+        # what the read made, so the retained frame keeps the leaf all the
+        # same: on a still, across a pan, over a bump that changed no byte.
+        # A zoom that changes its stroke's count has it prepared. No cache
+        # counts its rows then, and the gauge does. A zero budget stands
+        # for rows over 64 MiB; the rings have no fill, which is drawn from
+        # an object record its source holds.
+        def build():
+            rings = [Circle(radius=radius, stroke_color=color, stroke_width=3, fill_opacity=0).shift(x * RIGHT)
+                     for radius, color, x in ((1.5, RED, 0), (.2, BLUE, 3))]
+            return SimpleNamespace(scene=build_scene(*rings), rings=rings)
+
+        for renderer in STACKS:
+            with self.subTest(renderer=renderer):
+                lock = Lockstep(self, build)
+                lock.frame("cold", renderer)
+                lock.frame("still", renderer)
+                held = lock.retained.retained_bytes()
+                borders = [cache.leaf_cache.gpu_border_cache for cache in lock.caches]
+                for border in borders:
+                    border.max_bytes = 0
+                # The frame's sweep lets the sources go, and the next frame
+                # finds them gone.
+                lock.frame("the budget emptied", renderer)
+                lock.expect(leaves_prepared=0)
+                lock.frame("the sources gone", renderer)
+                lock.expect(leaves_prepared=2)
+                packed = [border.source_updates for border in borders]
+                lock.frame("still", renderer)
+                lock.expect(leaves_prepared=0, batches_encoded=0)
+                self.assertEqual([len(border.sources) for border in borders], [0, 0])
+                self.assertEqual([border.source_updates - before for border, before in zip(borders, packed)],
+                                 [2, 2 if verifying() else 0])
+                self.assertEqual(lock.retained.retained_bytes() - held,
+                                 sum(entry.rows.nbytes for entry in lock.retained.leaves.values()))
+                lock.step(lambda side: side.scene.camera.frame.shift(.2 * RIGHT))
+                lock.frame("a pan", renderer)
+                lock.expect(leaves_prepared=0, leaves_revalidated=2, batches_encoded=0)
+                lock.step(lambda side: [ring.move_to(ring.get_center()) for ring in side.rings])
+                lock.frame("a zero move", renderer)
+                lock.expect(leaves_prepared=0, leaves_compared=2)
+                for label, factor in (("zoom in 3x", 1 / 3), ("zoom back", 3)):
+                    lock.step(lambda side: side.scene.camera.frame.scale(factor))
+                    lock.frame(label, renderer)
+                    lock.expect(leaves_prepared=2)
+                    lock.frame("still", renderer)
+                    lock.expect(leaves_prepared=0)
+
+
+class FixtureLockstep(GoldenCase):
+    """The pin's fixtures through the pin's camera moves, flag on against
+    flag off, under the default stack: as it ships, and with its surfaces as
+    grids. The pin's digests hold the retained frame under Phase B forced
+    alone, its surfaces nets and its paths packed as records; here it keeps
+    grids too, and paths sent as their rows."""
+
+    def setUp(self):
+        for name in PINNED_ENV:
+            os.environ.pop(name, None)
+
+    def test_fixtures(self):
+        for case, surface in itertools.product((*renderer_cases(), *quality_cases()), ("nets", "grids")):
+            def build():
+                built = case.build()  # a scene, or a quality case's frame of one
+                return SimpleNamespace(scene=getattr(built, "scene", built))
+
+            with self.subTest(fixture=case.name, surface=surface), patch.dict(os.environ, MANIMS_SURFACE=surface):
+                try:
+                    lock = Lockstep(self, build)
+                except QualityFixtureUnavailable as exc:
+                    self.skipTest(str(exc))
+                lock.frame("cold")
+                lock.frame("still")
+                lock.expect(leaves_prepared=0, batches_encoded=0)
+                for label, move in (("pan", lambda frame: frame.shift(.05 * RIGHT)),
+                                    ("zoom out", lambda frame: frame.scale(1.1)),
+                                    ("zoom back", lambda frame: frame.scale(1 / 1.1))):
+                    lock.step(lambda side: move(side.scene.camera.frame))
+                    lock.frame(label)
 
 
 def orbs_scene():
@@ -2275,16 +2845,16 @@ def orbs_scene():
     return SimpleNamespace(scene=build_scene(*spheres, textured, *small, square), spheres=spheres, small=small)
 
 
-@requires_lyon
 class NetRunsLockstep(GoldenCase):
     """B5.7 (docs/phase_b4_plan.md): consecutive nets that share a draw are
-    one run under Phase B (MANIMS_NET_RUNS=1, the default the pin states
-    off), and the retained frame writes the whole-frame path's bytes for
-    them: stills that keep the runs, a member moved (the run a new batch
-    over the same spans), one added and one removed, zooms in that grow the
-    reservations and the zooms back that keep them, a pan, a play that
-    moves every other member, a client's connect, and the same history
-    streamed as format 8."""
+    one run (MANIMS_NET_RUNS=1, the default the pin states off), and the
+    retained frame writes the whole-frame path's bytes for them: stills
+    that keep the runs, a member moved (the run a new batch over the same
+    spans), one added and one removed, zooms in that grow the reservations
+    and the zooms back that keep them, a pan, a play that moves every other
+    member, a client's connect, and the same history streamed as format 8.
+    Under Phase B with the pin's other switches, and under the default
+    stack with none set."""
 
     def setUp(self):
         self.enterContext(patch.dict(os.environ, MANIMS_NET_RUNS="1"))
@@ -2294,50 +2864,66 @@ class NetRunsLockstep(GoldenCase):
     def test_runs_of_nets(self):
         for deltas in (False, True):
             with self.subTest(deltas=deltas):
-                self.history(deltas)
+                self.history("phase_b", deltas)
 
-    def history(self, deltas):
+    def test_the_default_as_it_ships(self):
+        # No switch set: nets in runs, a path sent as its rows, and the
+        # spheres' play drawn from programs over their nets.
+        for name in PINNED_ENV:
+            os.environ.pop(name, None)
+        for deltas in (False, True):
+            with self.subTest(deltas=deltas):
+                self.history("triangles", deltas)
+
+    def history(self, renderer, deltas):
         lock = Lockstep(self, orbs_scene, deltas=deltas)
-        cold = lock.frame("cold", "phase_b")
+        cold = lock.frame("cold", renderer)
         if not deltas:
             header = parse_geometry_message(cold)[0]
             self.assertEqual([len(batch["net"]) if isinstance(batch["net"], list) else 1
                               for batch in header["batches"] if "net" in batch], [6, 1, 4])
         for index in range(3):
-            lock.frame(f"still {index}", "phase_b")
+            lock.frame(f"still {index}", renderer)
             lock.expect(leaves_prepared=0, runs_combined=0, batches_encoded=0)
         lock.step(lambda side: side.spheres[2].shift(.1 * UP))
-        lock.frame("a member moved", "phase_b")
+        lock.frame("a member moved", renderer)
         lock.expect(leaves_prepared=1, runs_combined=1)
         lock.step(lambda side: add(side, "extra", Sphere(radius=.2, resolution=(7, 5)).shift(2 * RIGHT + DOWN)))
-        lock.frame("a member added after the square", "phase_b")
+        lock.frame("a member added after the square", renderer)
         lock.step(lambda side: remove(side, "extra"))
-        lock.frame("and removed", "phase_b")
+        lock.frame("and removed", renderer)
         for name, move in (("zoom in", lambda frame: frame.scale(1 / 4)), ("zoom in again", lambda frame: frame.scale(1 / 2)),
                            ("zoom back", lambda frame: frame.scale(2)), ("zoom back again", lambda frame: frame.scale(4)),
                            ("pan", lambda frame: frame.shift(.1 * RIGHT))):
             lock.step(lambda side, move=move: (move(side.scene.camera.frame), side.scene.camera.refresh_uniforms()))
-            lock.frame(name, "phase_b")
-        lock.play(lambda side: [Transform(sphere, sphere.copy().shift(.2 * UP)) for sphere in side.spheres[::2]],
-                  "every other member moves", "phase_b")
+            lock.frame(name, renderer)
+        moving = lock.play(lambda side: [Transform(sphere, sphere.copy().shift(.2 * UP))
+                                         for sphere in side.spheres[::2]], "every other member moves", renderer)
+        if not deltas:
+            # Where the plays write programs, each mover is one, over its
+            # own net, and the spheres between them are left without a run;
+            # elsewhere the runs are the cold frame's.
+            drawn = [batch for batch in parse_geometry_message(moving)[0]["batches"] if "net" in batch]
+            self.assertEqual((len(drawn), sum("program" in batch for batch in drawn)),
+                             (8, 3) if programs.mode() == "gpu" else (3, 0))
         for cache in lock.caches:
             cache.reset()
-        lock.frame("a client's connect", "phase_b")
-        lock.frame("still after it", "phase_b")
+        lock.frame("a client's connect", renderer)
+        lock.frame("still after it", renderer)
 
 
-@requires_lyon
 class StrokeProgramsLockstep(GoldenCase):
-    """B5.3 (docs/phase_b4_plan.md): Phase A under MANIMS_PROGRAMS=strokes.
-    A play whose paths without fill are GPU programs (a creation, a
-    rotation, a fade in, which is a blend) beside a filled leaf's move,
-    which keeps the CPU path: the retained frame's bytes are the
-    whole-frame path's at every frame, as full frames and as a format 8
-    stream, verified or not; a program leaf is prepared every frame it is
-    one, and the still after the landing keeps every leaf."""
+    """A play drawn from GPU programs (MANIMS_PROGRAMS=gpu, the default the
+    pin states off; docs/phase_b3_plan.md) on paths without fill, whose
+    strokes are all a program draws: a creation, a rotation and a fade in,
+    which is a blend, beside a filled leaf's move along an arc, which keeps
+    the CPU path. The retained frame's bytes are the whole-frame path's at
+    every frame, as full frames and as a format 8 stream, verified or not;
+    a program leaf is prepared every frame it is one, and the still after
+    the landing keeps every leaf."""
 
     def setUp(self):
-        self.enterContext(patch.dict(os.environ, MANIMS_PROGRAMS="strokes"))
+        self.enterContext(patch.dict(os.environ, MANIMS_PROGRAMS="gpu"))
 
     def test_a_play_of_paths_without_fill(self):
         for deltas, verify in ((False, None), (True, None), (False, "1")):
@@ -2354,14 +2940,14 @@ class StrokeProgramsLockstep(GoldenCase):
             add(side, "dashes", DashedLine(3 * LEFT + 2.2 * DOWN, 3 * RIGHT + 2.2 * DOWN, stroke_width=3))
             return side
 
-        # The default stack, which the environment's strokes governs: Phase
-        # A forced ("phase_a") draws no programs.
+        # The default stack, whose programs the environment governs.
         lock, renderer = Lockstep(self, build, deltas=deltas), "triangles"
         lock.frame("cold", renderer)
         lock.frame("still", renderer)
         lock.expect(leaves_prepared=0)
         plays = [[prepare_animation(animation) for animation in (
-            ShowCreation(side.path), Rotate(side.ring, 1.0), FadeIn(side.dashes), side.family[0].animate.shift(.3 * UP))]
+            ShowCreation(side.path), Rotate(side.ring, 1.0), FadeIn(side.dashes),
+            side.family[0].animate(path_arc=.5).shift(.3 * UP))]
             for side in lock.sides]
         for animation in (animation for group in plays for animation in group):
             animation.begin()
@@ -2372,7 +2958,8 @@ class StrokeProgramsLockstep(GoldenCase):
                 animation.interpolate(alpha)
             message = lock.frame(f"the play at {alpha}", renderer)
             headers.append(parse_geometry_message(message)[0])
-            # The path, the ring and every dash, and nothing filled.
+            # The path, the ring and every dash, and the filled leaf, whose
+            # rows moved.
             self.assertEqual(lock.retained.stats["leaves_prepared"], 2 + len(lock.sides[1].dashes) + 1)
         for animation in (animation for group in plays for animation in group):
             animation.finish()
@@ -2388,24 +2975,25 @@ class StrokeProgramsLockstep(GoldenCase):
                                 for batch in header["batches"] if "program" in batch))
 
 
-@requires_lyon
 class AdoptionMirrorsTheRead(unittest.TestCase):
-    """TriangleMeshCache.adopt and BorderRecipeCache.adopt (B4.4) leave
-    their caches as the reads they stand in for: adopting, for an object a
-    cache holds nothing of, the entries read for another object of equal
-    content is prepare_leaf's generation and packing for it, bar the work.
-    Two caches with one history; then a frame in which a copy of one leaf
-    is read in the first and adopted in the second, the leaf it copies no
-    longer drawn. Compared right after, before the sweep hides what the
-    frame's own insertions did: the entries in their order, the bytes, the
-    evictions, the reservations, the arrays drawn. Under a budget with room
-    to spare, and one with none, where the insertions evict."""
+    """LeafCache.adopt and BorderRecipeCache.adopt (B4.4) leave their caches
+    as the reads they stand in for: adopting, for an object a cache holds
+    nothing of, the entries read for another object of equal content is
+    prepare_leaf's packing for it, bar the work. Two caches with one
+    history; then a frame in which a copy of one leaf is read in the first
+    and adopted in the second, the leaf it copies no longer drawn. Compared
+    right after, before the sweep hides what the frame's own insertions
+    did: the entries in their order, the bytes, the runs, the reservations,
+    the arrays drawn. Under a budget with room to spare, one with none,
+    where the last frame's runs make room, and one that holds the sources
+    and no run, where a source goes; with the paths packed as records and
+    sent as rows."""
 
     def shapes(self):
         # A bordered disc; a disc whose fill varies, so its read builds a
-        # paint field; a disc shaded for its first frame, whose mesh keeps
-        # the paint field that built after the shading is gone (a read of
-        # a new object builds none); and the square they leave room for.
+        # paint field; a disc shaded for its first frame, whose source
+        # keeps the paint field that built after the shading is gone (a
+        # read of a new object builds none); and a square.
         return [Circle(radius=.5, fill_color=GREEN, fill_opacity=.9, stroke_width=0, fill_border_width=2),
                 Circle(radius=.4, fill_opacity=1, stroke_width=0, fill_border_width=0).set_fill([RED, BLUE])
                 .shift(1.5 * RIGHT),
@@ -2413,60 +3001,59 @@ class AdoptionMirrorsTheRead(unittest.TestCase):
                 .set_shading(.5, .2, .1).shift(UP),
                 Square(side_length=.6, fill_color=YELLOW, fill_opacity=1, stroke_width=0).shift(1.5 * LEFT)]
 
-    def census(self, meshes):
-        border = meshes.gpu_border_cache
-        return ([(key, entry.nbytes, entry.revision, entry.last_frame, entry.made_under)
-                 for key, entry in meshes._entries.items()],
-                meshes._bytes, meshes.stats["evictions"],
-                {key: held[1:] for key, held in meshes._classes.items()},
-                [(key, entry.nbytes, entry.frame) for key, entry in border.sources.items()], border.nbytes,
+    def census(self, leaves):
+        border = leaves.gpu_border_cache
+        return ({key: held[1:] for key, held in leaves._classes.items()},
+                [(key, entry.nbytes, entry.frame, entry.revision, entry.checked, entry.from_rows, entry.signed,
+                  None if entry.paint is None else entry.paint.tobytes())
+                 for key, entry in border.sources.items()],
+                len(border.runs), border.nbytes,
                 {key: held[1:] for key, held in border.capacities.items()})
 
     def test_adoption_is_the_read(self):
-        for spare in (None, 0):
-            for index in range(3):
-                with self.subTest(spare=spare, leaf=index):
-                    self.adoption(spare, index)
+        for patch_rows, budget, index in itertools.product((False, True), (None, "full", "sources"), range(3)):
+            with self.subTest(patch_rows=patch_rows, budget=budget, leaf=index):
+                self.adoption(patch_rows, budget, index)
 
-    def adoption(self, spare, index):
-        tessellator = LyonFillTessellator()
+    def adoption(self, patch_rows, budget, index):
         shapes = self.shapes()
         scene = build_scene(*shapes)
-        caches = (triangle_scene.TriangleMeshCache(), triangle_scene.TriangleMeshCache())
-        options = dict(fill_borders=True, gpu_borders=True)
+        caches = (triangle_scene.LeafCache(), triangle_scene.LeafCache())
         for cache in caches:
-            triangle_scene.prepare_triangle_frame(scene, tessellator, mesh_cache=cache, **options)
+            triangle_scene.prepare_triangle_frame(scene, leaf_cache=cache, patch_rows=patch_rows)
         shapes[2].set_shading(0, 0, 0)
         for cache in caches:
-            triangle_scene.prepare_triangle_frame(scene, tessellator, mesh_cache=cache, **options)
-        self.assertIsNotNone(caches[0]._entries[id(shapes[2])].paint_field)
+            triangle_scene.prepare_triangle_frame(scene, leaf_cache=cache, patch_rows=patch_rows)
+        self.assertIsNotNone(caches[0].gpu_border_cache.sources[id(shapes[2])].paint)
         retired = shapes[index]
         copy = retired.copy()
         scene = build_scene(copy, shapes[3])
-        if spare is not None:
-            # The meshes' own bytes: the border sources' share is gone too.
-            for cache in caches:
-                cache.max_bytes = cache._bytes + spare
-        read, adopted = [triangle_scene.begin_triangle_frame(scene, tessellator, mesh_cache=cache, **options)
+        for cache in caches:
+            border = cache.gpu_border_cache
+            if budget is not None:
+                border.max_bytes = (border.nbytes if budget == "full" else
+                                    sum(entry.nbytes for entry in border.sources.values()))
+        read, adopted = [triangle_scene.begin_triangle_frame(scene, leaf_cache=cache, patch_rows=patch_rows)
                          for cache in caches]
         # As prepare_triangle_frame merges them.
         uniforms = {**read[1].camera_uniforms, **{key: _jsonable(value) for key, value in copy.uniforms.items()}}
-        drawn = triangle_scene.prepare_leaf(copy, uniforms, read[1])
-        meshes, border = caches[1], caches[1].gpu_border_cache
-        mesh_entry, classes = meshes._entries[id(retired)], meshes._classes[id(retired)][2]
-        source_entry, reservation = border.sources.get(id(retired)), border.capacities.get(id(retired))
-        painted = drawn.draws[0].paint is not None
-        if source_entry is not None:
-            density = reservation[3:5]
-            border.adopt(copy, source_entry, density, border.first_reservation(density, uniforms["frame_scale"]),
-                         uniforms=uniforms)
-        held = meshes.adopt(copy, classes, mesh_entry, paint=painted)
+        fill, = triangle_scene.prepare_leaf(copy, uniforms, read[1]).draws
+        leaves, border = caches[1], caches[1].gpu_border_cache
+        source_entry, density = border.sources[id(retired)], border.capacities[id(retired)][3:5]
+        self.assertEqual(len(border.runs), 3)
+        held = border.adopt(copy, source_entry, density, border.first_reservation(density, uniforms["frame_scale"]),
+                            uniforms=uniforms, paint=fill.paint is not None)
+        leaves.adopt(copy, leaves._classes[id(retired)][2])
         self.assertEqual(self.census(caches[1]), self.census(caches[0]))
-        fill = drawn.draws[0]
-        self.assertEqual(held.geometry.vertices.tobytes(), fill.vertices.tobytes())
-        self.assertEqual(held.geometry.indices.tobytes(), fill.indices.tobytes())
-        if painted:
-            self.assertEqual(held.paint_field.wire().tobytes(), fill.paint.tobytes())
+        # What the insertion let go: nothing, two runs, or every run and
+        # the source read longest ago.
+        self.assertEqual((len(border.runs), id(shapes[0]) in border.sources),
+                         {None: (3, True), "full": (1, True), "sources": (0, False)}[budget])
+        self.assertEqual(held.curves.tobytes(), (fill.rows[0] if patch_rows else fill.border_sources).tobytes())
+        self.assertEqual(held.record.tobytes(), fill.fill_objects.tobytes())
+        self.assertEqual(None if held.paint is None else held.paint.tobytes(),
+                         None if fill.paint is None else fill.paint.tobytes())
+        self.assertEqual(border.capacity(copy), fill.border_capacity)
         for cache, (frame, context) in zip(caches, (read, adopted)):
             triangle_scene.finish_triangle_frame(frame, context)
         self.assertEqual(self.census(caches[1]), self.census(caches[0]))
@@ -2477,7 +3064,7 @@ class AdoptionMirrorsTheRead(unittest.TestCase):
 # of its checkpoints thaws the whole group afresh and brings the unchanged
 # discs back as copies, with the rest of the group: an arc, a curved stroke
 # whose count a zoom changes, and a blot, a curved fill with no stroke and
-# no border, whose mesh a zoom refines; the dashed axis is eighty paths
+# no border, whose reservation no zoom grows; the dashed axis is eighty paths
 # frozen before any read wrote their base points; the twins are two paths
 # of equal content; the dot follows the box through an updater, so every
 # thaw copies it.
@@ -2553,13 +3140,11 @@ def edited(old, new, line):
 
 
 def cache_work(cache):
-    """What the flag-on side's caches made from scratch so far: fill meshes
-    generated and border sources packed. An adoption makes neither."""
-    meshes = cache.triangle_meshes
-    return meshes.stats["regenerations"] + meshes.gpu_border_cache.source_updates
+    """How many border sources the flag-on side's cache packed so far. An
+    adoption packs none."""
+    return cache.leaf_cache.gpu_border_cache.source_updates
 
 
-@requires_lyon
 class RetainedFrameNavigation(GoldenCase):
     """Retired leaves and their adoption (B4.4): navigation through a
     scene's checkpoints, flag on against flag off, frame by frame, as in
@@ -2568,14 +3153,18 @@ class RetainedFrameNavigation(GoldenCase):
     a RIGHT press replaying a play (every frame of it compared) and its
     landing, a watcher's restart from a reloaded module, which rebuilds
     every mobject, and an edit inside construct(), which replays the last
-    unit, then a zoom whose refined meshes the seeks after it find made
-    at another camera. Beside it: a budget that leaves the store room for
-    some parked paths only, a mesh no budget holds, a path read through a
-    getter of its own and one whose class of the same name reads through
-    a helper of its own (a restart's), a reservation whose source the
-    budget let go, and the store's bound in entries."""
+    unit, then a zoom whose grown reservations the seeks after it find
+    made at another camera. Beside it: a budget that leaves the store room
+    for some parked paths only, one that holds a single source, a
+    reservation a scale grew, a dead path's id handed on, a path read
+    through a getter of its own and one whose class of the same name reads
+    through a helper of its own (a restart's), and the store's bound in
+    entries."""
 
     def setUp(self):
+        # The default stack's surfaces, as STACKS says.
+        self.enterContext(patch.dict(os.environ, MANIMS_SURFACE="grids"))
+        self.addCleanup(programs.set_override, None)
         self.directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.names = iter(f"seek_scene_{index}" for index in range(100))
 
@@ -2602,13 +3191,16 @@ class RetainedFrameNavigation(GoldenCase):
 
     def frame(self, lock, label, renderer, *, made=None, **counts):
         """``lock.frame``; where the retained frame keeps leaves at all, the
-        flag-on side's ``counts`` and, given ``made``, how many meshes and
-        border sources its caches made from scratch in the frame."""
-        before = cache_work(lock.caches[1]) if lock.caches[1].triangle_meshes is not None else 0
+        flag-on side's ``counts`` and, given ``made``, how many border
+        sources its cache packed in the frame. The retired store's bytes
+        are its entries' after every one."""
+        before = cache_work(lock.caches[1]) if lock.caches[1].leaf_cache is not None else 0
         message = lock.frame(label, renderer)
         lock.expect(**counts)
+        self.assertEqual(lock.retained.retired_bytes,
+                         sum(entry.size for entry in lock.retained.retired.values()), label)
         if made is not None and not adopting_under_verification(lock.retained.stats):
-            self.assertEqual(cache_work(lock.caches[1]) - before, made, f"{label}: made from scratch")
+            self.assertEqual(cache_work(lock.caches[1]) - before, made, f"{label}: sources packed")
         return message
 
     def replayed(self, lock, target, renderer):
@@ -2621,7 +3213,7 @@ class RetainedFrameNavigation(GoldenCase):
         for index, side in enumerate(lock.sides):
             def on_frame(k, index=index, side=side):
                 seen[index].append((lock.serialize(index, renderer, bool(index)),
-                                    census(lock.caches[index]), leaf_states(side.scene)))
+                                    census(lock.caches[index], side.scene), leaf_states(side.scene)))
 
             navigate(lambda scene: replay_play(scene, target, on_frame))(side)
         self.assertEqual(len(seen[0]), len(seen[1]))
@@ -2631,20 +3223,23 @@ class RetainedFrameNavigation(GoldenCase):
                 self.fail(f"play into {target}, frame {k}: flag on differs from flag off: {difference(off[0], on[0])}")
             self.assertEqual(on[1], off[1], f"play into {target}, frame {k}: the caches differ")
             self.assertEqual(on[2], off[2], f"play into {target}, frame {k}: the scenes differ")
+        drawn = [batch for message, *_ in seen[0] for batch in parse_geometry_message(message)[0]["batches"]]
+        self.assertEqual(any("program" in batch for batch in drawn), renderer == "phase_b")
         return self.frame(lock, f"landed at {target}", renderer)
 
     def test_seeks_jumps_replays_and_restarts(self):
-        for renderer in RENDERERS:
+        for renderer in STACKS:
             with self.subTest(renderer=renderer):
                 self.navigation(renderer)
 
     def navigation(self, renderer):
-        # Under Phase B the dot's fill is read through its shader data, and
-        # its updater's move leaves the joint angles' flag alone set: rows
-        # a refresh of the joint angles alone made are of unknown
+        # The dot's updater's move leaves its joint angles' flag alone set:
+        # rows a refresh of the joint angles alone made are of unknown
         # derivation to a later comparison (compare_rows), so every thaw's
         # copy of it is prepared, as a kept leaf in that state would be.
-        dot = int(renderer == "phase_b")
+        # Under Phase B the replayed play is drawn from its GPU programs,
+        # which the viewer has the plays record while it is selected.
+        programs.set_override("gpu" if renderer == "phase_b" else None)
         lock = Lockstep(self, self.seek_side)
         self.frame(lock, "cold at the last checkpoint", renderer)
         self.frame(lock, "still", renderer, leaves_prepared=0)
@@ -2666,39 +3261,39 @@ class RetainedFrameNavigation(GoldenCase):
             lock.step(seek(down))
             self.frame(lock, f"seek down {index}", renderer, leaves_prepared=0, leaves_adopted=9, made=0)
         # A far jump parks the whole scene, and the jump back adopts it:
-        # all but one of the twins, whose equal twin was parked under the
-        # same digest, displacing it.
+        # all but the dot and one of the twins, whose equal twin was parked
+        # under the same digest, displacing it.
         lock.step(seek(1))
         self.frame(lock, "far jump", renderer)
         lock.step(seek(LAST_CHECKPOINT))
-        self.frame(lock, "and back", renderer, leaves_prepared=1 + dot, made=1 + dot)
+        self.frame(lock, "and back", renderer, leaves_prepared=2, made=2)
         # The play into the loop's last checkpoint, replayed from the one
         # before it: its landing thaws what the last frame of the play drew.
         self.replayed(lock, up, renderer)
         lock.step(seek(LAST_CHECKPOINT))
         self.frame(lock, "back at the last checkpoint", renderer)
         # A save outside construct() reloads the module and rebuilds every
-        # mobject: all new, all of the same content, all adopted but a twin.
+        # mobject: all new, all of the same content, all adopted but the
+        # dot and a twin.
         lock.step(edited("SHIFT = 0.5", "SHIFT = 0.25 + 0.25", 3))
-        self.frame(lock, "restarted from source", renderer, leaves_prepared=1 + dot, made=1 + dot)
-        self.frame(lock, "still", renderer, leaves_prepared=0)
+        self.frame(lock, "restarted from source", renderer, leaves_prepared=2, made=2)
+        # An adopted path is the next frame's to keep, at its own revision
+        # and under this camera: nothing is compared or held to a zoom.
+        self.frame(lock, "still", renderer, leaves_prepared=0, leaves_compared=0, leaves_revalidated=0)
         # A save of the last unit replays it from the checkpoint before.
         line = SEEK_SCENE.splitlines().index("        self.wait(.05)") + 1
         lock.step(edited("self.wait(.05)", "self.wait(.06)", line))
-        self.frame(lock, "the last unit replayed", renderer, leaves_prepared=dot, made=dot)
+        self.frame(lock, "the last unit replayed", renderer, leaves_prepared=1, made=1)
         self.frame(lock, "still", renderer, leaves_prepared=0)
-        # A zoom refines the fills' meshes and grows the discs' border
-        # reservations (under Phase B their patch records' too, and not
-        # the blot's, whose curves need fewer steps), and a zoom back keeps
-        # both; a zoom changes the arc's count. What a frame parks under
-        # either camera is then not what the frame's loop makes for a copy
-        # under the authored camera (a mesh generated at this camera, a
-        # first reservation at this zoom, the count at this frame scale),
-        # and those copies are prepared. The disc the loop moves between
-        # the two checkpoints was last drawn in place under the authored
-        # camera, before the zoom, and adopts what that frame parked. Seeks
-        # from the zoom back, and then from the zoom.
-        blot = 1 - dot
+        # A zoom grows the discs' border reservations (and not the blot's,
+        # which has no border), and a zoom back keeps them; a zoom changes
+        # the arc's count. What a frame parks under either camera is then
+        # not what the frame's loop makes for a copy under the authored
+        # camera (a first reservation at this zoom, the count at this frame
+        # scale), and those copies are prepared. The disc the loop moves
+        # between the two checkpoints was last drawn in place under the
+        # authored camera, before the zoom, and adopts what that frame
+        # parked. Seeks from the zoom back, and then from the zoom.
         lock.step(seek(up))
         self.frame(lock, f"seek to {up}", renderer)
         lock.step(lambda side: side.scene.camera.frame.scale(1 / 6))
@@ -2706,13 +3301,13 @@ class RetainedFrameNavigation(GoldenCase):
         lock.step(lambda side: side.scene.camera.frame.scale(6))
         self.frame(lock, "zoom back", renderer)
         lock.step(seek(down))
-        self.frame(lock, "seek down after the zoom", renderer, leaves_prepared=6 + blot, leaves_adopted=3 - blot)
+        self.frame(lock, "seek down after the zoom", renderer, leaves_prepared=6, leaves_adopted=3)
         lock.step(seek(up))
         self.frame(lock, "seek up", renderer, leaves_prepared=1, leaves_adopted=8)
         lock.step(lambda side: side.scene.camera.frame.scale(1 / 6))
         self.frame(lock, "zoom in 6x again", renderer)
         lock.step(seek(down))
-        self.frame(lock, "seek down from the zoom", renderer, leaves_prepared=7 + blot, leaves_adopted=2 - blot)
+        self.frame(lock, "seek down from the zoom", renderer, leaves_prepared=7, leaves_adopted=2)
         # The first seek back finds the moved disc's other place parked
         # only from the zoomed frame, and prepares it too.
         lock.step(seek(up))
@@ -2721,55 +3316,116 @@ class RetainedFrameNavigation(GoldenCase):
         self.frame(lock, "seek down", renderer, leaves_prepared=0, leaves_adopted=9, made=0)
         lock.step(seek(up))
         self.frame(lock, "seek up", renderer, leaves_prepared=0, leaves_adopted=9, made=0)
-        self.frame(lock, "still", renderer, leaves_prepared=0)
+        self.frame(lock, "still", renderer, leaves_prepared=0, leaves_compared=0, leaves_revalidated=0)
 
     def test_the_store_takes_what_the_budget_leaves(self):
         # The store yields to the caches: after every frame it holds no more
-        # than the mesh and border caches leave of their shared budget, and
-        # it never costs them an entry, so the flag-off path's evictions are
-        # the flag-on path's. A far jump parks the whole scene and adopts
-        # little of it. A budget with a few KiB to spare keeps a few of the
-        # paths it parked, where the whole budget keeps them all, and the
-        # jump back adopts fewer, preparing the rest as the budget evicts in
-        # the frame's order.
+        # than the border cache leaves of its budget, and it never costs the
+        # cache an entry, so the flag-off path's evictions are the flag-on
+        # path's. A far jump parks the whole scene and adopts little of it.
+        # A budget with a few KiB to spare keeps a few of the paths it
+        # parked, the last ones, where the whole budget keeps them all, and
+        # the jump back adopts fewer, preparing the rest as the budget
+        # evicts in the frame's order.
         adopted = []
         for spare in (12 << 10, None):
             lock = Lockstep(self, self.seek_side)
-            self.frame(lock, "cold", "phase_a")
+            self.frame(lock, "cold", "triangles")
             lock.step(seek(1))
-            self.frame(lock, "far jump", "phase_a")
+            self.frame(lock, "far jump", "triangles")
+            borders = [cache.leaf_cache.gpu_border_cache for cache in lock.caches]
             if spare is not None:
-                for cache in lock.caches:
-                    meshes = cache.triangle_meshes
-                    meshes.max_bytes = meshes._bytes + meshes.gpu_border_cache.nbytes + spare
+                for border in borders:
+                    border.max_bytes = border.nbytes + spare
             for label in ("the budget set", "still"):
-                self.frame(lock, label, "phase_a")
-                meshes = lock.caches[1].triangle_meshes
-                self.assertLessEqual(lock.retained.retired_bytes,
-                                     meshes.max_bytes - meshes._bytes - meshes.gpu_border_cache.nbytes)
+                parked = list(lock.retained.retired)
+                self.frame(lock, label, "triangles")
+                left = list(lock.retained.retired)
+                self.assertEqual(left, parked[len(parked) - len(left):])
+                self.assertGreater(lock.retained.retired_bytes, 0)
+                self.assertLessEqual(lock.retained.retired_bytes, borders[1].max_bytes - borders[1].nbytes)
             lock.step(seek(LAST_CHECKPOINT))
-            self.frame(lock, "and back", "phase_a")
+            self.frame(lock, "and back", "triangles")
             adopted.append(lock.retained.stats["leaves_adopted"])
         if not verifying():
             self.assertLess(adopted[0], adopted[1])
 
-    def test_a_mesh_no_budget_holds_is_not_parked(self):
-        # A fill mesh the cache does not retain is made again at every
-        # camera by the frame's loop, and a kept leaf's draws hold the one
-        # made last (B4.3): parked, a copy at another camera would adopt a
-        # mesh made at the zoom. A zero budget stands for one over 64 MiB.
+    def test_a_budget_of_one_source(self):
+        # A budget no larger than the scene's largest source: a read that
+        # makes one lets the ones before it go, so no path with a source is
+        # kept from frame to frame, and all are prepared as the frame's
+        # loop reads them. A path's entry still holds the arrays its draws
+        # were read from, so a seek adopts what it takes off, as it does
+        # under any budget, but the cache leaves the store no room for one
+        # of them: at the end of the frame it is empty. Then from a zoom,
+        # whose reservations and counts a copy under the authored camera
+        # does not adopt.
         lock = Lockstep(self, self.seek_side)
-        self.frame(lock, "cold", "phase_a")
-        for cache in lock.caches:
-            cache.triangle_meshes.max_bytes = 0
-        for target in LOOP_PLAYS:
-            lock.step(seek(target))
-            self.frame(lock, f"seek to {target} with no budget", "phase_a")
-        lock.step(lambda side: side.scene.camera.frame.scale(1 / 3))
-        self.frame(lock, "zoom in 3x", "phase_a")
-        for target in LOOP_PLAYS:
-            lock.step(seek(target))
-            self.frame(lock, f"seek to {target} from the zoom", "phase_a")
+        self.frame(lock, "cold", "triangles")
+        borders = [cache.leaf_cache.gpu_border_cache for cache in lock.caches]
+        sources = len(borders[0].sources)
+        for border in borders:
+            border.max_bytes = max(entry.nbytes for entry in border.sources.values())
+        # The frame's sweep lets all but one go.
+        self.frame(lock, "the budget set", "triangles", leaves_prepared=0)
+        self.frame(lock, "still", "triangles", leaves_prepared=sources, made=sources)
+        for label, adopted in (("", (7, 8)), (" from the zoom", (1, 8))):
+            for target, count in zip(LOOP_PLAYS, adopted):
+                lock.step(seek(target))
+                self.frame(lock, f"seek to {target}{label}", "triangles", leaves_adopted=count, retired=0)
+            lock.step(lambda side: side.scene.camera.frame.scale(1 / 3))
+            self.frame(lock, "zoom in 3x", "triangles")
+
+    def test_a_grown_reservation_is_not_adopted(self):
+        # A disc scaled up and back keeps the border reservation the scale
+        # grew, and a copy of it, whose read makes the first reservation at
+        # this zoom, is prepared: the parked entry holds the grown one.
+        # Before the scale the copy adopts its entry.
+        def build():
+            disc = Circle(radius=.5, fill_color=GREEN, fill_opacity=.9, stroke_width=0, fill_border_width=2)
+            return SimpleNamespace(scene=build_scene(disc), disc=disc, points=disc.get_points().copy())
+
+        def replace_it(side):
+            copy = side.disc.copy()
+            remove(side, "disc")
+            add(side, "disc", copy)
+
+        lock = Lockstep(self, build)
+        self.frame(lock, "cold", "triangles")
+        lock.step(replace_it)
+        self.frame(lock, "a copy in its place", "triangles", leaves_prepared=0, leaves_adopted=1)
+        lock.step(lambda side: side.disc.scale(3))
+        self.frame(lock, "scaled up", "triangles")
+        lock.step(lambda side: side.disc.set_points(side.points.copy()))
+        self.frame(lock, "scaled back", "triangles")
+        border = lock.caches[0].leaf_cache.gpu_border_cache
+        grown = border.capacity(lock.sides[0].disc)
+        lock.step(replace_it)
+        self.frame(lock, "a copy in its place again", "triangles", leaves_prepared=1, leaves_adopted=0)
+        self.assertLess(border.capacity(lock.sides[0].disc), grown)
+
+    def test_an_id_handed_on(self):
+        # A path taken off and let go may leave its id to one put on before
+        # the next frame. The entry at the new path's id is then the dead
+        # one's: it is parked with whatever left, and the new path, of the
+        # same content, adopts it. CPython hands an id on when it likes, so
+        # the entry is filed under the new path's here.
+        def build():
+            disc = Circle(radius=.5, fill_color=GREEN, fill_opacity=.9, stroke_width=2, fill_border_width=2)
+            return SimpleNamespace(scene=build_scene(disc, Square(side_length=.4, stroke_width=2)), disc=disc)
+
+        def replace_it(side):
+            copy = side.disc.copy()
+            remove(side, "disc")
+            add(side, "disc", copy)
+
+        lock = Lockstep(self, build)
+        self.frame(lock, "cold", "triangles")
+        leaves, dead = lock.retained.leaves, lock.sides[1].disc
+        lock.step(replace_it)
+        leaves[id(lock.sides[1].disc)] = leaves.pop(id(dead))
+        self.frame(lock, "a copy at its id", "triangles", leaves_prepared=0, leaves_retired=1, leaves_adopted=1)
+        self.frame(lock, "still", "triangles", leaves_prepared=0)
 
     def test_a_path_read_through_its_own_getter_is_not_parked(self):
         # Its draws are what its getter made of its rows, which a path of
@@ -2791,9 +3447,9 @@ class RetainedFrameNavigation(GoldenCase):
             add(side, "plain", plain)
 
         lock = Lockstep(self, build)
-        self.frame(lock, "cold", "phase_a")
+        self.frame(lock, "cold", "triangles")
         lock.step(replace_it)
-        self.frame(lock, "a plain path of the same rows in its place", "phase_a",
+        self.frame(lock, "a plain path of the same rows in its place", "triangles",
                    leaves_prepared=1, leaves_adopted=0)
 
     def test_a_class_of_the_same_name_is_read_through_its_own_helpers(self):
@@ -2825,7 +3481,7 @@ class RetainedFrameNavigation(GoldenCase):
             add(side, "blob", blob(new))
 
         old, new = blob_class(False), blob_class(True)
-        for renderer in RENDERERS:
+        for renderer in STACKS:
             with self.subTest(renderer=renderer):
                 lock = Lockstep(self, build)
                 self.frame(lock, "cold", renderer)
@@ -2833,64 +3489,61 @@ class RetainedFrameNavigation(GoldenCase):
                 lock.step(restart)
                 self.frame(lock, "the class defined again", renderer, leaves_prepared=1, leaves_adopted=0)
 
-    def test_a_reservation_whose_source_the_budget_let_go_is_not_parked(self):
-        # A budget that leaves the border cache less room than the disc's
-        # one source: each read of the disc packs it, reserves, and lets it
-        # go. A copy's read packs it again and makes the first reservation
-        # at this zoom, which the parked entry holds no source for, and
-        # after a scale up and back (the mesh made again at the authored
-        # camera) a reservation the scale grew and the disc kept.
-        def build():
-            filler = [Square(side_length=.3, fill_color=RED, fill_opacity=1, stroke_width=0).shift(x * RIGHT + 2 * UP)
-                      for x in range(-3, 4)]
-            disc = Circle(radius=.5, fill_color=GREEN, fill_opacity=.9, stroke_width=0, fill_border_width=2)
-            return SimpleNamespace(scene=build_scene(*filler, disc), disc=disc, points=disc.get_points().copy())
-
-        def replace_it(side):
-            copy = side.disc.copy()
-            remove(side, "disc")
-            add(side, "disc", copy)
-
-        lock = Lockstep(self, build)
-        self.frame(lock, "cold", "phase_a")
-        for cache in lock.caches:
-            meshes = cache.triangle_meshes
-            meshes.max_bytes = meshes._bytes + 2000
-        self.frame(lock, "the budget set", "phase_a")
-        # Kept in that frame, and let go by its sweep; read in this one.
-        self.frame(lock, "still", "phase_a", leaves_prepared=1)
-        border, disc = lock.caches[0].triangle_meshes.gpu_border_cache, lock.sides[0].disc
-        self.assertNotIn(id(disc), border.sources)
-        self.assertIn(id(disc), border.capacities)
-        lock.step(replace_it)
-        self.frame(lock, "a copy in its place", "phase_a", leaves_prepared=1, leaves_adopted=0)
-        lock.step(lambda side: side.disc.scale(3))
-        self.frame(lock, "scaled up", "phase_a")
-        lock.step(lambda side: side.disc.set_points(side.points.copy()))
-        self.frame(lock, "scaled back", "phase_a")
-        grown = border.capacities[id(lock.sides[0].disc)][1]
-        lock.step(replace_it)
-        self.frame(lock, "a copy in its place again", "phase_a", leaves_prepared=1, leaves_adopted=0)
-        self.assertLess(border.capacities[id(lock.sides[0].disc)][1], grown)
-
     def test_the_store_is_bounded_in_entries(self):
-        # The least recently parked go first.
+        # The least recently parked go first, as they are parked: a seek
+        # that takes off more adopts from what is left.
         self.enterContext(patch.object(retained_frame, "MAX_RETIRED", 3))
         lock = Lockstep(self, self.seek_side)
-        self.frame(lock, "cold", "phase_a")
+        self.frame(lock, "cold", "triangles")
         for target in (1, LAST_CHECKPOINT, *LOOP_PLAYS, LAST_CHECKPOINT):
             lock.step(seek(target))
-            self.frame(lock, f"seek to {target}", "phase_a")
+            self.frame(lock, f"seek to {target}", "triangles")
             self.assertLessEqual(len(lock.retained.retired), 3)
+            self.assertLessEqual(lock.retained.stats["leaves_adopted"], 3)
 
 
 class RowSourcesNavigation(RetainedFrameNavigation):
-    """The navigation above with Phase B's paths sent as rows (B5.1): a
-    seek's retired paths are parked with their rows entry and adopted."""
+    """The navigation above with the paths sent as rows, the patch source's
+    default (B5.1): a seek's retired paths are parked with their rows entry
+    and adopted. And a path whose one source no budget holds, which is not
+    parked."""
 
     def setUp(self):
         super().setUp()
         self.enterContext(patch.dict(os.environ, MANIMS_PATCH_SOURCE="rows"))
+
+    def test_a_reservation_whose_source_the_budget_let_go_is_not_parked(self):
+        # A budget one byte short of the ring's one source: each read of
+        # the ring makes the source, reserves for it and lets it go. A
+        # copy's read makes its own and reserves for the copy, which the
+        # ring's entry, holding no source, has nothing to give: parked and
+        # adopted, it would leave the cache without the copy's reservation.
+        # (A path without fill: a filled one is drawn from its source.)
+        def build():
+            ring = Circle(radius=.5, stroke_color=GREEN, stroke_width=3, fill_opacity=0)
+            return SimpleNamespace(scene=build_scene(ring), ring=ring)
+
+        def replace_it(side):
+            copy = side.ring.copy()
+            remove(side, "ring")
+            add(side, "ring", copy)
+
+        lock = Lockstep(self, build)
+        self.frame(lock, "cold", "triangles")
+        borders = [cache.leaf_cache.gpu_border_cache for cache in lock.caches]
+        for border in borders:
+            border.max_bytes = border.nbytes - 1
+        self.frame(lock, "the budget set", "triangles")
+        # Kept in that frame, and let go by its sweep; read in this one,
+        # and kept in the next, from what that read made.
+        self.frame(lock, "still", "triangles", leaves_prepared=1)
+        for border, side in zip(borders, lock.sides):
+            self.assertNotIn(id(side.ring), border.sources)
+            self.assertIn(id(side.ring), border.capacities)
+        self.frame(lock, "still", "triangles", leaves_prepared=0)
+        lock.step(replace_it)
+        self.frame(lock, "a copy in its place", "triangles", leaves_prepared=1, leaves_adopted=0,
+                   leaves_retired=0, retired=0)
 
 
 class KeptDrawsOfTheDefault(unittest.TestCase):

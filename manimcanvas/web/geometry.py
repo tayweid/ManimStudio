@@ -1,7 +1,7 @@
 """Shared triangle scene serialization and geometry-stream utilities.
 
-Source arrays remain in mobjects. Derived meshes, ordered draw operations and
-material fields travel in a versioned message consumed by browser and native
+Source arrays remain in mobjects. Ordered draw operations and what the drivers
+make them from travel in a versioned message consumed by browser and native
 WebGPU. Geometry caches belong to the output transport, never checkpoints.
 """
 from __future__ import annotations
@@ -60,15 +60,14 @@ class GeometryCache:
         self.frame = 0
         self.last = None
         self.renderer = None
-        self.triangle_tessellator = None
-        self.triangle_meshes = None
+        # What the serializer keeps of the scene's leaves between frames
+        # (triangle_scene.LeafCache), made with the first frame.
+        self.leaf_cache = None
         self.generated_payloads = {}
         self.generated_paints = {}
         self.generated_borders = {}
         self.generated_objects = {}
         self.generated_nets = {}
-        self.border_generator = None
-        self.fill_generator = None
         self.patch_source = None
         self.surface_generator = None
         self.net_runs = None
@@ -210,8 +209,8 @@ def serialize_scene(scene: Scene, cache: GeometryCache | None = None, *,
     if cache is not None and cache.renderer != selected:
         cache.reset()
         cache.renderer = selected
-        # Original 2D clears the triangle caches the retained frame's
-        # draws were read from.
+        # Original 2D clears the leaf cache the retained frame's draws
+        # were read from.
         cache.retained_frame = None
     if selected == "winding":
         from manimcanvas.web.winding_geometry import serialize_scene as serialize_winding
@@ -220,62 +219,33 @@ def serialize_scene(scene: Scene, cache: GeometryCache | None = None, *,
 
 
 # The renderer names the viewer's selector and MANIMS_RENDERER speak.
-# "triangles" is the default stack: the Phase A driver fed what the
-# generators' defaults select (DEFAULT_FILL, DEFAULT_SURFACE and
-# programs.DEFAULT_MODE), each overridden by its environment flag
-# (MANIMS_FILL, MANIMS_SURFACE, MANIMS_PROGRAMS). Native capture and the
-# export recorder draw it, so a default that flips flips there too
-# (docs/phase_b4_plan.md, "The flips"). "phase_a" and "phase_b" force the
-# two ends' fill, surface and programs whatever the defaults or the
-# environment say — Phase A (meshes, grids, programs off) and the whole
-# Phase B stack (patch fills, net surfaces, GPU programs;
-# docs/phase_b_plan.md) — so both stay selectable from the dropdown. They
-# do not fix how the bytes are made: both still read the border generator,
-# the patch source and whether nets join runs (MANIMS_BORDER_GENERATOR,
-# MANIMS_PATCH_SOURCE, MANIMS_NET_RUNS), each another way to send the same
-# pixels that a harness compares on purpose, so the viewer's Phase B sends
-# what DEFAULT_PATCH_SOURCE says and its nets in runs. The golden pin
-# (tests/test_retained_frame.py) holds the two names under the switches it
-# was recorded with (the border generator's default; the records packed and
-# each net a batch of its own, stated): no flip of a default can move a
+# "triangles" is the default stack, what the defaults select (DEFAULT_SURFACE
+# and programs.DEFAULT_MODE), each overridden by its environment flag
+# (MANIMS_SURFACE, MANIMS_PROGRAMS). Native capture and the export recorder
+# draw it, so a default that flips flips there too (docs/phase_b4_plan.md,
+# "The flips"). "phase_b" forces the whole Phase B stack (net surfaces, GPU
+# programs; docs/phase_b_plan.md) whatever the defaults or the environment
+# say. It does not fix how the bytes are made: it still reads the patch
+# source and whether nets join runs (MANIMS_PATCH_SOURCE, MANIMS_NET_RUNS),
+# each another way to send the same pixels that a harness compares on
+# purpose. The golden pin (tests/test_retained_frame.py) holds it under the
+# switches it was recorded with, stated: no flip of a default can move a
 # pinned byte.
-# "winding" is Original 2D.
-RENDERERS = ("triangles", "phase_a", "phase_b", "winding")
-# What a forced renderer draws: (fill, surface, programs).
-FORCED_STACKS = {"phase_a": ("meshes", "grids", "off"), "phase_b": ("patches", "nets", "gpu")}
-# The generators "triangles" draws where no environment flag says otherwise.
-# Surfaces are nets (B5.9, docs/phase_b4_plan.md, "The flips"; Taylor,
-# 2026-09-29): measured against the true surface nets are no further from
-# it than grids on every scene of the gate's timed set and every Surface
-# fixture, and their cost on surface-heavy still frames and camera moves
-# was accepted. MANIMS_SURFACE=grids draws the grids, as Phase A forced does.
-# Fills are patches and plays GPU programs (programs.DEFAULT_MODE) since
-# 2026-10-07: Taylor made the whole Phase B stack the default, over B5.10's
-# failed gate (benchmarks/results/phase_b_default_20260929/: surface-heavy
-# camera moves and navigations 1.5-2.7x Phase A), accepting that cost.
-# MANIMS_FILL=meshes (and MANIMS_PROGRAMS=off) draw Phase A's, as Phase A
-# forced does.
-DEFAULT_FILL = "patches"
-
-
-def default_fill() -> str:
-    """The fill an unforced stack draws: MANIMS_FILL, else DEFAULT_FILL,
-    except that the patch fill draws from the GPU border stage's records,
-    so MANIMS_BORDER_GENERATOR=cpu (the comparison emitter) takes the
-    default fill back to meshes rather than asking for a stack the
-    serializer refuses. programs.env_mode reads it for the same reason."""
-    fill = os.environ.get("MANIMS_FILL")
-    if fill is not None:
-        return fill
-    if DEFAULT_FILL == "patches" and os.environ.get("MANIMS_BORDER_GENERATOR", "gpu") == "cpu":
-        return "meshes"
-    return DEFAULT_FILL
+# "winding" is Original 2D. Phase A, the renderer before this one (Lyon fill
+# meshes, surface grids, programs off), is the tests': tests/phase_a draws a
+# scene as it did, to compare with.
+RENDERERS = ("triangles", "phase_b", "winding")
+# What "triangles" draws where no environment flag says otherwise. Surfaces
+# are nets (B5.9, docs/phase_b4_plan.md, "The flips"; Taylor, 2026-09-29):
+# measured against the true surface nets are no further from it than grids
+# on every scene of the gate's timed set and every Surface fixture, and
+# their cost on surface-heavy still frames and camera moves was accepted.
+# MANIMS_SURFACE=grids draws the grids, whose triangles sort_faces_back_to_front
+# can order. Plays are GPU programs (programs.DEFAULT_MODE) since 2026-10-07.
 DEFAULT_SURFACE = "nets"
-# What a patch fill is sent as wherever patches are drawn, forced or not,
-# unless MANIMS_PATCH_SOURCE says otherwise (B5.6, docs/phase_b4_plan.md):
-# the path's rows, which each driver finalizes, not its records packed.
-# The forced stacks read it too, as they read the border generator; the
-# golden pin states records, as it was recorded.
+# What a filled path is sent as unless MANIMS_PATCH_SOURCE says otherwise
+# (B5.6, docs/phase_b4_plan.md): its rows, which each driver finalizes, not
+# its records packed. The golden pin states records, as it was recorded.
 DEFAULT_PATCH_SOURCE = "rows"
 
 
@@ -283,74 +253,48 @@ def _serialize_triangle_scene(scene, cache, *, renderer: str = "triangles"):
     """One source-to-operation path for viewer, baked export and native output."""
     from manimcanvas.web.generated_geometry import serialize_generated_frame
     from manimcanvas.web.retained_frame import RetainedFrame, retained_frame_enabled
-    from manimcanvas.web.triangle_geometry import LyonFillTessellator
-    from manimcanvas.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
+    from manimcanvas.web.triangle_scene import LeafCache, prepare_triangle_frame
 
     state = cache if cache is not None else GeometryCache()
-    border_generator = os.environ.get("MANIMS_BORDER_GENERATOR", "gpu")
-    if border_generator not in ("cpu", "gpu"):
-        raise ValueError("MANIMS_BORDER_GENERATOR must be 'cpu' or 'gpu'")
-    # Phase A's CPU fill meshes or the patch fill (docs/phase_b1_plan.md),
-    # which draws from the GPU border stage's curve records, so it needs the
-    # GPU border generator.
-    forced = FORCED_STACKS.get(renderer)
-    fill_generator = forced[0] if forced else default_fill()
-    if fill_generator not in ("meshes", "patches"):
-        raise ValueError("MANIMS_FILL must be 'meshes' or 'patches'")
-    if fill_generator == "patches" and border_generator != "gpu":
-        raise ValueError("MANIMS_FILL=patches requires MANIMS_BORDER_GENERATOR=gpu")
-    # B5.1 (docs/phase_b4_plan.md): what a patch fill's curve records and its
-    # path's stroke instances are sent as. "rows" (the default since B5.6,
-    # wherever patches are drawn: the forced Phase B and any stack that
-    # selects them) sends the path's rows, as their geometry and their
-    # paint since B5.8, and each driver finalizes a frame's in one dispatch
-    # (row_finalize_table.wgsl); "records" packs them on the CPU, the explicit
-    # override the harnesses compare against, pixel for pixel the same.
-    # Without patches there is nothing to source.
+    # B5.1 (docs/phase_b4_plan.md): what a filled path's curve records and its
+    # stroke's instances are sent as. "rows" (the default since B5.6) sends the
+    # path's rows, as their geometry and their paint since B5.8, and each driver
+    # finalizes a frame's in one dispatch (row_finalize_table.wgsl); "records"
+    # packs them on the CPU, the explicit override the harnesses compare
+    # against, pixel for pixel the same.
     patch_source = os.environ.get("MANIMS_PATCH_SOURCE", DEFAULT_PATCH_SOURCE)
     if patch_source not in ("records", "rows"):
         raise ValueError("MANIMS_PATCH_SOURCE must be 'records' or 'rows'")
-    if fill_generator != "patches":
-        patch_source = "records"
     # Phase B2 (docs/phase_b2_plan.md): surfaces as control nets the GPU
     # evaluates at screen density, or the grid the CPU evaluates from them.
-    surface_generator = forced[1] if forced else os.environ.get("MANIMS_SURFACE", DEFAULT_SURFACE)
+    forced = renderer == "phase_b"
+    surface_generator = "nets" if forced else os.environ.get("MANIMS_SURFACE", DEFAULT_SURFACE)
     if surface_generator not in ("grids", "nets"):
         raise ValueError("MANIMS_SURFACE must be 'grids' or 'nets'")
     # B5.7 (docs/phase_b4_plan.md): consecutive nets that can share a draw
     # are one batch, a run each driver evaluates into one output and draws
     # in one draw; MANIMS_NET_RUNS=0 sends each net as a batch of its own,
-    # as before, pixel for pixel the same. The forced stacks read it as they
-    # read the patch source; the golden pin states 0, as its nets were
-    # recorded. Without nets there is nothing to join.
+    # as before, pixel for pixel the same; the golden pin states 0, as its
+    # nets were recorded. Without nets there is nothing to join.
     net_runs = os.environ.get("MANIMS_NET_RUNS", "1")
     if net_runs not in ("0", "1"):
         raise ValueError("MANIMS_NET_RUNS must be '0' or '1'")
     net_runs = net_runs == "1" or surface_generator != "nets"
     # Phase B3 (docs/phase_b3_plan.md): a supported animation's frames as a
-    # program the Phase B stages evaluate; a filled path's draws from the
-    # patch fill. Under strokes (B5.3, docs/phase_b4_plan.md) only a path
-    # without fill is a program, whose stroke Phase A draws from the
-    # program's rows, so it needs no patch fill.
-    program_mode = forced[2] if forced else programs.env_mode()
-    if program_mode in ("shadow", "gpu") and fill_generator != "patches":
-        raise ValueError("MANIMS_PROGRAMS=shadow or gpu requires MANIMS_FILL=patches")
-    if (state.border_generator != border_generator or state.fill_generator != fill_generator
-            or state.patch_source != patch_source or state.surface_generator != surface_generator
+    # program the drivers evaluate.
+    program_mode = "gpu" if forced else programs.env_mode()
+    if (state.patch_source != patch_source or state.surface_generator != surface_generator
             or state.net_runs != net_runs or state.program_mode != program_mode):
         state.reset()
-        state.border_generator = border_generator
-        state.fill_generator = fill_generator
         state.patch_source = patch_source
         state.surface_generator = surface_generator
         state.net_runs = net_runs
         state.program_mode = program_mode
         state.retained_frame = None
-        if state.triangle_meshes is not None:
-            state.triangle_meshes.gpu_border_cache.clear()
-    if state.triangle_tessellator is None:
-        state.triangle_tessellator = LyonFillTessellator(lazy=True)
-        state.triangle_meshes = TriangleMeshCache()
+        if state.leaf_cache is not None:
+            state.leaf_cache.clear()
+    if state.leaf_cache is None:
+        state.leaf_cache = LeafCache()
     # The retained frame (docs/phase_b4_plan.md, tier 1) writes the same
     # bytes. Only one that saw every frame of this cache's history can
     # trust its draws, so a frame serialized without it drops it; a frame
@@ -360,34 +304,28 @@ def _serialize_triangle_scene(scene, cache, *, renderer: str = "triangles"):
     elif getattr(state, "retained_frame", None) is None:
         state.retained_frame = RetainedFrame()
     retained = state.retained_frame
-    options = dict(mesh_cache=state.triangle_meshes, fill_borders=True,
-                   gpu_borders=border_generator == "gpu",
-                   patch_fills=fill_generator == "patches",
-                   patch_rows=patch_source == "rows",
+    options = dict(leaf_cache=state.leaf_cache, patch_rows=patch_source == "rows",
                    net_surfaces=surface_generator == "nets", net_runs=net_runs,
                    programs=program_mode != "off")
-    # The header names the selection that made the frame, so the page's
-    # selection drops another's frames across a switch, except that Phase
-    # A's frames say "triangles": they are the bytes Phase A has always
-    # written, which the golden pin holds and every recording names.
-    stamp = "phase_b" if renderer == "phase_b" else "triangles"
     with performance.stage("geometry.triangle_prepare"):
         if retained is None:
-            frame = prepare_triangle_frame(scene, state.triangle_tessellator, **options)
+            frame = prepare_triangle_frame(scene, **options)
         else:
-            frame = retained.prepare(scene, state.triangle_tessellator, **options)
+            frame = retained.prepare(scene, **options)
         frame.samples = 4
         frame.supersample = 2
+    # The header names the selection that made the frame, so the page's
+    # selection drops another's frames across a switch.
     with performance.stage("geometry.triangle_encode"):
         if retained is None:
-            message = serialize_generated_frame(frame, scene.camera.uniforms, cache, renderer=stamp)
+            message = serialize_generated_frame(frame, scene.camera.uniforms, cache, renderer=renderer)
         else:
-            message = retained.encode(frame, scene.camera.uniforms, cache, renderer=stamp)
+            message = retained.encode(frame, scene.camera.uniforms, cache, renderer=renderer)
     performance.increment("geometry.serialize.calls")
     if message is not None:
         performance.increment("geometry.serialized_bytes", len(message))
     performance.gauge("geometry.batch_count", len(frame.draws))
-    performance.gauge("geometry.triangle_retained_bytes", frame.mesh_cache_stats["retained_bytes"])
+    performance.gauge("geometry.triangle_retained_bytes", frame.cache_stats["retained_bytes"])
     if retained is not None and performance.enabled:
         performance.gauge("geometry.retained_frame_bytes", retained.retained_bytes())
     return message

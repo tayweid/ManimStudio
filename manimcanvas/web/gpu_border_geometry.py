@@ -1,8 +1,11 @@
-"""Retained CPU source recipes for the general GPU fill-border generator.
+"""What the GPU draws a path's fill and border from: its curves and its object.
 
-The CPU still owns public points and validates active triangle budgets. Camera
-changes update uniforms; they do not expand border triangles or repack sources.
-The output layout deliberately matches the existing surface/paint pipelines.
+The CPU owns the public points and hands each path over as its rows, or as a
+curve record per quadratic, with an object record a run fills in; the drivers
+fill from them (patch_fill.wgsl) and expand the borders (border_compute.wgsl).
+A camera change updates uniforms and the vertices reserved per curve; it
+packs nothing again. The border stage's output keeps the surface pipelines'
+vertex layout.
 """
 
 from collections import OrderedDict
@@ -23,8 +26,8 @@ CURVE_BYTES = CURVE_WORDS * 4
 # Output vertices reserved per curve: two per subdivision step. The emitter's
 # step policy caps at 32 steps, so 64 is the most any curve can use. A run
 # reserves what its curves need at the current zoom, with headroom, rather
-# than this maximum: the fixed 64 retained nine times the geometry of the
-# CPU emitter for a paragraph of text (seventh review, 2026-09-10).
+# than this maximum: the fixed 64 retained nine times the geometry a
+# paragraph of text needs (seventh review, 2026-09-10).
 MAX_VERTICES_PER_CURVE = 64
 MIN_VERTICES_PER_CURVE = 4
 # The patch fill (docs/phase_b1_plan.md) draws six vertices per curve, a fan
@@ -69,12 +72,10 @@ def validate_uniforms(uniforms):
         raise ValueError("border width scale must be finite and nonnegative")
 
 
-def pack_source(source, rgba, *, every_curve=False):
-    """44 little-endian float32 words per active quadratic, with authored paint.
-
-    ``every_curve`` packs every quadratic, not only the border-active ones,
-    with word 37 saying which are active: the patch fill needs a curve with
-    no border to bound the interior all the same."""
+def pack_source(source, rgba):
+    """44 little-endian float32 words per quadratic, with authored paint.
+    Word 37 says which curves have a border: one without bounds the interior
+    all the same."""
     data = source.data
     if (data.ndim != 1 or data.dtype != _BORDER_DTYPE or len(data) % 3
             or source.density.shape != (len(data) // 3,)
@@ -90,13 +91,11 @@ def pack_source(source, rgba, *, every_curve=False):
     rgba = np.asarray(rgba, dtype="<f4")
     if rgba.shape != (4,) or not np.isfinite(rgba).all():
         raise ValueError("border paint must be four finite float32 values")
-    rows = np.ones(len(source.active), dtype=bool) if every_curve else source.active
-    packed = np.zeros((int(rows.sum()), CURVE_WORDS), dtype="<f4")
-    packed[:, :36] = data.view("f4").reshape(-1, 36)[rows]
-    density = source.density[rows]
-    capped = np.isposinf(density)
-    packed[:, 36] = np.where(capped, 0, density)
-    packed[:, 37] = source.active[rows]
+    packed = np.zeros((len(source.active), CURVE_WORDS), dtype="<f4")
+    packed[:, :36] = data.view("f4").reshape(-1, 36)
+    capped = np.isposinf(source.density)
+    packed[:, 36] = np.where(capped, 0, source.density)
+    packed[:, 37] = source.active
     # The historical float32 density can overflow on very large finite
     # curves. Its CPU subdivision policy then always caps at 32. Preserve
     # that behavior without sending nonfinite values to a storage buffer.
@@ -349,14 +348,6 @@ def indices_per_curve(capacity):
     return 6 * (validate_capacity(capacity) // 2 - 1)
 
 
-def required_capacity(source):
-    """Vertices per curve this source needs at its current zoom: two per step."""
-    counts = source.counts[source.active]
-    if not len(counts):
-        return MIN_VERTICES_PER_CURVE
-    return max(MIN_VERTICES_PER_CURVE, int(2 * counts.max()))
-
-
 def density_summary(source):
     """What a later zoom needs to know about a source: its largest finite
     density and whether any active curve's density overflowed to +inf."""
@@ -371,10 +362,11 @@ def density_summary(source):
 
 
 def required_from_density(max_density, capped, frame_scale):
-    """``required_capacity`` from the summary alone. Step counts are
-    ``min(2 + rint(density / frame_scale), 32)`` per curve and monotone in
-    density, so the largest density decides the largest count, and an
-    overflowed density always takes the 32-step cap (the emitter's policy)."""
+    """Vertices per curve a source needs at this zoom, two per step, from its
+    density summary alone. Step counts are ``min(2 + rint(density /
+    frame_scale), 32)`` per curve and monotone in density, so the largest
+    density decides the largest count, and an overflowed density always
+    takes the 32-step cap (the border stage's policy)."""
     if capped:
         return MAX_VERTICES_PER_CURVE
     scale = np.float32(frame_scale)
@@ -558,8 +550,10 @@ class RowsSource:
 
 
 def validate_layout(layout, fill_indices, fill_vertices, curve_count):
-    """The run layout the drivers expand: (fill index count, fill vertex count,
-    curve count) per object, in draw order. Returns it as a list of lists."""
+    """The layout of a border run drawn over fill meshes, as recordings and
+    the tests' Phase A (tests/phase_a) carry it: (fill index count, fill
+    vertex count, curve count) per object, in draw order. Returns it as a
+    list of lists."""
     if not isinstance(layout, (list, tuple)) or not layout:
         raise ValueError("invalid GPU border run layout")
     parts = []
@@ -577,9 +571,9 @@ def validate_layout(layout, fill_indices, fill_vertices, curve_count):
 
 
 def expand_run_indices(fill_indices, layout, fill_count, capacity):
-    """The ordered index buffer both drivers draw: each object's fill indices
-    followed by its strip pattern, with every strip addressing the run's
-    border storage after all fills."""
+    """The ordered index buffer both drivers draw such a run with: each
+    object's fill indices followed by its strip pattern, with every strip
+    addressing the run's border storage after all fills."""
     fill_indices = np.asarray(fill_indices, dtype="<u4")
     ordered, index_offset, curve_offset = [], 0, 0
     for indices, _, curves in layout:
@@ -598,7 +592,6 @@ class _SourceEntry:
     curves: np.ndarray
     frame: int
     revision: int | None = None
-    every_curve: bool = False
     # The patch fill's per-object words, its paint field, and whether the
     # source has passed the planar check since it was packed.
     record: np.ndarray | None = None
@@ -670,10 +663,8 @@ class BorderRecipeCache:
 
     def _remove_run(self, key):
         value = self.runs.pop(key)
-        result = value[1]
-        retained = ((result[0], result[2]) if key[0] == "patch" else (result[2],) if key[0] == "patch_rows"
-                    else result[:3])
-        self._bytes -= sum(a.nbytes for a in (*value[0], *retained))
+        curves, _, objects = value[1]
+        self._bytes -= sum(a.nbytes for a in (*value[0], *((curves, objects) if key[0] == "patch" else (objects,))))
 
     def _bound(self):
         while self.nbytes > self.max_bytes:
@@ -697,15 +688,13 @@ class BorderRecipeCache:
         self._read = None
         self._bound()
 
-    def source(self, mobject, uniforms, *, revision=None, every_curve=False):
+    def source(self, mobject, uniforms, *, revision=None):
         """Packed curve records for ``mobject``. With ``revision`` (the
         mobject's current ``Mobject.revision``) and the revision policy, an
-        entry read at the same revision is reused without comparing bytes.
-        ``every_curve`` is the patch fill's packing (see ``pack_source``)."""
+        entry read at the same revision is reused without comparing bytes."""
         self._validate(uniforms)
         previous = self.sources.get(id(mobject))
-        if previous is not None and (previous.owner() is not mobject or previous.from_rows
-                                     or previous.every_curve != every_curve):
+        if previous is not None and (previous.owner() is not mobject or previous.from_rows):
             previous = None
         trusted = (self.policy == "revision" and revision is not None
                    and previous is not None and previous.revision == revision)
@@ -719,11 +708,7 @@ class BorderRecipeCache:
             previous.frame = self.frame
             self.sources.move_to_end(id(mobject))
             return previous.curves
-        # The CPU triangle budget bounds the CPU emitter's output arrays. GPU
-        # output is fixed capacity, already sized and checked against the
-        # device's buffer limits by the drivers, so the budget would only
-        # turn a deep zoom into a render error.
-        source = BorderSource.read(mobject, uniforms, budget=False, trusted=trusted, verify=self.verify,
+        source = BorderSource.read(mobject, trusted=trusted, verify=self.verify,
                                    previous=None if previous is None else previous.source)
         rgba = np.asarray(mobject.data["fill_rgba"][0], dtype="<f4")
         self._reserve(mobject, source, frame_scale=uniforms["frame_scale"])
@@ -733,15 +718,10 @@ class BorderRecipeCache:
             previous.frame = self.frame
             self.sources.move_to_end(id(mobject))
             return previous.curves
-        if previous is not None and source.data is previous.source.data and same_rgba:
-            curves, record, paint, checked = previous.curves, previous.record, previous.paint, previous.checked
-        else:
-            curves = pack_source(source, rgba, every_curve=every_curve)
-            record = fill_record(curves) if every_curve and len(curves) else None
-            paint, checked = None, False
-            self.source_updates += 1
+        curves = pack_source(source, rgba)
+        self.source_updates += 1
         entry = _SourceEntry(weakref.ref(mobject), source.frozen(), readonly(rgba), curves,
-                             self.frame, revision, every_curve, record, paint, checked)
+                             self.frame, revision, fill_record(curves) if len(curves) else None)
         if id(mobject) in self.sources:
             self._remove_source(id(mobject))
         self.sources[id(mobject)] = self._read = entry
@@ -780,7 +760,7 @@ class BorderRecipeCache:
             self.sources.move_to_end(key)
             return source
         entry = _SourceEntry(weakref.ref(mobject), source, _NO_RGBA, source.rows, self.frame, revision,
-                             True, from_rows=True)
+                             from_rows=True)
         if previous is not None and previous.source.geometry is source.geometry:
             # Only the paint moved (B5.8): the record (its winding sign) and
             # the planar check are the geometry's, so the object table stays
@@ -812,7 +792,7 @@ class BorderRecipeCache:
 
     def _entry(self, mobject):
         entry = self.sources.get(id(mobject), self._read)
-        if entry is None or entry.owner() is not mobject or not entry.every_curve:
+        if entry is None or entry.owner() is not mobject:
             raise KeyError("no patch fill source for this mobject")
         return entry
 
@@ -853,8 +833,8 @@ class BorderRecipeCache:
     def read_at(self, mobject):
         """Whether the cache holds a source of ``mobject`` read at its
         current revision, which the revision policy's next ``source`` read
-        hands back without reading the arrays, as TriangleMeshCache.read_at
-        asks of the mesh cache."""
+        hands back without reading the arrays, as LeafCache.read_at asks of
+        the classifications."""
         entry = self.sources.get(id(mobject))
         return (self.policy == "revision" and entry is not None and entry.owner() is mobject
                 and entry.revision == mobject.revision)
@@ -938,8 +918,7 @@ class BorderRecipeCache:
         ref = weakref.ref(mobject)
         self.capacities[key] = (ref, capacity, self.frame, *density)
         held = _SourceEntry(ref, entry.source, entry.rgba, entry.curves, self.frame, mobject.revision,
-                            entry.every_curve, entry.record, entry.paint if paint else None, entry.checked,
-                            entry.from_rows, entry.signed)
+                            entry.record, entry.paint if paint else None, entry.checked, entry.from_rows, entry.signed)
         if key in self.sources:
             self._remove_source(key)
         self.sources[key] = self._read = held
@@ -951,10 +930,6 @@ class BorderRecipeCache:
     def patch_run_key(self, parts, *, rows=False):
         """The key assemble_patches retains the run of ``parts`` under."""
         return self._patch_inputs(parts, rows)[0]
-
-    def run_key(self, parts):
-        """The key assemble retains the run of ``parts`` under."""
-        return self._run_inputs(parts)[0]
 
     def keep_run(self, key):
         """Mark the run retained under ``key`` used in this frame, as
@@ -975,12 +950,6 @@ class BorderRecipeCache:
         capacities = tuple(validate_capacity(capacity) for _, capacity, _, _, _ in parts)
         flags = tuple((bool(bordered), bool(shareable)) for _, _, _, bordered, shareable in parts)
         return ("patch_rows" if rows else "patch", *(id(a) for a in arrays), *flags), arrays, capacities, flags
-
-    @staticmethod
-    def _run_inputs(parts):
-        arrays = tuple(a for vertices, indices, curves, _ in parts for a in (vertices, indices, curves))
-        capacities = tuple(validate_capacity(capacity) for _, _, _, capacity in parts)
-        return (*(id(a) for a in arrays), *capacities), arrays, capacities
 
     def assemble_patches(self, parts, *, rows=False):
         """One patch run: (curves, capacity, record, bordered, shareable) per
@@ -1041,38 +1010,3 @@ class BorderRecipeCache:
             self._bytes += sum(a.nbytes for a in (*arrays, *((objects,) if rows else (curves, objects))))
             self._bound()
         return curves, max(capacities), tuple(layout), objects
-
-    def assemble(self, parts):
-        """Fill storage first, then border storage, for one run of objects.
-
-        Each part is (fill vertices, fill indices, curves, capacity). Returns
-        (vertices, fill indices, curves, run capacity, layout): the fill
-        indices are offset into the run's fill storage and cover only fills;
-        the layout lists (fill index count, fill vertex count, curve count)
-        per part, from which either driver interleaves each object's border
-        strip pattern after its fill at the run's capacity.
-        """
-        key, arrays, capacities = self._run_inputs(parts)
-        cacheable = all(immutable(a) for a in arrays)
-        previous = self.runs.get(key)
-        if previous is not None and all(a is b for a, b in zip(arrays, previous[0])):
-            self.runs[key] = (arrays, previous[1], self.frame)
-            self.runs.move_to_end(key)
-            return previous[1]
-        vertices = readonly(np.concatenate([v for v, _, _, _ in parts]))
-        curves = readonly(np.concatenate([c for _, _, c, _ in parts]))
-        ordered, layout, fill_offset = [], [], 0
-        for verts, indices, source, _ in parts:
-            ordered.append(indices + np.uint32(fill_offset))
-            layout.append((len(indices), len(verts), len(source)))
-            fill_offset += len(verts)
-        indices = readonly(np.concatenate(ordered))
-        result = (vertices, indices, curves, max(capacities), tuple(layout))
-        self.assemblies += 1
-        if cacheable:
-            self.runs[key] = (arrays, result, self.frame)
-            # The identity proof pins its input arrays too. Count them even
-            # when another cache shares them, so eviction cannot hide memory.
-            self._bytes += sum(a.nbytes for a in (*arrays, *result[:3]))
-            self._bound()
-        return result

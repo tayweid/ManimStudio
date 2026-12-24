@@ -1,10 +1,11 @@
-"""Production Phase A comparison with full RGBA readback on both paths.
+"""Phase A against Original 2D, with full RGBA readback on both paths.
 
     python -m benchmarks.generated_output --samples 12 \
         --output /private/tmp/manimcanvas-a1-performance
 
-Requires the packaged Lyon helper (or MANIMS_LYON_LIBRARY), wgpu and real TeX
-fixture tools. Sources/devices/caches are fresh for each case and renderer.
+Phase A is the tests' (tests/phase_a), so its milliseconds are the reference's,
+which prepares every frame whole. Requires the Lyon helper
+(tools/lyon_fill/build.py), wgpu and real TeX fixture tools. Sources/devices/caches are fresh for each case and renderer.
 This measures integration performance. Independent AA evidence lives in
 renderer_aa.py; timing does not substitute for visual acceptance.
 """
@@ -18,7 +19,6 @@ import math
 import os
 from pathlib import Path
 from time import perf_counter
-from unittest.mock import patch
 
 import numpy as np
 
@@ -28,9 +28,10 @@ from benchmarks.renderer_timing import completion_distribution
 from benchmarks.triangle_renderer import environment_metadata
 from benchmarks.triangle_wordmark import build_wordmark_scene
 from manimcanvas.web import geometry
-from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+from manimcanvas.web.geometry import parse_geometry_message
 from manimcanvas.web.wgpu_renderer import WgpuRenderer
 from tests import winding_reference_geometry
+from tests.phase_a import GeometryCache, serialize_scene
 from tests.winding_reference_geometry import serialize_scene as serialize_winding
 from tests.winding_reference_renderer import WgpuRenderer as WindingRenderer
 from tests.renderer_quality_fixtures import _configure_camera, _source_digest, build_quality_frame
@@ -164,7 +165,7 @@ def resources(renderer, cache, header):
     stores = (getattr(renderer, "batch_cache", {}), renderer._generated_geometry)
     buffers = {id(value): value.size for store in stores for item in store.values()
                for value in item.values() if hasattr(value, "size") and hasattr(value, "destroy")}
-    meshes = cache.triangle_meshes.stats if cache.triangle_meshes is not None else None
+    meshes = cache.phase_a_meshes.stats if cache.phase_a_meshes is not None else None
     return {
         "batches": len(header["batches"]),
         "cached_batches": sum(bool(batch.get("cached")) for batch in header["batches"]),
@@ -182,15 +183,13 @@ def resources(renderer, cache, header):
     }
 
 
-def sample(scene, variant, renderer, cache, stages, queue, *, retained="0"):
+def sample(scene, variant, renderer, cache, stages, queue):
     stages.reset()
     queue.reset()
-    # The whole-frame path unless ``retained`` is "1" (gpu_borders.sample).
-    with patch.dict(os.environ, MANIMS_RETAINED_FRAME=retained):
-        started = perf_counter()
-        message = (serialize_scene(scene, cache) if variant == "triangles" else
-                   serialize_winding(scene, cache, renderer="winding"))
-        serialized = perf_counter()
+    started = perf_counter()
+    message = (serialize_scene(scene, cache, renderer="phase_a") if variant == "triangles" else
+               serialize_winding(scene, cache, renderer="winding"))
+    serialized = perf_counter()
     header, payload = parse_geometry_message(message)
     parsed = perf_counter()
     image = renderer.render(header, payload)  # Both routes perform full RGBA readback.
@@ -263,7 +262,7 @@ def run_case(name, count, stages):
                       "limitations": last_headers[variant].get("limitations", []),
                   } for variant in VARIANTS},
                   "last_matching_pose_pixels": difference_metrics(last_images["winding"], last_images["triangles"]),
-                  "environment": environment_metadata(caches["triangles"].triangle_tessellator,
+                  "environment": environment_metadata(caches["triangles"].phase_a_tessellator,
                       renderers["winding"], renderers["triangles"])}
         return report
     finally:
@@ -290,16 +289,16 @@ def main():
     winding_reference_geometry.performance = observer
     root = Path(__file__).resolve().parents[1]
     sources = [Path(__file__), root / "manimcanvas/web/geometry.py", root / "manimcanvas/web/generated_geometry.py",
-               root / "manimcanvas/web/triangle_scene.py", root / "manimcanvas/web/triangle_geometry.py",
+               *sorted((root / "tests/phase_a").glob("*.py")), root / "manimcanvas/web/triangle_scene.py",
                root / "manimcanvas/web/wgpu_renderer.py", root / "manimcanvas/web/border_geometry.py",
                root / "manimcanvas/web/fill_paint.py", root / "tests/winding_reference_geometry.py",
                root / "tests/winding_reference_renderer.py", root / "tools/lyon_fill/src/lib.rs"]
     report = {
-        "purpose": "Phase A default versus preserved original winding renderer; full serialization-to-image comparison",
+        "purpose": "Phase A (tests/phase_a) versus preserved original winding renderer; full serialization-to-image comparison",
         "samples_per_variant": args.samples, "excluded_warmups_per_variant": WARMUPS,
         "order": "Variant order alternates each frame. Fresh equal-content sources, devices and caches per case/variant.",
-        "timing_scope": "Public serialize_scene plus parse_geometry_message then unmodified WgpuRenderer.render. Prepare/wire stages are existing production scopes; their sum may exclude small serializer overhead. Render CPU encoding ends at queue.submit. Submission through full RGBA readback includes GPU work, host waits, mapping/polling and generated-resource retirement; it is not GPU timestamp time. Total ends after PIL image construction. Construction/TeX compilation, camera updates, source checks and resource summaries are outside timing. No transport, browser/UI presentation or PNG writes are measured.",
-        "aa": "Winding uses original camera.samples=0 plus its internal winding/stroke AA. Phase A uses the public default: 4x MSAA, 2x spatial resolve and stencil fill-border ownership. Equal final output dimensions and full RGBA readback bytes; different AA sample patterns.",
+        "timing_scope": "serialize_scene plus parse_geometry_message then unmodified WgpuRenderer.render. Prepare/wire stages are the package's scopes; their sum may exclude small serializer overhead. Render CPU encoding ends at queue.submit. Submission through full RGBA readback includes GPU work, host waits, mapping/polling and generated-resource retirement; it is not GPU timestamp time. Total ends after PIL image construction. Construction/TeX compilation, camera updates, source checks and resource summaries are outside timing. No transport, browser/UI presentation or PNG writes are measured.",
+        "aa": "Winding uses original camera.samples=0 plus its internal winding/stroke AA. Phase A uses the package's: 4x MSAA, 2x spatial resolve and stencil fill-border ownership. Equal final output dimensions and full RGBA readback bytes; different AA sample patterns.",
         "memory_scope": "Post-render retained array/buffer counts, not peak process/GPU memory. Winding targets reported separately; output/depth/resolve, readback staging, driver/bind-group storage and native tessellator scratch excluded. Existing winding history retention behavior is retained rather than normalized away.",
         "source_files_sha256": {str(path.relative_to(root)): sha256(path.read_bytes()).hexdigest() for path in sources},
         "cases": {},

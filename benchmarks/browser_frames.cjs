@@ -70,7 +70,7 @@ async function main(directory, realm) {
   }};
   // The viewer's modes that feed this driver; a stream's frames name the
   // default's ("triangles", Phase A's too) or Phase B's.
-  const page = selection(realm, {triangles: timed, phase_a: timed, phase_b: timed});
+  const page = selection(realm, {triangles: timed, phase_b: timed});
   const headerOf = bytes => JSON.parse(new TextDecoder().decode(
     new Uint8Array(bytes, 5, new DataView(bytes, 1, 4).getUint32(0, true))));
   await page.select(headerOf(frames.find(bytes => bytes !== null)).renderer);

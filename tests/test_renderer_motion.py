@@ -1,6 +1,5 @@
 """Source-motion contracts without allocating a GPU or building fake glyphs."""
 
-import os
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -9,6 +8,7 @@ import numpy as np
 
 from benchmarks.renderer_motion import _source_state, build_motion_sequence
 from manimcanvas.utils.safe_text_cache import SafeTextCache
+from tests.phase_a import requires_lyon
 from tests.renderer_quality_fixtures import QualityFixtureUnavailable, require_tex_tools
 
 
@@ -68,10 +68,10 @@ class RendererMotionSources(unittest.TestCase):
             self.assertFalse(any(mob in changed for mob in obj.get_family()))
         sequence.finish()
 
-    @unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY"), "optional Lyon helper not built")
+    @requires_lyon
     def test_fourfold_zoom_crosses_mesh_headroom_without_changing_sources(self):
-        from benchmarks.triangle_scene import TriangleMeshCache, prepare_triangle_frame
-        from manimcanvas.web.triangle_geometry import LyonFillTessellator
+        from tests.phase_a.triangle_geometry import LyonFillTessellator
+        from tests.phase_a.triangle_scene import TriangleMeshCache, prepare_triangle_frame
         sequence = build_motion_sequence("tex_zoom_4x", camera_steps=9)
         cache, tessellator = TriangleMeshCache(), LyonFillTessellator()
         regenerations = []
@@ -89,6 +89,30 @@ class RendererMotionSources(unittest.TestCase):
         self.assertGreater(sum(regenerations[1:5]), 0)
         self.assertEqual(sum(regenerations[5:]), 0)
 
+    def test_fourfold_zoom_reserves_border_steps_and_reads_no_glyph_again(self):
+        from manimcanvas.web.triangle_scene import LeafCache, prepare_triangle_frame
+        for rows in (False, True):
+            with self.subTest(rows=rows):
+                sequence = build_motion_sequence("tex_zoom_4x", camera_steps=9)
+                cache, capacities = LeafCache(), []
+                for index in range(sequence.steps):
+                    sequence.apply(index)
+                    quality = sequence.snapshot(index)
+                    frame = prepare_triangle_frame(quality.scene, leaf_cache=cache, patch_rows=rows)
+                    draw, = frame.draws
+                    if index == 0:
+                        source, first = _source_state(quality)[:2], draw
+                    self.assertEqual(_source_state(quality)[:2], source)
+                    # The counter is cumulative: each glyph was read once, in the first frame.
+                    self.assertEqual(frame.cache_stats["gpu_border_source_updates"], len(draw.patch_layout))
+                    for field in ("border_sources", "rows", "fill_objects"):
+                        self.assertIs(getattr(draw, field), getattr(first, field))
+                    capacities.append(draw.border_capacity)
+                    if index == sequence.steps//2:
+                        self.assertEqual(quality.metadata["zoom"], 4)
+                # The reservation grows on the way in and is kept on the way out.
+                self.assertGreater(capacities[sequence.steps//2], capacities[0])
+                self.assertEqual(capacities, sorted(capacities))
 
     def test_actual_write_progresses_with_static_other_text(self):
         sequence = build_motion_sequence("tex_write", animation_steps=5)
@@ -109,10 +133,10 @@ class RendererMotionSources(unittest.TestCase):
             np.testing.assert_array_equal(mob.get_points(), before)
         sequence.finish()
 
-    @unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY"), "optional Lyon helper not built")
+    @requires_lyon
     def test_opacity_sequence_updates_paint_without_rebuilding_glyphs(self):
-        from benchmarks.triangle_scene import TriangleMeshCache, prepare_triangle_frame
-        from manimcanvas.web.triangle_geometry import LyonFillTessellator
+        from tests.phase_a.triangle_geometry import LyonFillTessellator
+        from tests.phase_a.triangle_scene import TriangleMeshCache, prepare_triangle_frame
         sequence = build_motion_sequence("tex_opacity", animation_steps=5)
         cache, tessellator = TriangleMeshCache(), LyonFillTessellator()
         sequence.apply(0)
@@ -127,6 +151,30 @@ class RendererMotionSources(unittest.TestCase):
             self.assertGreater(frame.mesh_cache_stats["paint_updates"], 0)
             for mob, before in points:
                 np.testing.assert_array_equal(mob.get_points(), before)
+
+    def test_opacity_sequence_sends_paint_and_keeps_every_glyphs_geometry(self):
+        from manimcanvas.web.triangle_scene import LeafCache, prepare_triangle_frame
+        sequence = build_motion_sequence("tex_opacity", animation_steps=5)
+        cache = LeafCache()
+        sequence.apply(0)
+        first = sequence.snapshot(0)
+        points = _point_rows(first)
+        fading = sum(mob.has_points() for mob in first.scene.mobjects[0].get_family())
+        self.assertLess(fading, len(points))
+        previous = prepare_triangle_frame(first.scene, leaf_cache=cache, patch_rows=True, coalesce=False)
+        for index in range(1, sequence.steps):
+            sequence.apply(index)
+            quality = sequence.snapshot(index)
+            frame = prepare_triangle_frame(quality.scene, leaf_cache=cache, patch_rows=True, coalesce=False)
+            repainted = 0
+            for before, after in zip(previous.draws, frame.draws, strict=True):
+                ((held, old_paint),), ((geometry, new_paint),) = before.row_parts, after.row_parts
+                self.assertIs(geometry, held)
+                repainted += not np.array_equal(old_paint, new_paint)
+            self.assertEqual(repainted, fading)
+            for mob, before in points:
+                np.testing.assert_array_equal(mob.get_points(), before)
+            previous = frame
 
 
 class RendererTimingSummary(unittest.TestCase):

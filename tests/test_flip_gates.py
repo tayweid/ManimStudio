@@ -16,9 +16,7 @@ import numpy as np
 
 from benchmarks import browser_frames, episode_frames, flip_gates, gpu_borders, play_frames
 from tests import surface_fixtures
-
-requires_lyon = unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY"),
-                                    "the Lyon helper is not built (python tools/lyon_fill/build.py)")
+from tests.phase_a import requires_lyon
 
 
 class Stacks(unittest.TestCase):
@@ -36,7 +34,8 @@ class Stacks(unittest.TestCase):
                 if flip == "phase_b":
                     # The viewer's forced Phase B, its patch source taken
                     # out as the selection's is, its plays recording GPU
-                    # programs; judged against Phase A with nets beside it.
+                    # programs; judged against Phase A, its pixels against
+                    # the stack with nets and no programs.
                     self.assertEqual((b, b_renderer), ("phase_b_forced", "phase_b"))
                     self.assertIsNone(environment["MANIMS_PATCH_SOURCE"])
                     self.assertEqual(gpu_borders.ROUTES[episode_frames.SAMPLED_AS[frames]], "phase_b")
@@ -50,13 +49,12 @@ class Stacks(unittest.TestCase):
         self.assertEqual(flip_gates.PHASE_A, ("phase_a", "gpu_border"))
         self.assertEqual(gpu_borders.ROUTES["gpu_border"], "phase_a")
 
-    def test_phase_b_as_the_default_measures_the_default_it_replaces_beside_it(self):
+    def test_phase_b_as_the_default_measures_the_stack_without_programs_beside_it(self):
         names = [name for name, _, _ in flip_gates.stacks("phase_b", diagnostics=True)]
-        self.assertEqual(names, ["phase_a", "phase_b_forced", "phase_a_nets"])
+        self.assertEqual(names, ["phase_a", "phase_b_forced", "nets"])
         _, renderer, environment = flip_gates.stacks("phase_b", diagnostics=True)[2]
         self.assertEqual(renderer, "triangles")
-        # Phase A with nets: the default stack B5.9 left, whatever the
-        # defaults say now.
+        # The surfaces as nets and no programs, whatever the defaults say.
         for key, value in gpu_borders.SWITCHES["nets"].items():
             self.assertEqual(environment[key], value, key)
         self.assertEqual(flip_gates.stacks("nets", diagnostics=True), flip_gates.stacks("nets"))
@@ -69,7 +67,7 @@ class Stacks(unittest.TestCase):
         self.assertIn("navigations", flip_gates.FLIP_SWITCHES["phase_b"])
 
     def test_the_fixtures_draw_nets_as_the_harnesses_do(self):
-        self.assertEqual(surface_fixtures.NETS, browser_frames.ENVIRONMENTS["phase_a_nets"])
+        self.assertEqual(surface_fixtures.NETS, browser_frames.ENVIRONMENTS["nets"])
 
 
 SCENE = textwrap.dedent('''\
@@ -88,10 +86,10 @@ SCENE = textwrap.dedent('''\
     ''')
 
 
-@requires_lyon
 class Serialize(unittest.TestCase):
     """The four serializers on a real headless scene: a still pausepoint,
-    a ticked one, their camera moves and plays."""
+    a ticked one, their camera moves and plays. Phase A's need the Lyon
+    helper."""
 
     def setUp(self):
         self.tmpdir = tempfile.TemporaryDirectory()
@@ -104,6 +102,7 @@ class Serialize(unittest.TestCase):
         self.scene.camera.release()
         self.tmpdir.cleanup()
 
+    @requires_lyon
     def test_the_serializers_take_turns_per_class(self):
         scene = self.scene
         indices = episode_frames.select_frames(scene.animation_checkpoints)
@@ -125,15 +124,18 @@ class Serialize(unittest.TestCase):
                 self.assertEqual(play[key]["n"], len(play["measured_frames"]))
         # A still frame sends a negotiated page nothing, a full frame each
         # round otherwise; a tick moves the dot, and a camera move is a delta.
-        self.assertEqual((still["pausepoint"]["phase_a_f8"]["sent"], still["pausepoint"]["phase_a_f7"]["sent"]), (0, 2))
-        self.assertEqual(ticked["ticked"]["phase_a_patches_f8"]["sent"], 2)
-        self.assertEqual(still["camera"]["phase_a_f8"]["sent"], 6)
+        for name in ("phase_a", "phase_a_patches"):
+            self.assertEqual((still["pausepoint"][name + "_f8"]["sent"], still["pausepoint"][name + "_f7"]["sent"]),
+                             (0, 2), name)
+            self.assertEqual(ticked["ticked"][name + "_f8"]["sent"], 2, name)
+            self.assertEqual(still["camera"][name + "_f8"]["sent"], 6, name)
         by_frame = flip_gates.serialize_by_frame(frames, "phase_a_patches_f8")
         self.assertEqual(sorted(by_frame), sorted([(still["checkpoint"], "pausepoint"), (still["checkpoint"], "camera"),
                                                    (still["checkpoint"], "play"), (ticked["checkpoint"], "ticked"),
                                                    (ticked["checkpoint"], "camera"), (ticked["checkpoint"], "play")]))
 
 
+    @requires_lyon
     def test_a_navigation_and_the_recorded_streams(self):
         """B5.10: a step from the frame measured before, each serializer
         restoring for itself, its first round a warmup; every message each
@@ -156,8 +158,9 @@ class Serialize(unittest.TestCase):
             self.assertEqual((navigation[key]["n"], len(navigation[key]["per_round_ms"])), (2, 3))
             self.assertEqual(navigation[key]["first_ms"], navigation[key]["per_round_ms"][0])
             self.assertEqual(navigation[key]["previous"], still["checkpoint"])
-        self.assertEqual(navigation["phase_a_f8"]["sent"], 2, "a step between frames sends a delta")
-        self.assertIn(((ticked["checkpoint"], "navigation")), flip_gates.serialize_by_frame(frames, "phase_a_f8"))
+        for name in ("phase_a", "phase_b_forced", "nets"):
+            self.assertEqual(navigation[name + "_f8"]["sent"], 2, "a step between frames sends a delta")
+            self.assertIn((ticked["checkpoint"], "navigation"), flip_gates.serialize_by_frame(frames, name + "_f8"))
         for (name, fmt), messages in record.items():
             entries = [fields for _, fields in messages]
             classes = [entry["cls"] for entry in entries]
@@ -171,10 +174,20 @@ class Serialize(unittest.TestCase):
                 self.assertTrue(all(message is not None for message, _ in messages))
             else:
                 self.assertTrue(any(message is None for message, fields in messages if fields["cls"] == "pausepoint"))
-        # The Phase B plays record GPU programs (format 8: a program run's
-        # scalars op), Phase A's none.
+        # Each stream is the stack it names: Phase A fills with meshes, the
+        # engine with patches, and only the forced Phase B's frames say so.
         from manimcanvas.web.geometry import parse_geometry_message
 
+        def drawn(name):
+            headers = [parse_geometry_message(message)[0] for message, _ in record[(name, 7)]]
+            return ({header["renderer"] for header in headers},
+                    {batch["pipeline"] for header in headers for batch in header["batches"]})
+
+        self.assertEqual(drawn("phase_a"), ({"triangles"}, {"surface", "stroke"}))
+        self.assertEqual(drawn("phase_b_forced"), ({"phase_b"}, {"patch", "stroke"}))
+        self.assertEqual(drawn("nets"), ({"triangles"}, {"patch", "stroke"}))
+        # The Phase B plays record GPU programs (format 8: a program run's
+        # scalars op), Phase A's and the nets stack's none.
         def programs(name):
             found = 0
             for message, fields in record[(name, 8)]:
@@ -186,7 +199,7 @@ class Serialize(unittest.TestCase):
             return found
 
         self.assertGreater(programs("phase_b_forced"), 0)
-        self.assertEqual((programs("phase_a"), programs("phase_a_nets")), (0, 0))
+        self.assertEqual((programs("phase_a"), programs("nets")), (0, 0))
         with tempfile.TemporaryDirectory() as tmp:
             streams = flip_gates.write_streams(Path(tmp), scene, record)
             self.assertEqual(sorted(streams), sorted(keys))
@@ -214,6 +227,7 @@ class Serialize(unittest.TestCase):
         self.assertEqual([(fields["cls"], fields["warmup"]) for _, fields in record[(name, 8)]],
                          [("seek", True), ("first_visit_base", True), ("first_visit", False)])
 
+    @requires_lyon
     def test_the_first_visits_run_a_process_a_serializer_and_merge(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "first"
@@ -266,14 +280,14 @@ class Complete(unittest.TestCase):
 
         serialize = {"frames": [
             {"checkpoint": 2, "class": "pausepoint",
-             "pausepoint": serialize_block({"phase_a_f7": 1., "phase_a_f8": 1., "phase_a_nets_f7": 2.,
-                                            "phase_a_nets_f8": 2.})},
+             "pausepoint": serialize_block({"phase_a_f7": 1., "phase_a_f8": 1., "nets_f7": 2.,
+                                            "nets_f8": 2.})},
             {"checkpoint": 5, "class": "ticked",
-             "ticked": serialize_block({"phase_a_f7": 3., "phase_a_f8": 3., "phase_a_nets_f7": 3., "phase_a_nets_f8": 3.}),
+             "ticked": serialize_block({"phase_a_f7": 3., "phase_a_f8": 3., "nets_f7": 3., "nets_f8": 3.}),
              "play": {name: {"per_frame_p50": [4., 6.]} for name in
-                      ("phase_a_f7", "phase_a_f8", "phase_a_nets_f7", "phase_a_nets_f8")}}]}
+                      ("phase_a_f7", "phase_a_f8", "nets_f7", "nets_f8")}}]}
         browser = {"variants": {}}
-        for name, page in (("phase_a", .5), ("phase_a_nets", .5)):
+        for name, page in (("phase_a", .5), ("nets", .5)):
             browser["variants"][name] = {"rows": browser_rows(2, "pausepoint", page) + browser_rows(5, "ticked", page)
                                          + browser_rows(5, "play", 1.)}
             # Format 8: the still is not sent, the ticked frame is.
@@ -291,11 +305,11 @@ class Complete(unittest.TestCase):
         still = complete["7"]["phase_a"]["pausepoint"]
         self.assertEqual((still["frames"], still["complete_ms"]), (1, 1. + .5 + 2.))
         self.assertEqual(still["gpu_min_ms"], 2.)
-        self.assertEqual(complete["7"]["phase_a_nets"]["pausepoint"]["complete_ms"], 2. + .5 + 3.)
+        self.assertEqual(complete["7"]["nets"]["pausepoint"]["complete_ms"], 2. + .5 + 3.)
         # Format 8 sends the still nothing: its serialize alone.
         self.assertEqual(complete["8"]["phase_a"]["pausepoint"]["complete_ms"], 1.)
         self.assertEqual(complete["8"]["phase_a"]["ticked"]["complete_ms"], 3. + .2 + 3.)
-        play = complete["8"]["phase_a_nets"]["play"]
+        play = complete["8"]["nets"]["play"]
         self.assertEqual((play["frames"], play["checkpoints"]), (2, 1))
         self.assertEqual([frame["complete_ms"] for frame in play["per_frame"]], [4. + .8 + 5., 6. + .8 + 5.])
         self.assertEqual(play["complete_ms"], 5. + .8 + 5.)
@@ -321,10 +335,10 @@ class Complete(unittest.TestCase):
                                 "nets": {(2, "pausepoint", False): [3.], (5, "pausepoint", True): [3.],
                                          (5, "play", False): [4.]}}, column=flip_gates.FLAG_OFF_GPU)]
         checked = flip_gates.complete_frames(serialize, browser, flag_off, "nets", flip_gates.FLAG_OFF_GPU)
-        self.assertEqual([frame["complete_ms"] for frame in checked["8"]["phase_a_nets"]["play"]["per_frame"]],
+        self.assertEqual([frame["complete_ms"] for frame in checked["8"]["nets"]["play"]["per_frame"]],
                          [4. + .8 + 4., 6. + .8 + 4.])
         self.assertEqual(flip_gates.complete_frames(serialize, browser, flag_off, "nets"), {"7": {
-            "phase_a": {}, "phase_a_nets": {}}, "8": {"phase_a": {}, "phase_a_nets": {}}}, "no stamps, no frames")
+            "phase_a": {}, "nets": {}}, "8": {"phase_a": {}, "nets": {}}}, "no stamps, no frames")
         judged = flip_gates.verdict(checked, "nets", 1.05)
         self.assertAlmostEqual(judged["8"]["play"]["ratio"], (5. + .8 + 4.) / (5. + .8 + 5.))
         summary = {"flip": "nets", "limit": 1.05, "complete": checked, "verdict": judged, "pixels": None,
@@ -333,7 +347,7 @@ class Complete(unittest.TestCase):
 
     def test_a_browser_report_without_the_format_8_stream_is_refused(self):
         serialize, browser, gpu = self.reports()
-        del browser["variants"]["phase_a_nets_delta"]
+        del browser["variants"]["nets_delta"]
         with self.assertRaisesRegex(ValueError, "--deltas"):
             flip_gates.complete_frames(serialize, browser, gpu, "nets")
 
@@ -520,7 +534,7 @@ class Device(unittest.TestCase):
     def device_report(self, runs=3, gpus=None):
         streams, device = {}, {"streams": {}}
         for name, (serialize, gpu) in (gpus or {"phase_a": (1., [1.]), "phase_b_forced": (1., [2.]),
-                                                 "phase_a_nets": (1., [1.5])}).items():
+                                                 "nets": (1., [1.5])}).items():
             for fmt in flip_gates.FORMATS:
                 entries, played = self.stream(serialize, gpu, runs=runs)
                 streams[flip_gates.key_name(name, fmt)] = entries
@@ -532,17 +546,16 @@ class Device(unittest.TestCase):
         streams, device = self.device_report()
         self.assertEqual(flip_gates.device_runs(device), 3)
         complete = flip_gates.device_complete(streams, device, "phase_b")
-        self.assertEqual(sorted(complete["8"]), ["phase_a", "phase_a_nets", "phase_b_forced"])
+        self.assertEqual(sorted(complete["8"]), ["nets", "phase_a", "phase_b_forced"])
         self.assertNotIn("first_visit", complete["8"]["phase_a"], "first visits come from their own runs")
         intervals = flip_gates.device_intervals(streams, device, "phase_b", resamples=50)
-        self.assertEqual(sorted(intervals["8"]), ["phase_a_nets/phase_a", "phase_b_forced/phase_a",
-                                                  "phase_b_forced/phase_a_nets"])
+        self.assertEqual(sorted(intervals["8"]), ["nets/phase_a", "phase_b_forced/nets", "phase_b_forced/phase_a"])
         judged = flip_gates.verdict(complete, "phase_b", 1.25, intervals)
         self.assertAlmostEqual(judged["8"]["pausepoint"]["ratio"], (1. + .1 + 2.) / (1. + .1 + 1.))
         self.assertFalse(judged["8"]["pausepoint"]["within_limit"])
         self.assertEqual(len(judged["8"]["pausepoint"]["interval_95"]), 2)
         self.assertNotIn("first_visit", judged["8"])
-        diagnostics = flip_gates.diagnostic_ratios(complete, "phase_b", intervals)["8"]["phase_a_nets"]["pausepoint"]
+        diagnostics = flip_gates.diagnostic_ratios(complete, "phase_b", intervals)["8"]["nets"]["pausepoint"]
         self.assertAlmostEqual(diagnostics["flip_over_other"], 3.1 / 2.6)
         self.assertAlmostEqual(diagnostics["other_over_phase_a"], 2.6 / 2.1)
         self.assertEqual(len(diagnostics["flip_over_other_95"]), 2)
@@ -552,12 +565,12 @@ class Device(unittest.TestCase):
         complete = flip_gates.device_complete(streams, device, "phase_b", first_streams, first_device)
         first = flip_gates.verdict(complete, "phase_b", 1.25)["8"]["first_visit"]
         self.assertAlmostEqual(first["ratio"], (11. + .1 + 1.) / (11. + .1 + 1.))
-        self.assertNotIn("first_visit", complete["8"]["phase_a_nets"])
+        self.assertNotIn("first_visit", complete["8"]["nets"])
         del first_streams["phase_b_forced_f8"]
         with self.assertRaisesRegex(ValueError, "first visits"):
             flip_gates.device_complete(streams, device, "phase_b", first_streams, first_device)
         # The diagnostic stack is optional; the two judged stacks are not.
-        del streams["phase_a_nets_f7"], streams["phase_a_nets_f8"]
+        del streams["nets_f7"], streams["nets_f8"]
         self.assertEqual(sorted(flip_gates.device_complete(streams, device, "phase_b")["7"]),
                          ["phase_a", "phase_b_forced"])
         del streams["phase_a_f8"]
@@ -725,6 +738,8 @@ class Device(unittest.TestCase):
         self.assertIn("EpisodeB3: its page and GPU parts are not the device's (complete --device)", failures)
 
 
+# A move along an arc is no program (a blend is the straight path between its
+# two ends), so the first play records the ring's alone and the second none.
 PLAYS = textwrap.dedent('''\
     from manimcanvas import *
 
@@ -733,8 +748,8 @@ PLAYS = textwrap.dedent('''\
             ring = Circle(radius=1, stroke_width=6)
             square = Square(fill_opacity=1).shift(2 * RIGHT)
             self.add(square)
-            self.play(ShowCreation(ring), square.animate.shift(UP), run_time=0.3)
-            self.play(square.animate.shift(DOWN), run_time=0.2)
+            self.play(ShowCreation(ring), square.animate(path_arc=PI / 2).shift(UP), run_time=0.3)
+            self.play(square.animate(path_arc=PI / 2).shift(DOWN), run_time=0.2)
     ''')
 
 
@@ -1107,7 +1122,6 @@ class Programs(unittest.TestCase):
         mode = {"per_frame": {"serialize_ms": [1., 2., 3.], "scene_ms": [None, .5, .25]}}
         self.assertEqual(flip_gates.play_python(mode), [1., 2.5, 3.25])
 
-    @requires_lyon
     def test_every_play_is_measured_and_reduced_per_frame(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ):
             path = Path(tmp) / "plays.py"
@@ -1117,26 +1131,26 @@ class Programs(unittest.TestCase):
             report = json.loads((Path(tmp) / "f8" / "report.json").read_text())
         self.assertEqual([play["play"] for play in report["plays"]], [1, 2])
         # The opener alternates play by play.
-        self.assertEqual([play["opened_by"] for play in report["plays"]], ["off", "strokes"])
+        self.assertEqual([play["opened_by"] for play in report["plays"]], ["off", "gpu"])
 
         def rendered(play, complete, pixels):
             return {"play": play["play"], "line": play["line"], "opened_by": play["opened_by"], "modes": {
                 mode: {**play["modes"][mode], "per_frame": {"complete_ms": complete[mode]},
-                       **({"pixels": pixels} if mode == "strokes" else {})} for mode in ("off", "strokes")}}
+                       **({"pixels": pixels} if mode == "gpu" else {})} for mode in ("off", "gpu")}}
 
         first, second = report["plays"]
-        render = {"modes": ["off", "strokes"], "scene": {"name": "Plays"}, "plays": [
-            rendered(first, {"off": [10., 10.], "strokes": [12., 12.]},
+        render = {"modes": ["off", "gpu"], "scene": {"name": "Plays"}, "plays": [
+            rendered(first, {"off": [10., 10.], "gpu": [12., 12.]},
                      {"frames": 18, "max_channel_diff": 3, "max_fraction_over_24": 0.}),
-            rendered(second, {"off": [10.], "strokes": [11.]},
+            rendered(second, {"off": [10.], "gpu": [11.]},
                      {"frames": 12, "max_channel_diff": 40, "max_fraction_over_24": .001})]}
         gate = flip_gates.programs_gate([report], [render])
         episode = gate["episodes"]["Plays format 8"]
         frames = [len(play["modes"]["off"]["per_frame"]["serialize_ms"]) for play in report["plays"]]
         self.assertEqual((episode["plays"], episode["frames"]), (2, sum(frames)))
         self.assertEqual(episode["plays_with_programs"], 1, "the ring's creation, not the square's move")
-        # The square's move records nothing, though under strokes its begin
-        # still decides and its frames still note revisions.
+        # The square's move records nothing, though under gpu its begin
+        # still makes its sources ready and its frames still note revisions.
         self.assertEqual((episode["recorded"]["plays"], episode["same_path"]["plays"]), (1, 1))
         self.assertEqual(episode["recorded"]["frames"] + episode["same_path"]["frames"], sum(frames))
         self.assertEqual([play["recorded"] for play in episode["per_play"]], [True, False])
@@ -1144,19 +1158,19 @@ class Programs(unittest.TestCase):
         # of the two plays' ratios; a group of one play is not balanced.
         totals = [play["totals"] for play in episode["per_play"]]
         self.assertAlmostEqual(episode["balanced"]["ratio"],
-                               ((totals[0]["strokes"] / totals[0]["off"]) * (totals[1]["strokes"] / totals[1]["off"]))
+                               ((totals[0]["gpu"] / totals[0]["off"]) * (totals[1]["gpu"] / totals[1]["off"]))
                                ** .5)
         self.assertEqual(episode["lower"], episode["balanced"]["ratio"] < 1)
         self.assertIsNone(episode["recorded"]["balanced"])
-        for mode in ("off", "strokes"):
+        for mode in ("off", "gpu"):
             total = sum(sum(flip_gates.play_python(play["modes"][mode])) for play in report["plays"])
             self.assertAlmostEqual(episode["per_frame_ms"][mode], total / sum(frames))
             self.assertAlmostEqual(episode["entries_ms"][mode], sum(
                 play["modes"][mode]["per_frame"]["serialize_ms"][0] for play in report["plays"]))
-        self.assertAlmostEqual(episode["ratio"], episode["per_frame_ms"]["strokes"] / episode["per_frame_ms"]["off"])
+        self.assertAlmostEqual(episode["ratio"], episode["per_frame_ms"]["gpu"] / episode["per_frame_ms"]["off"])
         native = gate["native_complete"]["Plays"]
         self.assertAlmostEqual(native["every_play"]["balanced"]["ratio"], (1.2 * 1.1) ** .5)
-        self.assertEqual(native["recorded"]["per_frame_ms"], {"off": 10., "strokes": 12.})
+        self.assertEqual(native["recorded"]["per_frame_ms"], {"off": 10., "gpu": 12.})
         self.assertAlmostEqual(native["same_path"]["ratio"], 1.1)
         self.assertEqual((gate["pixels"]["frames"], gate["pixels"]["worst"]["play"]), (30, 2))
         self.assertTrue(gate["pixels"]["passes"])
@@ -1168,7 +1182,7 @@ class Programs(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "run").mkdir()
-            (root / "run" / "report.json").write_text(json.dumps({"modes": ["off", "strokes"], "plays": [{"play": 1}]}))
+            (root / "run" / "report.json").write_text(json.dumps({"modes": ["off", "gpu"], "plays": [{"play": 1}]}))
             with self.assertRaisesRegex(SystemExit, "opened every play"):
                 flip_gates.main(["programs", "--plays", str(root / "run"), "--output", str(root / "out")])
 

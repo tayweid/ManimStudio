@@ -689,7 +689,13 @@ and to 1/255 on every case but the lagged write and draw-border-then-fill
 (`STROKE_TIPS`): there the curve's partial path ends mid-curve at
 sub-alphas where the partial kernel places the tip in float32, a pixel or
 two from the CPU's float64 one, 2/255 on one pixel and 12/255 on two (17
-under Phase B's `gpu`, whose kernel it is). The two cases where two
+under Phase B's `gpu`, whose kernel it is). (2026-12-24: it is not the
+kernel. A member's border phase begins with `set_data`, which flags its
+joint angles, so on that frame the CPU path reads them from the path already
+cut, and draws the tip wrong; the program has the uncut outline's. Kept, the
+pictures agree to 1/255. With Phase A in `tests/phase_a` these tests are
+`test_stroke_cases_match_the_cpu_path`, `test_stroke_cases_match_phase_a`
+and `test_paths_without_fill_match_phase_a`.) The two cases where two
 animations write one member are exact, and fail (185 and 195/255) without
 the revision rule. `LibraryAnimations.test_a_second_writer_keeps_the_cpu_path`:
 five such plays (a fill or a fade with a creation, either order; a move
@@ -2411,7 +2417,9 @@ flip.
 **B5.4 The flips.** B2 nets first (independent of B1; pixel gate on
 PriceDiscovery); then B1 patches; then B3 gpu programs; each on its gate,
 each reversible from the selector, Phase A always selectable. Measured
-2026-09-28: "The flips" above.
+2026-09-28: "The flips" above. *2026-12-24:* all three are the default
+(2026-10-07), and Phase A is the tests' (`tests/phase_a`), no longer
+selectable.
 
 **B5.5 One dispatch for a frame's nets.** Each driver decides a net's
 steps and keys its evaluation on them, and evaluates a frame's changed

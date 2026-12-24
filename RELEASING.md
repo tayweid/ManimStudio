@@ -43,13 +43,11 @@ A release is two files:
 | `manimcanvas-X-py3-none-any.whl` | Every installer, on every platform, and browser Python. No compiled code. |
 | `manimcanvas-X.tar.gz` | The source. Building it compiles nothing. |
 
-The default renderer fills on the GPU, so `manimcanvas[studio]` animates on any
-platform `wgpu` supports. Phase A's fill meshes and the CPU border
-generator, the references the tests compare it with, need the Lyon helper,
-a C library loaded through ctypes. It is not shipped (2026-12-19):
-`python tools/lyon_fill/build.py` builds it into `tests/lyon/` for a
-checkout's tests and benchmarks, and an installed copy asked for a mesh
-(`MANIMS_FILL=meshes`, the Phase A selection) says so and draws nothing.
+The renderer fills on the GPU, so `manimcanvas[studio]` animates on any
+platform `wgpu` supports. Phase A, the mesh renderer the tests compare it
+with, is under `tests/phase_a` and is not in the wheel. It needs the Lyon
+helper, a C library `python tools/lyon_fill/build.py` builds into
+`tests/lyon/` for a checkout's tests and benchmarks.
 
 [Browser Python](https://micropip.pyodide.org/en/stable/project/api.html)
 installs the universal wheel. `quickjs-ng`, which runs the bundled MathJax
@@ -57,6 +55,18 @@ for equations on desktop Python, has no WebAssembly wheel, so the
 dependency is skipped there (`sys_platform != 'emscripten'`) and the same
 MathJax runs in the JavaScript engine Pyodide itself runs in. The SVG is
 the same.
+
+## Compare the pictures
+
+CI holds the bytes and the arithmetic; the tests that draw with a GPU and
+compare the pictures with Phase A's, the frozen GL references' and the true
+surfaces' run only where they are asked for. Run the whole suite with them on
+a Mac before a release (about 13 minutes):
+
+```sh
+python tools/lyon_fill/build.py           # once per checkout; Rust 1.97.0
+MANIMS_TEST_GPU=1 uv run python -m unittest discover -s tests -t .
+```
 
 ## Build the packages locally
 
@@ -72,7 +82,7 @@ uv build --out-dir dist/packages          # the source and the wheel
 The wheel check holds the wheel to its files and to carrying nothing
 compiled, the dependencies and extras to what installers will resolve, and
 ManimPango and QuickJS to the app's lock; `--load-wgpu` draws from the
-extracted wheel and has a mesh fill name the helper it lacks.
+extracted wheel.
 
 Smoke-test the artifacts outside the checkout. pip resolves the
 remaining dependencies.

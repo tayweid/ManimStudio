@@ -3,7 +3,7 @@ turns replay by replay.
 
     python -m benchmarks.play_frames \\
         --scene /abs/path/Blocks/B2_Supply/03_Code.py EpisodeB2 --plays 1 14 15 22 279 \\
-        --modes off strokes --replays 6 --format 8 --output /private/tmp/plays-b2
+        --modes off gpu --replays 6 --format 8 --output /private/tmp/plays-b2
 
 --every-play in place of --plays measures every checkpoint that saved a
 play (B5.4's programs gate, benchmarks/flip_gates.py programs).
@@ -14,16 +14,18 @@ mode cannot rotate frame by frame: an animation decides at its begin
 whether it records programs (manimcanvas/utils/programs.py), so a play is drawn
 under one mode from its first frame to its last. Here each replay of a
 play runs under one mode, the modes taking turns replay by replay (off,
-strokes, off, strokes, ...), each through a GeometryCache of its own kept
+gpu, off, gpu, ...), each through a GeometryCache of its own kept
 across its replays as a viewer's is, and every frame of the play is
 measured (docs/phase_b4_plan.md, B5.3). The mode that opens a play
 alternates play by play (the first play measured opens with the first
 mode, the second with the second, ...; report.json's opened_by): the
 first replay of a play is the first to run it after the play before, and
 a reduction that splits the plays by their opener cancels what that turn
-costs or saves (benchmarks/flip_gates.py programs). Phase A, the retained
-frame on, the patch fill's records packed: ENVIRONMENT, whatever the
-caller's environment says of those switches.
+costs or saves (benchmarks/flip_gates.py programs). The default stack, the
+retained frame on, the surfaces as nets and each path sent as its rows:
+ENVIRONMENT, whatever the caller's environment says of those switches. Runs
+archived before 2026-12-24 are Phase A's, under the mode "strokes" (paths
+without fill as programs over its meshes), which left the package with it.
 
 Per frame: serialize_scene's milliseconds, the message's bytes and the
 scene's own Python since the frame before (the interpolation and the
@@ -70,12 +72,10 @@ import numpy as np
 from benchmarks.browser_frames import HARNESS, replay_rounds, write_stream
 from benchmarks.episode_frames import ROOT, git_state, load_episode, play_frame_count, replay_play, show_frame
 
-# What every replay runs under, the mode aside: Phase A as the B5.3 gate
-# measures it.
-ENVIRONMENT = {"MANIMS_FILL": "meshes", "MANIMS_SURFACE": "grids", "MANIMS_BORDER_GENERATOR": "gpu",
-               "MANIMS_PATCH_SOURCE": "records", "MANIMS_RETAINED_FRAME": "1"}
+# What every replay runs under, the mode aside: the stack as it ships.
+ENVIRONMENT = {"MANIMS_SURFACE": "nets", "MANIMS_PATCH_SOURCE": "rows", "MANIMS_RETAINED_FRAME": "1"}
 # Switches that change what a frame costs and are not the run's to set.
-CLEARED = ("MANIMS_VERIFY_LEDGER", "MANIMS_RENDER_CACHE")
+CLEARED = ("MANIMS_VERIFY_LEDGER", "MANIMS_RENDER_CACHE", "MANIMS_NET_RUNS")
 # The columns reduced per mode, in the table's order.
 COLUMNS = ("serialize_ms", "render_ms", "complete_ms", "gpu_total_ms", "scene_ms", "wire_bytes")
 # The browser replay's columns reduced per stream.
@@ -301,7 +301,7 @@ def main(argv=None):
                         help="the checkpoints the plays saved (a checkpoint with a run_time)")
     chosen.add_argument("--every-play", action="store_true",
                         help="every checkpoint that saved a play, in order")
-    parser.add_argument("--modes", nargs="+", default=["off", "strokes"], help="MANIMS_PROGRAMS values, in turn")
+    parser.add_argument("--modes", nargs="+", default=["off", "gpu"], help="MANIMS_PROGRAMS values, in turn")
     parser.add_argument("--replays", type=int, default=6, help="replays of each play under each mode")
     parser.add_argument("--format", type=int, choices=(7, 8), default=8,
                         help="serialize the format 8 stream a negotiated page is sent, or format 7 full frames")

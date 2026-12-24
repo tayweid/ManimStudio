@@ -366,8 +366,8 @@
   /* The renderer's dropdown is off (Taylor, 2026-10-17: "it's been
      working fine so far and i don't need the dropdown"): the engine's
      default draws, as it did. The select stays in the page, hidden, as
-     the hook the renderer selection and its tests drive (Phase A and
-     Original 2D are kept for comparisons); taking `hidden` off the pod
+     the hook the renderer selection and its tests drive (Phase B forced
+     and Original 2D are kept for comparisons); taking `hidden` off the pod
      brings it back. Its warning stands on its own at the bar's right
      end, seen only when there is something to say. */
   #renderer-pod[hidden] { display: none; }
@@ -668,7 +668,6 @@
     <span id="renderer-pod" class="tool-group" title="The scene is rendered in this browser with WebGPU" hidden>
       <select id="renderer-select" aria-label="Scene renderer" disabled>
         <option value="triangles" selected>Default</option>
-        <option value="phase_a">Phase A</option>
         <option value="phase_b" title="Fills as patches sent as their paths' rows, surfaces as nets, animations as GPU programs">Phase B</option>
         <option value="winding">Original 2D</option>
       </select>
@@ -1054,14 +1053,12 @@ async function handleFrame(blob) {
 const glWarn = document.getElementById("glwarn");
 const rendererSelect = document.getElementById("renderer-select");
 const rendererOrigin = crypto.randomUUID();
-// Default, Phase A and Phase B are one driver fed three stacks by the
-// engine: the defaults, Phase A forced and the whole Phase B stack forced
-// (patch fills sent as their paths' rows, which the driver finalizes; net
-// surfaces; GPU programs; docs/phase_b4_plan.md B5.6); the frames say which
-// selection produced them, so a switch drops the other's frames as usual
-// (renderer_selection.js has the one exception, Phase A's).
+// Default and Phase B are one driver fed by the engine: what the defaults
+// select, and the whole Phase B stack forced (docs/phase_b4_plan.md B5.6);
+// the frames say which selection produced them, so a switch drops the
+// other's frames.
 const rendererSession = new ManimsRendererSelection(canvas, {
-  triangles: ManimsWGPU, phase_a: ManimsWGPU, phase_b: ManimsWGPU, winding: ManimsWindingWGPU,
+  triangles: ManimsWGPU, phase_b: ManimsWGPU, winding: ManimsWindingWGPU,
 });
 for (const driver of Object.values(rendererSession.drivers)) {
   driver.onCacheMiss = () => send({ type: "geometry_reset" });

@@ -37,8 +37,8 @@ class Camera(object):
         n_channels: int = 4,
         pixel_array_dtype: type = np.uint8,
         light_source_position: Vect3 = np.array([-10, 10, 10]),
-        # Retained compatibility metadata. Phase A selects its shared quality
-        # policy independently; the Original 2D viewer still uses this value.
+        # Retained compatibility metadata. The triangle renderer selects its
+        # quality policy independently; Original 2D still uses this value.
         samples: int = 0,
     ):
         self.background_image = background_image

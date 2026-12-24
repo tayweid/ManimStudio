@@ -592,7 +592,7 @@ class WebViewerE2E(_ViewerHarness, unittest.TestCase):
             self.assertEqual(header["renderer"], "triangles")
             # A client that announced no format is sent format 7 full frames.
             self.assertEqual(header["format_version"], FULL_FRAME_FORMAT_VERSION)
-            spans = []
+            spans, pipelines = [], set()
 
             def span(offset, size, label):
                 self.assertIs(type(offset), int, label)
@@ -608,41 +608,34 @@ class WebViewerE2E(_ViewerHarness, unittest.TestCase):
                 # its first snapshot must define every referenced resource.
                 self.assertFalse(batch.get("cached"), "initial snapshot reused unknown geometry")
                 fill_count = batch.get("fill_num_verts", batch["num_verts"])
-                # The Default draws Phase B since 2026-10-07: a patch (and a
-                # stroke) names its path's rows and paint in program_data,
-                # a patch its object records in object_data; a mesh batch
-                # carries its fill and border strips as below.
-                for key in (*batch.get("rows", ()), *batch.get("row_paints", ())):
-                    self.assertIn(key, header["program_data"])
+                pipelines.add(batch["pipeline"])
+                # A patch and a stroke name their paths' rows and paints:
+                # nine float32 columns a row, and one paint or one a row.
+                self.assertEqual(len(batch.get("rows", ())), len(batch.get("row_paints", ())))
+                for key, paint in zip(batch.get("rows", ()), batch.get("row_paints", ())):
+                    rows, odd = divmod(header["program_data"][key]["nbytes"], 36)
+                    self.assertEqual((odd, rows % 2), (0, 1), "two rows a curve and the last point")
+                    self.assertIn(header["program_data"][paint]["nbytes"], (32, 32 * rows))
                 if batch["pipeline"] == "patch":
-                    self.assertIn(batch["objects"]["hash"], header["object_data"])
-                    self.assertGreater(batch["border"]["num_curves"], 0)
-                elif "border" in batch:
-                    border = batch["border"]
+                    # No vertex travels: the driver makes the fill and the
+                    # border strips of each object from its rows.
+                    border, objects, layout = batch["border"], batch["objects"], batch["border"]["layout"]
                     self.assertGreater(border["num_curves"], 0)
-                    self.assertEqual(batch["stride"], 40)
+                    self.assertEqual((batch["stride"], fill_count, batch["index_count"]), (40, 0, 0))
                     capacity = border["capacity"]
                     self.assertIn(capacity, range(4, 65, 2))
-                    self.assertEqual(batch["num_verts"], fill_count + capacity * border["num_curves"])
-                    self.assertTrue(batch["indexed"])
-                    # Only fill indices travel; each object's strip pattern is
-                    # the driver's to build from the run layout.
-                    self.assertEqual(batch["count"], batch["index_count"]
-                                     + 6 * (capacity // 2 - 1) * border["num_curves"])
-                    self.assertEqual(sum(part[0] for part in border["layout"]), batch["index_count"])
-                    self.assertEqual(sum(part[1] for part in border["layout"]), fill_count)
-                    self.assertEqual(sum(part[2] for part in border["layout"]), border["num_curves"])
-                    self.assertIn(border["hash"], header["border_data"])
-                    self.assertEqual(header["border_data"][border["hash"]]["nbytes"],
-                                     176 * border["num_curves"])
-                span(batch["offset"], fill_count * batch["stride"], "uploaded fill/primitive vertices")
-                if batch.get("indexed"):
-                    span(batch["index_offset"], batch["index_count"] * 4, "triangle indices")
-                    indices = np.frombuffer(vertex_bytes, dtype="<u4", count=batch["index_count"],
-                                            offset=batch["index_offset"])
-                    self.assertTrue(np.all(indices < batch["num_verts"]))
-                    if "border" in batch:
-                        self.assertTrue(np.all(indices < fill_count), "wire indices address only the fills")
+                    self.assertEqual(batch["num_verts"], capacity * border["num_curves"])
+                    # The cover: six vertices a curve, and the strip of each
+                    # curve of a bordered object.
+                    self.assertEqual(batch["count"], sum(curves * (6 + bordered * 6 * (capacity // 2 - 1))
+                                                         for curves, bordered, _ in layout))
+                    self.assertEqual(sum(part[0] for part in layout), border["num_curves"])
+                    self.assertEqual((objects["count"], len(batch["rows"])), (len(layout), len(layout)))
+                    self.assertEqual(header["object_data"][objects["hash"]]["nbytes"], 32 * len(layout))
+                    for (curves, _, _), key in zip(layout, batch["rows"]):
+                        self.assertEqual(2 * curves + 1, header["program_data"][key]["nbytes"] // 36)
+                self.assertFalse(batch["indexed"], "neither patches nor strokes have an index")
+                span(batch["offset"], fill_count * batch["stride"], "uploaded primitive vertices")
                 if "paint_hash" in batch:
                     self.assertIn(batch["paint_hash"], header["paint_data"])
                 for key in batch.get("textures", {}).values():
@@ -658,9 +651,11 @@ class WebViewerE2E(_ViewerHarness, unittest.TestCase):
                                                      offset=info["offset"])
                         self.assertTrue(np.isfinite(coefficients).all(), table)
 
+            self.assertIn("patch", pipelines, "the text's fills")
+            self.assertEqual(header["border_data"], {}, "rows are sent in place of curve records")
             # Every byte belongs to one declared section. This detects missing
             # definitions, overlap, gaps and accidental transmission of the
-            # border vertices that format 5 generates only on the GPU.
+            # vertices only the GPU makes.
             end = 0
             for offset, size, label in sorted(spans):
                 self.assertEqual(offset, end, f"gap or overlap before {label}")
@@ -1464,7 +1459,7 @@ class RendererDemo(Scene):
 
         with self._connect() as ws:
             self._collect(ws, .2)
-            for mode in ("triangles", "winding", "triangles"):
+            for mode in ("triangles", "winding", "phase_b", "triangles"):
                 ws.send(json.dumps({"type": "mode", "geometry": True, "renderer": mode}))
                 header, state = None, None
                 deadline = time.monotonic() + MESSAGE_TIMEOUT
@@ -1566,23 +1561,25 @@ class StreamDemo(Scene):
             switched = frames[0][0]
             self.assertEqual(switched["renderer"], "phase_b")
             self.assertFull(switched, epoch_after=delta["epoch"])
-            # Phase A forced: a full frame of a new epoch, stamped as the
-            # bytes Phase A always wrote ("triangles"). Its meshes need the
-            # Lyon helper, which only a checkout that built it has.
-            forced = switched
-            if os.environ.get("MANIMS_LYON_LIBRARY"):
-                ws.send(json.dumps({**self.NEGOTIATED, "renderer": "phase_a"}))
-                frames = self.geometry(ws, 1.2)
-                self.assertEqual(len(frames), 1)
-                forced = frames[0][0]
-                self.assertEqual(forced["renderer"], "triangles")
-                self.assertFull(forced, epoch_after=switched["epoch"])
+            # A name the engine does not know, as Phase A's is (it is the
+            # tests', tests/phase_a): no frame, no answer, no other state.
+            ws.send(json.dumps({**self.NEGOTIATED, "renderer": "phase_a", "renderer_origin": "tab",
+                                "renderer_request": 1}))
+            self.assertEqual(self._collect(ws, 1), ([], []))
+            # Back to the default: a full frame of a new epoch, its own.
+            ws.send(json.dumps({**self.NEGOTIATED, "renderer": "triangles"}))
+            frames = self.geometry(ws, 1.2)
+            self.assertEqual(len(frames), 1)
+            default = frames[0][0]
+            self.assertEqual(default["renderer"], "triangles")
+            self.assertFull(default, epoch_after=switched["epoch"])
             # A client's geometry_reset: a full frame, every batch sent whole.
             ws.send(json.dumps({"type": "geometry_reset"}))
             frames = self.geometry(ws, 1)
             self.assertEqual(len(frames), 1)
             reset = frames[0][0]
-            self.assertFull(reset, epoch_after=forced["epoch"])
+            self.assertEqual(reset["renderer"], "triangles")
+            self.assertFull(reset, epoch_after=default["epoch"])
             self.assertFalse(any(batch.get("cached") for batch in reset["batches"]))
 
     def test_a_tab_that_has_not_negotiated_has_both_sent_full_frames(self):

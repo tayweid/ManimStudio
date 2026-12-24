@@ -6,9 +6,9 @@ import numpy as np
 
 from benchmarks.analytic_geometry import PATCH_DTYPE
 from benchmarks.analytic_scene import AnalyticMeshCache, prepare_analytic_frame
-from benchmarks.triangle_scene import TriangleMeshCache, UnsupportedPrototype, prepare_triangle_frame
 from manimcanvas.mobject.geometry import Circle
 from manimcanvas.mobject.types.vectorized_mobject import VMobject
+from tests.phase_a.triangle_scene import TriangleMeshCache, UnsupportedPrototype, prepare_triangle_frame
 from tests.renderer_fixtures import build_scene, get_fixture
 
 

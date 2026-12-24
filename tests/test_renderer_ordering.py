@@ -5,11 +5,11 @@ import unittest
 
 import numpy as np
 
-from manimcanvas import Scene, Square, VGroup
-from manimcanvas.web.geometry import GeometryCache, parse_geometry_message
-from manimcanvas.web.triangle_geometry import LyonFillTessellator
+from manimcanvas import Group, Scene, Square, VGroup
+from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
 from manimcanvas.web.triangle_scene import prepare_triangle_frame
 from manimcanvas.web.winding_geometry import serialize_scene as serialize_original
+from tests.renderer_fixtures import build_scene
 
 
 def authored_bytes(objects):
@@ -26,13 +26,13 @@ def shape(marker, z, fixed=False, depth=False):
     if depth:
         obj.apply_depth_test()
     # Distinct, permissive clipping planes make each ordered operation
-    # identifiable without depending on tessellator vertex/index order.
+    # identifiable without depending on the vertices it draws.
     obj.uniforms["clip_plane"] = (0., 0., 0., float(marker))
     return obj
 
 
 class RendererOrdering(unittest.TestCase):
-    def test_original_wire_and_phase_a_keep_their_declared_order(self):
+    def test_original_and_default_wire_keep_their_declared_order(self):
         scene = Scene(window=None, camera_config={"resolution": (64, 36)})
         self.addCleanup(scene.camera.release)
         world_low = shape(1, -20)
@@ -44,13 +44,16 @@ class RendererOrdering(unittest.TestCase):
         scene.add(*objects)
         before = authored_bytes(objects)
         original, _ = parse_geometry_message(serialize_original(scene, GeometryCache()))
-        triangles = prepare_triangle_frame(scene, LyonFillTessellator(), coalesce=False)
+        default, _ = parse_geometry_message(serialize_scene(scene, GeometryCache(), renderer="triangles"))
+        triangles = prepare_triangle_frame(scene, coalesce=False)
         self.assertEqual([batch["uniforms"]["clip_plane"][3] for batch in original["batches"]],
                          [1, 3, 4, 5, 2])
+        self.assertEqual([batch["uniforms"]["clip_plane"][3] for batch in default["batches"]],
+                         [1, 2, 3, 4, 5])
         self.assertEqual([draw.uniforms["clip_plane"][3] for draw in triangles.draws],
                          [1, 2, 3, 4, 5])
         self.assertEqual([draw.pipeline for draw in triangles.draws],
-                         ["surface", "surface_depth", "surface", "surface", "surface"])
+                         ["patch", "patch_depth", "patch", "patch", "patch"])
         self.assertEqual(authored_bytes(objects), before)
 
     def test_partition_is_by_top_level_group_not_individual_family_member(self):
@@ -61,7 +64,7 @@ class RendererOrdering(unittest.TestCase):
         family = VGroup(shape(1, 0), shape(2, 100, fixed=True))
         later_world = shape(3, 1)
         scene.add(family, later_world)
-        frame = prepare_triangle_frame(scene, LyonFillTessellator(), coalesce=False)
+        frame = prepare_triangle_frame(scene, coalesce=False)
         self.assertEqual([draw.uniforms["clip_plane"][3] for draw in frame.draws], [1, 2, 3])
 
     def test_compatible_families_rejoin_after_partition_as_at_the_cutover(self):
@@ -75,13 +78,30 @@ class RendererOrdering(unittest.TestCase):
         for group in (high, low):
             group.uniforms = dict(group.uniforms, clip_plane=(0., 0., 0., 0.))
         scene.add(high, overlay, low)
-        frame = prepare_triangle_frame(scene, LyonFillTessellator(), coalesce=False)
+        frame = prepare_triangle_frame(scene, coalesce=False)
         self.assertEqual([draw.uniforms["clip_plane"][3] for draw in frame.draws], [2, 1, 3])
         # Original retains the pre-cutover browser grouping and local family
         # sort. No globally flattened child z-index policy is introduced.
         original, _ = parse_geometry_message(serialize_original(scene, GeometryCache()))
         self.assertEqual([batch["uniforms"]["clip_plane"][3] for batch in original["batches"]],
                          [1, 3, 2])
+
+    def test_groups_without_a_batch_key_are_families_of_their_own(self):
+        # Only the groups a Scene batched carry the key by which two halves
+        # of one family find each other.
+        scene = build_scene()
+        scene.render_groups = [Group(shape(1, 100), shape(2, 0)), Group(shape(3, 50))]
+        frame = prepare_triangle_frame(scene, coalesce=False)
+        self.assertEqual([draw.uniforms["clip_plane"][3] for draw in frame.draws], [2, 1, 3])
+
+    def test_a_camera_frame_in_the_scene_is_not_drawn(self):
+        scene = Scene(window=None, camera_config={"resolution": (64, 36)})
+        self.addCleanup(scene.camera.release)
+        scene.add(scene.camera.frame, shape(1, 0))
+        self.assertIn(scene.camera.frame, [mob for group in scene.render_groups
+                                           for mob in group.family_members_with_points()])
+        frame = prepare_triangle_frame(scene)
+        self.assertEqual([draw.uniforms["clip_plane"][3] for draw in frame.draws], [1])
 
 
 @unittest.skipUnless(os.environ.get("MANIMS_TEST_GPU") == "1", "real GPU check not requested")

@@ -76,10 +76,9 @@ builds it for the tests (Rust 1.97.0 through [rustup](https://rustup.rs/)),
 and nothing else uses it.
 
 One WebGPU renderer draws the browser viewer, movies and checkpoint
-images: fills, borders and surfaces are generated on the GPU (Phase B, the
-default since October 2026). Phase A, the mesh renderer it replaced, is
-kept as the test suite's comparison reference and is not shipped.
-See the [renderer contract and validation](docs/unified_triangle_renderer_phase_a.md).
+images: fills, borders and surfaces are generated on the GPU, from the
+curves themselves. The mesh renderer before it is the test suite's, to
+compare with ([its record](docs/unified_triangle_renderer_phase_a.md)).
 
 From a checkout, for development:
 
@@ -89,11 +88,11 @@ cd ManimStudio
 uv sync
 ```
 
-`uv sync` creates `.venv` with a Python uv manages, builds the helper, and
-installs ManimStudio editable with its development group, so an edit takes
-effect the next time you run a scene (`uv run manimcanvas scene.py Demo`). The
-development group includes moderngl and PyOpenGL for the frozen GL
-references under `tests/`; the package itself has no GL. To try ManimStudio in some other environment, `uv pip install
+`uv sync` creates `.venv` with a Python uv manages and installs ManimStudio
+editable with its development group, so an edit takes effect the next time
+you run a scene (`uv run manimcanvas scene.py Demo`). The development group
+includes moderngl and PyOpenGL for the frozen GL references under `tests/`;
+the package itself has no GL. To try ManimStudio in some other environment, `uv pip install
 "manimcanvas @ git+https://github.com/tayweid/ManimStudio.git"` into it.
 
 ## Usage
@@ -198,10 +197,9 @@ npm run install:local   # to install the checkout's build as the app
 `npm run app` runs the shell on the checkout and installs nothing, and
 `npm run app:smoke` launches it on a scene in a throwaway folder and
 checks it. `npm run install:local` (`app/install-local.mjs`) does on this
-Mac what the deploy does on GitHub's, with no push: it builds the Lyon
-helper into the package (`uv sync`), packages ManimStudio.app for this
-Mac's processor into a site folder of its own under the temp folder, and
-installs it from there with the install line into Applications, Electron
+Mac what the deploy does on GitHub's, with no push: it packages
+ManimStudio.app for this Mac's processor into a site folder of its own
+under the temp folder, and installs it from there with the install line into Applications, Electron
 shared with another Claerbout app when one has the same version; quit
 ManimStudio first, since the install line never replaces an open app, and
 `npm run install:local -- path/to/ManimStudio.app` puts it anywhere else.
@@ -278,10 +276,11 @@ source and replays only what changed.
 
 Source mobjects live in 3D. Ordinary scenes use painter order; `ThreeDScene`
 uses depth-tested triangles. Both use the same WebGPU shaders, with 4× MSAA
-at twice the final resolution and a shared downsample. Python still updates
-points and generates fill meshes on the CPU; moving that work onto the GPU
-is Phase B. A nonplanar filled outline needs a defined `Surface` or
-`VMobject3D`, since a closed 3D contour alone has no unique interior.
+at twice the final resolution and a shared downsample. Python updates the
+points and sends them; the GPU fills the curves, evaluates surfaces at the
+screen's density and runs the animations it can. A nonplanar filled outline
+needs a defined `Surface` or `VMobject3D`, since a closed 3D contour alone
+has no unique interior.
 
 ## Status
 

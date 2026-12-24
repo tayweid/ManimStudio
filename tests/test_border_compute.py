@@ -7,8 +7,11 @@ import unittest
 
 import numpy as np
 
-from manimcanvas.web.border_geometry import _border_density, border_step_counts, emit_border_triangles
+from manimcanvas.mobject.geometry import Annulus, Circle, Square
+from manimcanvas.web.border_geometry import BorderSource, _border_density
 from manimcanvas.web.geometry import SURFACE_DTYPE
+from manimcanvas.web.gpu_border_geometry import pack_source
+from tests.phase_a.border_geometry import border_step_counts, emit_border_triangles
 from tests.test_border_geometry import DTYPE, UNIFORMS, segment
 
 
@@ -47,6 +50,27 @@ class BorderComputeLayout(unittest.TestCase):
         self.assertEqual(indices.size, 186)
         self.assertEqual(indices.max(), 63)
         np.testing.assert_array_equal(indices[:2], [[0, 1, 2], [1, 2, 3]])
+
+    def test_the_engine_packs_the_records_the_shader_is_checked_on(self):
+        # The pixel tests below dispatch source_records' words, so they stand
+        # for the engine only if pack_source writes the same ones. A row's own
+        # fill colour is not among them: the shader reads the path's one
+        # colour, words 40 to 43.
+        colours = [row + word for row in (0, 12, 24) for word in (3, 4, 5, 6)] + [40, 41, 42, 43]
+        read = np.setdiff1d(np.arange(44), colours)
+        partly_bordered = Square(fill_opacity=.5, fill_border_width=4)
+        partly_bordered.data["fill_border_width"][:3] = 0
+        partly_hidden = Circle(fill_opacity=.5, fill_border_width=2)
+        partly_hidden.data["fill_rgba"][:3, 3] = 0
+        for name, path, plain in (("circle", Circle(fill_opacity=.5, fill_border_width=4), 0),
+                                  ("two contours", Annulus(fill_opacity=1, fill_border_width=1), 1),
+                                  ("partly bordered", partly_bordered, 1), ("partly hidden", partly_hidden, 1)):
+            with self.subTest(path=name):
+                expected = source_records(path.get_shader_data())
+                packed = pack_source(BorderSource.read(path), (.1, .2, .3, .4))
+                np.testing.assert_array_equal(packed[:, read], expected[:, read])
+                np.testing.assert_array_equal(packed[:, 40:44], np.tile(np.float32((.1, .2, .3, .4)), (len(packed), 1)))
+                self.assertEqual(int(np.sum(packed[:, 37] == 0)), plain, "curves without a border")
 
 
 @unittest.skipUnless(os.environ.get("MANIMS_TEST_GPU") == "1", "GPU border oracle not requested")
@@ -177,9 +201,10 @@ class BorderComputePixels(unittest.TestCase):
         data["joint_angle"][[0, 2], 0] = [.7, -.7]
         for camera in ((10, 0, 0), (1, 0, 0), (10, .001, .001), (0, 10, 10)):
             for fixed in (0, .5, 1):
-                with self.subTest(camera=camera, fixed=fixed):
-                    self.check_emission(data, dict(UNIFORMS, flat_stroke=0,
-                        is_fixed_in_frame=fixed, camera_position=camera), normal_offset=False)
+                for joint in (0, 1):  # Only with no joint does the turn of a strip seen end on show.
+                    with self.subTest(camera=camera, fixed=fixed, joint=joint):
+                        self.check_emission(data, dict(UNIFORMS, flat_stroke=0, joint_type=joint,
+                            is_fixed_in_frame=fixed, camera_position=camera), normal_offset=False)
 
     def test_retained_density_rounds_ties_even_and_caps_subdivision(self):
         data = segment(points=((0, 0, 0), (1, 0, 0), (0, 2, 0)))

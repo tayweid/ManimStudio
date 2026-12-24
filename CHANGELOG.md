@@ -26,9 +26,12 @@ interfaces may still change before the first public release.
 
 - The Lyon mesh helper is no longer shipped, and with it the platform
   wheel and the Rust build: `manimcanvas` is one wheel for every platform and
-  installs from source with no toolchain. Phase A (`MANIMS_FILL=meshes`,
-  `MANIMS_BORDER_GENERATOR=cpu`) is now the test suite's reference only;
-  `python tools/lyon_fill/build.py` builds its helper in a checkout.
+  installs from source with no toolchain.
+- Phase A, the mesh renderer, has left the package for the test suite, which
+  compares pictures with it. What the renderer draws is unchanged, and
+  recordings made with Phase A still play. Gone with it are `MANIMS_FILL`,
+  `MANIMS_BORDER_GENERATOR`, `MANIMS_PROGRAMS=strokes` and the renderer name
+  `phase_a`.
 - The OpenGL reference renderer is gone from the package: `NativeGLCamera`,
   `NativeGLThreeDCamera`, `ShaderWrapper`, the GLSL shaders and the `gl`
   extra. Everything draws with WebGPU. Install with `uv sync` (no
@@ -166,6 +169,12 @@ interfaces may still change before the first public release.
 
 ### Shared renderer
 
+- **Phase B is the renderer** (the default since 2026-10-07) in the viewer,
+  `--render` movies, checkpoint stills and `--export`: fills drawn from their
+  own curves, surfaces as smooth nets, and plays run as GPU programs where
+  they can be. The entries below are the way there, newest first, and measure
+  against Phase A, which was the default until then and is now the test
+  suite's.
 - A frame that changes nothing costs the viewer's Python less, on every
   renderer (docs/phase_b4_plan.md, "Phase B as the default", B5.10): when
   every object on screen is kept and the camera has not moved (a still
@@ -175,7 +184,7 @@ interfaces may still change before the first public release.
   What is sent is unchanged, byte for byte. EpisodeB2's ticks at 3.i
   cost 0.82 ms where they cost 1.06 (Phase A) and 0.84 where they cost
   1.32 (Phase B).
-- **Phase B was measured as the Default and stays a selection.** Taylor's
+- **Phase B was measured as the Default** a week before it became it. Taylor's
   condition for making it the Default for testing was that it be nowhere
   dramatically slower and faster in most situations, the page's and the
   GPU's costs measured in a real browser (Chrome's WebGPU) rather than
@@ -206,8 +215,8 @@ interfaces may still change before the first public release.
 - **3D surfaces are smooth by default** (docs/phase_b4_plan.md, "The
   flips", B5.9): the Default renderer, `--render` movies, checkpoint stills
   and `--export` draw a `Surface` as its Bézier net, evaluated by the GPU
-  at screen density, so a sphere shows no facets at any zoom. The **Phase
-  A** selection and `MANIML_SURFACE=grids` keep the faceted CPU grids.
+  at screen density, so a sphere shows no facets at any zoom.
+  `MANIMS_SURFACE=grids` keeps the faceted CPU grids.
   Measured against the true surface (supersampled), nets are as accurate
   as grids or more on every scene and fixture the gate draws: on 480 small
   spheres 0.67% of the frame is visibly off against grids' 1.38%. Frames
@@ -218,8 +227,8 @@ interfaces may still change before the first public release.
   `always_sort_to_camera` no longer reorder a surface on the Default: a net
   is drawn in the order of its patches (a translucent sphere and torus
   sorted to the camera draw as they do unsorted, 1.5% of the frame
-  otherwise than grids drew them). Sorting still works under **Phase A**
-  and `MANIML_SURFACE=grids`.
+  otherwise than grids drew them). Sorting still works under
+  `MANIMS_SURFACE=grids`.
 - Surfaces drawn as Bézier nets (the **Phase B** selection, or
   `MANIML_SURFACE=nets`) are cheaper to redraw (docs/phase_b4_plan.md,
   "The flips", B5.7): each net draws only the triangles of the steps it is
@@ -273,20 +282,12 @@ interfaces may still change before the first public release.
   native driver draws the frame; the page's GPU pays less). It also found
   that the Phase B selection's GPU programs drew one of PriceDiscovery's
   fading plays wrong (rays drawn opaque in another line's colour, 2% of the
-  pixels), as measured before a fix now in progress; the Default and Phase
-  A are unaffected.
-- The viewer's **Scene renderer** selector offers **Default**, **Phase A**,
-  **Phase B** and **Original 2D** (docs/phase_b4_plan.md, "The flips").
-  Default is the default stack, whatever the generators' defaults are and
-  what `MANIML_FILL`, `MANIML_SURFACE` and `MANIML_PROGRAMS` say, and it is
-  what `--render`, checkpoint stills and `--export` draw; Phase A and
-  Phase B force the two ends whatever the defaults or the environment say,
-  so Phase A stays selectable whichever way a default goes. `MANIML_RENDERER`
-  and the viewer take the names `triangles` (the default), `phase_a`,
-  `phase_b` and `winding`. Phase A's frames are byte for byte what Phase A
-  always sent, and the serializer's golden digests pin Phase A and Phase B
-  by these forced names, so a default that flips moves none of them.
-  The three flips were then measured against their gates (2026-09-28) and
+  pixels), fixed since.
+- `MANIMS_RENDERER` takes the names `triangles` (the default, with what
+  `MANIMS_SURFACE` and `MANIMS_PROGRAMS` say), `phase_b` (the whole stack
+  whatever they say) and `winding` (Original 2D), as the viewer's hidden
+  **Scene renderer** selector does (docs/phase_b4_plan.md, "The flips").
+  The three flips to Phase B were measured against their gates (2026-09-28) and
   none passed, so the defaults are unchanged: surfaces as nets match the
   grids' pixels but cost 23-34% more of the page's complete frame on camera
   moves (13-33% with the GPU timed without per-pass timestamps, which
@@ -341,9 +342,9 @@ interfaces may still change before the first public release.
   `RenderCacheStale` naming the object and what moved (or, where the
   retained frame judged a moved revision or a camera move harmless, naming
   its own rule), and `MANIML_RENDER_CACHE=bytes` keeps nothing.
-  `benchmarks/episode_frames.py` measures it as the variant `retained`; the
-  other harnesses (`gpu_borders`, `paint_retention`, `generated_output`)
-  keep measuring the whole-frame path unless told otherwise.
+  `benchmarks/episode_frames.py` and `benchmarks/gpu_borders.py` measure it
+  as the variant `retained`; `paint_retention` and `generated_output` measure
+  the whole-frame path.
 - The serializer's bytes are pinned. `tests/test_retained_frame.py` asserts
   blake2b digests of every frame's message over the renderer fixtures,
   scripted synthetic sequences (among them a real `Scene`'s render groups,
@@ -366,16 +367,14 @@ interfaces may still change before the first public release.
   new `benchmarks/episode_frames.py` measures the renderers on frames of a
   real course episode (`--tick-updaters`, `--play-frames`); the recipe and
   the caveats are in `benchmarks/README.md`.
-- Phase A is the default WebGPU renderer for the live viewer, movies,
-  checkpoint images and new baked exports. The viewer's renderer control
-  switches to **Original 2D** for comparison at the same checkpoint.
-- Planar vector fills use retained triangle meshes with explicit painter
+- One WebGPU renderer draws the live viewer, movies, checkpoint images and
+  new baked exports, first as Phase A.
+- Planar vector fills are drawn with explicit painter
   order, shared antialiasing and single-contribution fill/border coverage.
-  Source point arrays and general fill tessellation remain on the CPU.
+  Source point arrays remain on the CPU.
 - General fill borders now expand retained curve inputs on the GPU. Small
   camera zooms update uniforms without resending expanded border triangles.
-  `MANIML_BORDER_GENERATOR=cpu` selects the preserved CPU-border reference;
-  public point updates and general fill topology are still future GPU work.
+  Public point updates are still future GPU work.
 - The player opens existing winding recordings as well as new triangle
   recordings. Unsupported live content and corrupt recordings display an
   error and permit navigation to valid content.
@@ -387,10 +386,7 @@ interfaces may still change before the first public release.
   recording indexer carries patch object tables, surface nets and program
   sources into every reconstructed frame, so a seek in either direction
   restores them as it does paints and borders.
-- Native OpenGL is retained as the explicit `NativeGLCamera` reference, with
-  its original shaders and public `ShaderWrapper`. Source/editable installs
-  now require Cargo and a linker for the Lyon fill helper; compatible wheels
-  include it. `wgpu` is a required runtime dependency. Nonplanar ordinary
+- Animation needs `wgpu`, which the `studio` extra installs. Nonplanar ordinary
   vector fills fail explicitly; use `Surface` or `VMobject3D` for a defined
   surface. See the [cutover record](docs/unified_triangle_renderer_phase_a.md)
   for validation, measured performance and compatibility limits.
@@ -421,11 +417,6 @@ interfaces may still change before the first public release.
   Disabled at the start like Back; in a recorded presentation it seeks
   the recording to its first pausepoint. The student bundle's page has
   the same control.
-- The **Scene renderer** selector gains **Phase B**: the Phase A driver fed
-  the whole Phase B stack — patch fills, net surfaces and GPU programs —
-  regardless of the `MANIML_FILL` / `MANIML_SURFACE` / `MANIML_PROGRAMS`
-  environment, which keeps governing Phase A and every export. A comparison
-  switch for measuring the stack on real scenes; the defaults do not move.
 - In a `ThreeDScene` a plain drag now orbits the camera about its centre;
   shift-drag pans, scroll still zooms, and alt-press grabs a mobject (a plain
   press no longer does there, because a set of 3D axes contains nearly every

@@ -1,6 +1,6 @@
 """Row sources for the patch fill (MANIMS_PATCH_SOURCE=rows, B5.1 of
-docs/phase_b4_plan.md; the default wherever patches are drawn since B5.6,
-with MANIMS_PATCH_SOURCE=records the override): a path's rows travel in
+docs/phase_b4_plan.md; the default since B5.6, with
+MANIMS_PATCH_SOURCE=records the override): a path's rows travel in
 place of its curve records and stroke instances, as its geometry and its
 paint since B5.8, which each driver finalizes, a frame's in one dispatch
 (row_finalize_table.wgsl).
@@ -27,13 +27,9 @@ from manimcanvas.web.gpu_program_geometry import (
     GEOMETRY_FLOATS, PAINT_FLOATS, join_rows, rows_hash, rows_key, split_rows,
 )
 from manimcanvas.web import triangle_scene
-from manimcanvas.web.triangle_geometry import LyonFillTessellator
-from manimcanvas.web.triangle_scene import TriangleMeshCache, UnsupportedPrototype, prepare_triangle_frame
+from manimcanvas.web.triangle_scene import LeafCache, UnsupportedPrototype, prepare_triangle_frame
 from tests.renderer_fixtures import build_scene, closed_contours, renderer_cases
 
-HAVE_LYON = bool(os.environ.get("MANIMS_LYON_LIBRARY"))
-no_mesh = patch("manimcanvas.web.triangle_scene._generate_mesh",
-                side_effect=AssertionError("the patch fill generated a mesh"))
 # The words of a curve record the border stage and the patch fill read. The
 # rest are the three rows' fill colours, which pack_source writes as
 # (1, 1, 1, the fill's visibility) and the finalize as (1, 1, 1, active):
@@ -75,8 +71,7 @@ def finalize(rows):
 
 
 def _prepare(scene, cache, **kwargs):
-    return prepare_triangle_frame(scene, _prepare.tessellator, mesh_cache=cache, fill_borders=True,
-                                  gpu_borders=True, patch_fills=True, **kwargs)
+    return prepare_triangle_frame(scene, leaf_cache=cache, **kwargs)
 
 
 def _encode(frame, scene, wire):
@@ -97,18 +92,12 @@ def _shapes():
     return [*squares, circle, ring, line]
 
 
-@unittest.skipUnless(HAVE_LYON, "the Lyon helper is the frame preparer's tessellator")
 class PatchRowsPreparation(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        _prepare.tessellator = LyonFillTessellator()
-
     def test_rows_stand_for_the_records_draw_for_draw(self):
         shapes = _shapes()
         scene = build_scene(*shapes, resolution=(480, 270))
-        records = _prepare(scene, TriangleMeshCache(), coalesce=False).draws
-        with no_mesh:
-            rows = _prepare(scene, TriangleMeshCache(), coalesce=False, patch_rows=True).draws
+        records = _prepare(scene, LeafCache(), coalesce=False).draws
+        rows = _prepare(scene, LeafCache(), coalesce=False, patch_rows=True).draws
         self.assertEqual(len(rows), len(records))
         for kept, sent in zip(records, rows):
             for name in ("pipeline", "count", "instances", "border_capacity", "patch_layout"):
@@ -139,14 +128,13 @@ class PatchRowsPreparation(unittest.TestCase):
             made, instances = finalize(sent)
             np.testing.assert_array_equal(instances, shape.get_shader_data().view("<f4").reshape(-1, 51))
             if has_fill:
-                source = BorderSource.read(shape, scene.camera.uniforms, budget=False)
-                packed = pack_source(source, shape.data["fill_rgba"][0], every_curve=True)
+                packed = pack_source(BorderSource.read(shape), shape.data["fill_rgba"][0])
                 np.testing.assert_array_equal(made[:, READ_WORDS], packed[:, READ_WORDS])
 
     def test_runs_and_groups_are_the_records(self):
         scene = build_scene(*_shapes(), resolution=(480, 270))
-        records = _prepare(scene, TriangleMeshCache()).draws
-        rows = _prepare(scene, TriangleMeshCache(), patch_rows=True).draws
+        records = _prepare(scene, LeafCache()).draws
+        rows = _prepare(scene, LeafCache(), patch_rows=True).draws
         self.assertEqual([(d.pipeline, d.count, d.instances, d.patch_layout) for d in rows],
                          [(d.pipeline, d.count, d.instances, d.patch_layout) for d in records])
         # The squares and the circle's fill are one run of four objects; the
@@ -160,10 +148,23 @@ class PatchRowsPreparation(unittest.TestCase):
         self.assertEqual((records[0].fill_objects[3, 6], run.fill_objects[3, 6]), (1, 0))
         self.assertFalse(run.fill_objects[:, :3].any(), "the base words, which nothing reads, stay zero")
 
+    def test_a_shared_count_s_sign_is_the_records(self):
+        # Read from the rows themselves, for contours that wind one way, the
+        # other, and both: only counts of one sign may be added up, and an
+        # object whose sign is 0 shares with no one.
+        square = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+        contours = (square, square[::-1], [(-2, -1), (2, 1), (2, -1), (-2, 1)], square)
+        scene = build_scene(*map(closed_contours, contours))
+        records, = _prepare(scene, LeafCache()).draws
+        rows, = _prepare(scene, LeafCache(), patch_rows=True).draws
+        self.assertEqual(rows.fill_objects[:, 6].tolist(), [1, -1, 0, 1])
+        self.assertEqual(rows.fill_objects[:, 6].tolist(), records.fill_objects[:, 6].tolist())
+        self.assertEqual(rows.patch_layout, records.patch_layout)
+
     def test_a_moved_path_sends_its_rows_and_its_descriptors_alone(self):
         shapes = _shapes()
-        scene, meshes, wire = build_scene(*shapes, resolution=(480, 270)), TriangleMeshCache(), GeometryCache()
-        header, raw = _encode(_prepare(scene, meshes, patch_rows=True), scene, wire)
+        scene, leaves, wire = build_scene(*shapes, resolution=(480, 270)), LeafCache(), GeometryCache()
+        header, raw = _encode(_prepare(scene, leaves, patch_rows=True), scene, wire)
         self.assertEqual(header["border_data"], {})
         sent = header["program_data"]
         geometry = {key for batch in header["batches"] for key in batch["rows"]}
@@ -177,13 +178,13 @@ class PatchRowsPreparation(unittest.TestCase):
             if batch["pipeline"] == "patch":
                 self.assertEqual(batch["border"]["hash"], rows_key(batch["rows"], batch["row_paints"]))
         # A still frame sends nothing.
-        again, raw = _encode(_prepare(scene, meshes, patch_rows=True), scene, wire)
+        again, raw = _encode(_prepare(scene, leaves, patch_rows=True), scene, wire)
         self.assertEqual((raw, again["program_data"]), (b"", {}))
         self.assertTrue(all(batch["cached"] for batch in again["batches"]))
         # A moved square sends its geometry alone; its paint and its run's
         # table do not move.
         shapes[1].shift(.25 * UP)
-        moved, raw = _encode(_prepare(scene, meshes, patch_rows=True), scene, wire)
+        moved, raw = _encode(_prepare(scene, leaves, patch_rows=True), scene, wire)
         (key, span), = moved["program_data"].items()
         rows = np.frombuffer(shapes[1].data.tobytes(), dtype="<f4").reshape(-1, 17)
         self.assertEqual(key, rows_hash(split_rows(rows)[0]))
@@ -193,9 +194,9 @@ class PatchRowsPreparation(unittest.TestCase):
                          [False, *[True] * (len(moved["batches"]) - 1)])
         # A camera move copies and resends nothing; a zoom only raises counts.
         scene.camera.frame.scale(.05)
-        packed = meshes.gpu_border_cache.source_updates
-        zoomed, raw = _encode(_prepare(scene, meshes, patch_rows=True), scene, wire)
-        self.assertEqual(meshes.gpu_border_cache.source_updates, packed)
+        packed = leaves.gpu_border_cache.source_updates
+        zoomed, raw = _encode(_prepare(scene, leaves, patch_rows=True), scene, wire)
+        self.assertEqual(leaves.gpu_border_cache.source_updates, packed)
         self.assertEqual((raw, zoomed["program_data"]), (b"", {}))
         self.assertGreater(zoomed["batches"][0]["count"], moved["batches"][0]["count"])
 
@@ -212,13 +213,13 @@ class PatchRowsPreparation(unittest.TestCase):
         the paint the receiver no longer holds is sent again, and nothing
         else."""
         shapes = _shapes()
-        scene, meshes, wire = build_scene(*shapes, resolution=(480, 270)), TriangleMeshCache(), GeometryCache()
-        first, _ = _encode(_prepare(scene, meshes, patch_rows=True), scene, wire)
+        scene, leaves, wire = build_scene(*shapes, resolution=(480, 270)), LeafCache(), GeometryCache()
+        first, _ = _encode(_prepare(scene, leaves, patch_rows=True), scene, wire)
         geometry = [batch["rows"] for batch in first["batches"]]
         for shape in shapes[:-1]:
             shape.set_opacity(.05)
         shapes[-1].set_stroke(opacity=.05)
-        dim, raw = _encode(_prepare(scene, meshes, patch_rows=True), scene, wire)
+        dim, raw = _encode(_prepare(scene, leaves, patch_rows=True), scene, wire)
         self.assertEqual([batch["rows"] for batch in dim["batches"]], geometry, "the geometry keeps its name")
         self.assertFalse({key for keys in geometry for key in keys} & set(dim["program_data"]), "no rows travel")
         self.assertEqual(len(dim["program_data"]), 4)
@@ -230,13 +231,13 @@ class PatchRowsPreparation(unittest.TestCase):
         for shape in shapes[:-1]:
             shape.set_opacity(1)
         shapes[-1].set_stroke(opacity=1)
-        back, raw = _encode(_prepare(scene, meshes, patch_rows=True), scene, wire)
+        back, raw = _encode(_prepare(scene, leaves, patch_rows=True), scene, wire)
         self.assertEqual([batch["rows"] for batch in back["batches"]], geometry)
         self.assertEqual(set(back["program_data"]), {key for batch in back["batches"] for key in batch["row_paints"]})
 
     def test_a_gradient_sends_a_paint_a_row(self):
         circle = Circle(radius=.8, fill_opacity=.7, stroke_width=3).set_color_by_gradient(RED, BLUE)
-        header, raw = _encode(_prepare(build_scene(circle), TriangleMeshCache(), patch_rows=True),
+        header, raw = _encode(_prepare(build_scene(circle), LeafCache(), patch_rows=True),
                               build_scene(circle), GeometryCache())
         (paint,), = {tuple(batch["row_paints"]) for batch in header["batches"]}
         rows = len(circle.data)
@@ -249,16 +250,16 @@ class PatchRowsPreparation(unittest.TestCase):
     def test_the_planar_refusal_is_the_records(self):
         bent = closed_contours([(-1, -1, 0), (1, -1, 0), (1, 1, 1), (-1, 1, 0)])
         with self.assertRaises(UnsupportedPrototype):
-            _prepare(build_scene(bent), TriangleMeshCache(), patch_rows=True)
+            _prepare(build_scene(bent), LeafCache(), patch_rows=True)
         # A tilted plane is fitted, and accepted.
         tilted = Square(fill_color=RED, fill_opacity=1).rotate(.7, axis=RIGHT)
         with patch("manimcanvas.web.triangle_scene.planar_coordinates", wraps=triangle_scene.planar_coordinates) as fitted:
-            _prepare(build_scene(tilted), TriangleMeshCache(), patch_rows=True)
+            _prepare(build_scene(tilted), LeafCache(), patch_rows=True)
         self.assertEqual(fitted.call_count, 1)
         # A path in one z is in that plane: nothing to fit.
         with patch("manimcanvas.web.triangle_scene.planar_coordinates",
                    side_effect=AssertionError("fitted a flat path")):
-            _prepare(build_scene(Square(fill_color=RED, fill_opacity=1)), TriangleMeshCache(), patch_rows=True)
+            _prepare(build_scene(Square(fill_color=RED, fill_opacity=1)), LeafCache(), patch_rows=True)
 
     def test_rows_that_cannot_stand_for_the_records_keep_them(self):
         class OwnShaderData(Square):
@@ -268,7 +269,7 @@ class PatchRowsPreparation(unittest.TestCase):
         own = OwnShaderData(fill_color=RED, fill_opacity=1, stroke_width=2)
         edited = Square(fill_color=BLUE, fill_opacity=1, stroke_width=0).shift(2 * RIGHT)
         edited.get_outer_vert_indices()[[1, 2]] = edited.get_outer_vert_indices()[[2, 1]]
-        draws = _prepare(build_scene(own, edited), TriangleMeshCache(), coalesce=False, patch_rows=True).draws
+        draws = _prepare(build_scene(own, edited), LeafCache(), coalesce=False, patch_rows=True).draws
         self.assertEqual([draw.pipeline for draw in draws], ["patch", "stroke", "patch"])
         for draw in draws:
             self.assertIsNone(draw.rows)
@@ -285,36 +286,23 @@ class PatchRowsPreparation(unittest.TestCase):
                 return super().get_shader_data()
 
         scene = build_scene(Square().shift(3 * RIGHT), OwnShaderData(), Square().shift(-3 * RIGHT))
-        records = _prepare(scene, TriangleMeshCache()).draws
-        rows = _prepare(scene, TriangleMeshCache(), patch_rows=True).draws
+        records = _prepare(scene, LeafCache()).draws
+        rows = _prepare(scene, LeafCache(), patch_rows=True).draws
         self.assertEqual([(draw.pipeline, draw.instances) for draw in records], [("stroke", 12)])
         self.assertEqual([(draw.pipeline, draw.instances, draw.rows is not None) for draw in rows],
                          [("stroke", 4, True), ("stroke", 4, False), ("stroke", 4, True)])
 
     def test_the_switch(self):
-        # B5.6: rows wherever patches are drawn, the forced Phase B and a
-        # default stack that selects patches alike, unless
+        # B5.6: rows, the default's and the forced Phase B's alike, unless
         # MANIMS_PATCH_SOURCE=records says otherwise.
         scene, wire = build_scene(*_shapes()), GeometryCache()
         with patch.dict(os.environ):
             os.environ.pop("MANIMS_PATCH_SOURCE", None)
-            os.environ.pop("MANIMS_FILL", None)
-            header, _ = parse_geometry_message(serialize_scene(scene, wire, renderer="phase_b"))
-            self.assertTrue(all("rows" in batch for batch in header["batches"]), "rows by default")
-            self.assertEqual(header["border_data"], {}, "no curve records travel")
-            # Phase A draws meshes: there is no patch to source, forced or
-            # as a default stack told to draw meshes.
-            header, _ = parse_geometry_message(serialize_scene(scene, wire, renderer="phase_a"))
-            self.assertFalse(any("rows" in batch for batch in header["batches"]), "phase_a")
-            with patch.dict(os.environ, MANIMS_FILL="meshes"):
-                header, _ = parse_geometry_message(serialize_scene(scene, wire, renderer="triangles"))
-                self.assertFalse(any("rows" in batch for batch in header["batches"]), "meshes")
-            # The default stack draws patches (2026-10-07) and sources them
-            # as rows too.
-            header, _ = parse_geometry_message(serialize_scene(scene, wire, renderer="triangles"))
-            self.assertTrue(all("rows" in batch for batch in header["batches"]), "the default's patches")
-            header, raw = parse_geometry_message(serialize_scene(scene, wire, renderer="phase_b"))
-            self.assertTrue(raw, "a renderer change resends")
+            for renderer in ("phase_b", "triangles", "phase_b"):
+                header, raw = parse_geometry_message(serialize_scene(scene, wire, renderer=renderer))
+                self.assertTrue(all("rows" in batch for batch in header["batches"]), "rows by default")
+                self.assertEqual(header["border_data"], {}, "no curve records travel")
+                self.assertTrue(raw, "a renderer change resends")
         with patch.dict(os.environ, MANIMS_PATCH_SOURCE="records"):
             header, raw = parse_geometry_message(serialize_scene(scene, wire, renderer="phase_b"))
             self.assertFalse(any("rows" in batch for batch in header["batches"]), "records when asked")
@@ -331,14 +319,14 @@ class PatchRowsPreparation(unittest.TestCase):
         negative = Square(fill_color=RED, fill_opacity=1, fill_border_width=2)
         negative.data["fill_border_width"][0] = -1
         with self.assertRaises(ValueError):
-            _prepare(build_scene(negative), TriangleMeshCache(), patch_rows=True)
+            _prepare(build_scene(negative), LeafCache(), patch_rows=True)
         nonfinite = Square(fill_color=RED, fill_opacity=1)
         nonfinite.data["stroke_rgba"][0, 0] = np.nan
         with self.assertRaises(ValueError):
-            _prepare(build_scene(nonfinite), TriangleMeshCache(), patch_rows=True)
+            _prepare(build_scene(nonfinite), LeafCache(), patch_rows=True)
 
 
-@unittest.skipUnless(HAVE_LYON and importlib.util.find_spec("wgpu"), "needs the Lyon helper and wgpu")
+@unittest.skipUnless(importlib.util.find_spec("wgpu"), "needs wgpu")
 class PatchRowsCommands(unittest.TestCase):
     """The native driver's commands for row-sourced batches, on the fake
     device of tests.test_generated_wgpu."""
@@ -346,13 +334,12 @@ class PatchRowsCommands(unittest.TestCase):
     def setUp(self):
         from tests.test_patch_fill import PatchFillCommands
         PatchFillCommands.setUp(self)
-        _prepare.tessellator = LyonFillTessellator()
         self.renderer._modules["row_finalize"] = self.renderer._modules["row_finalize_table"] = object()
         self.scene = build_scene(*_shapes(), resolution=(480, 270))
-        self.meshes, self.wire = TriangleMeshCache(), GeometryCache()
+        self.leaves, self.wire = LeafCache(), GeometryCache()
 
     def frame(self):
-        frame = _prepare(self.scene, self.meshes, patch_rows=True)
+        frame = _prepare(self.scene, self.leaves, patch_rows=True)
         frame.samples, frame.supersample = 1, 1
         return _encode(frame, self.scene, self.wire)
 
@@ -511,7 +498,7 @@ class PatchRowsCommands(unittest.TestCase):
             lambda h: h["batches"][-1].__setitem__("instances", h["batches"][-1]["instances"] + 1),
         ):
             copy = parse_geometry_message(serialize_generated_frame(
-                _prepare(self.scene, TriangleMeshCache(), patch_rows=True), self.scene.camera.uniforms,
+                _prepare(self.scene, LeafCache(), patch_rows=True), self.scene.camera.uniforms,
                 GeometryCache()))[0]
             copy["samples"], copy["supersample"] = 1, 1
             change(copy)
@@ -638,7 +625,6 @@ class PatchRowsPixels(unittest.TestCase):
     def setUpClass(cls):
         from manimcanvas.web.wgpu_renderer import WgpuRenderer
         cls.drivers = (WgpuRenderer(), WgpuRenderer())
-        _prepare.tessellator = LyonFillTessellator()
 
     @classmethod
     def tearDownClass(cls):
@@ -652,7 +638,7 @@ class PatchRowsPixels(unittest.TestCase):
         return np.asarray(driver.render(header, payload), dtype=int)
 
     def assert_matches(self, scene_of, name, steps=(None,)):
-        caches = [(TriangleMeshCache(), GeometryCache()) for _ in self.drivers]
+        caches = [(LeafCache(), GeometryCache()) for _ in self.drivers]
         scenes = [scene_of(), scene_of()]
         for step in steps:
             if step is not None:
@@ -681,7 +667,7 @@ class PatchRowsPixels(unittest.TestCase):
         recording made before B5.8 names them, drawn by a driver of their
         own: the pixels of the geometry and paint they were split into."""
         scene = build_scene(*_shapes(), resolution=(480, 270))
-        frame = _prepare(scene, TriangleMeshCache(), patch_rows=True)
+        frame = _prepare(scene, LeafCache(), patch_rows=True)
         frame.samples, frame.supersample = 4, 2
         header, payload = _encode(frame, scene, GeometryCache())
         split = np.asarray(self.drivers[0].render(header, payload), dtype=int)
@@ -730,8 +716,7 @@ class RowFinalizeInSeveralDispatches(unittest.TestCase):
     def frames(self, rows, budget=None):
         from manimcanvas.web import gpu_program_geometry as programs
         from manimcanvas.web.wgpu_renderer import WgpuRenderer
-        _prepare.tessellator = LyonFillTessellator()
-        driver, cache, wire, scene = WgpuRenderer(), TriangleMeshCache(), GeometryCache(), self.scene()
+        driver, cache, wire, scene = WgpuRenderer(), LeafCache(), GeometryCache(), self.scene()
         plans, finalize = [], driver._finalize_rows
 
         def spy(changed, *args):
@@ -784,14 +769,13 @@ class RowTableKernel(unittest.TestCase):
 
     def rows(self):
         from tests.renderer_quality_fixtures import build_quality_frame
-        _prepare.tessellator = LyonFillTessellator()
         gradient = Circle(radius=.8, fill_opacity=.7, stroke_width=3).set_color_by_gradient(RED, BLUE)
         scenes = [case.build() for case in renderer_cases()]
         scenes += [build_quality_frame(content, "normal").scene for content in ("tex", "border")]
         scenes.append(build_scene(*_shapes(), gradient))
         found = {}
         for scene in scenes:
-            for draw in _prepare(scene, TriangleMeshCache(), coalesce=False, patch_rows=True).draws:
+            for draw in _prepare(scene, LeafCache(), coalesce=False, patch_rows=True).draws:
                 for rows, parts in zip(draw.rows or (), draw.row_parts or ()):
                     found[rows.tobytes()] = (rows, parts)
         huge = np.array(_shapes()[0].data).view("<f4").reshape(-1, 17).copy()

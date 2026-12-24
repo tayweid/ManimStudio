@@ -1,8 +1,8 @@
 """B3b (docs/phase_b3_plan.md): the affine, paint and partial programs;
-their animations under MANIMS_PROGRAMS; composition with CPU writes; and,
-with MANIMS_TEST_GPU=1, pixels against the CPU path at several alphas.
-B5.3 (docs/phase_b4_plan.md): the same under MANIMS_PROGRAMS=strokes on
-Phase A, where only a path without fill is a program."""
+their animations under MANIMS_PROGRAMS, over filled shapes and over the
+paths without fill an episode draws with; composition with CPU writes; and,
+with MANIMS_TEST_GPU=1, pixels against the CPU path at several alphas, and
+against Phase A's picture of it (tests/phase_a)."""
 
 import os
 import unittest
@@ -17,31 +17,32 @@ from manimcanvas.animation.fading import FadeIn, FadeOut, FadeTransform, VFadeIn
 from manimcanvas.animation.indication import ShowPassingFlash
 from manimcanvas.animation.rotation import Rotate, Rotating
 from manimcanvas.animation.transform import Transform
-from manimcanvas.constants import BLUE, DOWN, GREEN, GREY, LEFT, ORIGIN, PI, PINK, RED, RIGHT, UP, YELLOW
+from manimcanvas.constants import BLUE, DOWN, GREEN, GREY, LEFT, ORIGIN, OUT, PI, PINK, RED, RIGHT, UP, YELLOW
 from manimcanvas.mobject.functions import FunctionGraph
 from manimcanvas.mobject.geometry import Annulus, Circle, DashedLine, Dot, Line, Polygon, Square
-from manimcanvas.mobject.mobject import Mobject
+from manimcanvas.mobject.mobject import Group, Mobject
 from manimcanvas.mobject.svg.text_mobject import Text
-from manimcanvas.mobject.three_dimensions import Cone
+from manimcanvas.mobject.three_dimensions import Cone, Sphere
 from manimcanvas.mobject.types.point_cloud_mobject import PMobject
-from manimcanvas.mobject.types.vectorized_mobject import VGroup, partial_points
+from manimcanvas.mobject.types.vectorized_mobject import VGroup, VMobject, partial_points
 from manimcanvas.scene.checkpoints import DERIVED_DATA_KEYS
-from manimcanvas.utils import programs
 from manimcanvas.utils.space_ops import rotation_matrix_transpose
 from manimcanvas.web import gpu_program_geometry as programs_geometry
-from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+from manimcanvas.web.geometry import GeometryCache, expand_delta, parse_geometry_message, serialize_scene
+from tests import phase_a
+from tests.phase_a import requires_lyon
 from tests.renderer_fixtures import build_scene
 
-HAVE_LYON = bool(os.environ.get("MANIMS_LYON_LIBRARY"))
 # The CPU path the programs are held to packs its curve records on the CPU
-# (MANIMS_PATCH_SOURCE=records, stated since B5.6 made rows the default
-# wherever patches are drawn), so a fault in row_finalize.wgsl, which
-# finalizes both a program's output and a rows-sourced path, cannot cancel
-# on both sides. PHASE_B_ROWS is the stack the viewer's Phase B draws.
-PHASE_B = dict(MANIMS_FILL="patches", MANIMS_BORDER_GENERATOR="gpu", MANIMS_SURFACE="nets",
-               MANIMS_PATCH_SOURCE="records")
+# (MANIMS_PATCH_SOURCE=records, stated since rows are the default), so a
+# fault in row_finalize.wgsl, which finalizes both a program's output and a
+# rows-sourced path, cannot cancel on both sides. PHASE_B_ROWS is the stack
+# the viewer draws.
+PHASE_B = dict(MANIMS_SURFACE="nets", MANIMS_PATCH_SOURCE="records")
 PHASE_B_ROWS = dict(PHASE_B, MANIMS_PATCH_SOURCE="rows")
-PHASE_A = dict(MANIMS_FILL="meshes", MANIMS_BORDER_GENERATOR="gpu", MANIMS_SURFACE="grids")
+# The reference (tests/phase_a) makes its fill borders on the CPU, so that it
+# shares no kernel with the engine, whose border stage it would use.
+PHASE_A = dict(MANIMS_BORDER_GENERATOR="cpu")
 
 
 def _shapes():
@@ -67,8 +68,8 @@ ALPHAS = (0.0, .11, .3, .5, .62, .8, .97, 1.0)
 
 def _strokes():
     """Paths without fill, as an episode's axes, curves and dashed lines
-    are, beside a filled square and a word, whose animations keep the CPU
-    path under MANIMS_PROGRAMS=strokes (docs/phase_b4_plan.md, B5.3)."""
+    are (the dashes' set_opacity gives them a fill, of no area), beside a
+    filled square and a word."""
     axes = VGroup(Line([-4, -2.5, 0], [4, -2.5, 0], stroke_width=3),
                   Line([-4, -2.5, 0], [-4, 2, 0], stroke_width=3),
                   *(Line([x, -2.65, 0], [x, -2.35, 0], stroke_width=2) for x in (-2, 0, 2)))
@@ -81,8 +82,7 @@ def _strokes():
     return VGroup(axes, curve, dashed, ring, square, word)
 
 
-# The stroke-only cases (every animated member a path without fill), then
-# ones that mix in filled members, which keep the CPU path. A gradient
+# Plays of the strokes, then ones that mix in filled members. A gradient
 # writes the fill colours too, unseen, which a stroke's program never reads.
 # Two animations of one member in a play keep the CPU path (programs.admits):
 # a program recorded after the other's write would hide it.
@@ -90,7 +90,8 @@ STROKE_CASES = {
     "create": lambda g: [ShowCreation(VGroup(g[0], g[1], g[2]))],
     "uncreate": lambda g: [Uncreate(g[1])],
     "vfade": lambda g: [VFadeIn(g[3]), VFadeOut(g[2])],
-    "rotate": lambda g: [Rotate(VGroup(g[3], g[2]), angle=2.0), Rotating(g[1], angle=1.0, axis=UP)],
+    "rotate": lambda g: [Rotate(g[3], angle=2.0), Rotating(g[1], angle=1.0, axis=UP)],
+    "rotate_dashes": lambda g: [Rotate(VGroup(g[3], g[2]), angle=2.0)],
     "transform": lambda g: [Transform(g[1], FunctionGraph(lambda x: 1 - .2 * x * x, x_range=(-3, 2, .25),
                                                           color=BLUE, stroke_width=3)),
                             FadeIn(g[2], shift=DOWN), FadeOut(g[0])],
@@ -107,6 +108,8 @@ MIXED_CASES = {
     "write_mixed": lambda g: [Write(VGroup(g[1], g[4], g[5]))],
     "draw_mixed": lambda g: [DrawBorderThenFill(VGroup(g[1], g[4]), lag_ratio=.3)],
     "fill_create": lambda g: [Transform(g[3], g[3].copy().set_fill(BLUE, 1)), ShowCreation(g[3])],
+    "transform_twice": lambda g: [Transform(VGroup(g[1], g[3], g[4]), VGroup(g[1], g[3], g[4]).copy().shift(UP)),
+                                  Transform(g[3], g[3].copy().set_stroke(BLUE, 12))],
 }
 STROKE_ALPHAS = (0.0, .07, .19, .3, .42, .5, .63, .77, .91, 1.0)
 
@@ -119,10 +122,12 @@ def _state(mobject):
 
 
 def _play(name, mode, frames=None, render=None, *, cases=CASES, shapes=_shapes, env=PHASE_B, alphas=ALPHAS,
-          interpolated=None, inspect=None):
-    """Run a case under a mode; ``render(header, payload)`` per frame when
-    given, ``interpolated(group)`` after each frame's interpolation and
-    ``inspect(group, header)`` after its serialization too."""
+          renderer="triangles", begun=None, interpolated=None, inspect=None):
+    """Run a case under a mode, serialized for ``renderer`` ("phase_a" is
+    the reference's); ``render(header, payload)`` per frame when given,
+    ``begun(group)`` once every animation has begun, ``interpolated(group)``
+    after each frame's interpolation and ``inspect(group, header)`` after
+    its serialization too."""
     with patch.dict(os.environ, **env, MANIMS_PROGRAMS=mode):
         group = shapes()
         anims = cases[name](group)
@@ -130,16 +135,18 @@ def _play(name, mode, frames=None, render=None, *, cases=CASES, shapes=_shapes, 
         # gathers the group's members.
         drawn = set(map(id, group.get_family()))
         extra = [a.mobject for a in anims if not drawn.issuperset(map(id, a.mobject.family_members_with_points()))]
-        scene, wire = build_scene(group, *extra, resolution=(480, 270), samples=4), GeometryCache()
+        scene, wire = build_scene(group, *extra, resolution=(480, 270), samples=4), phase_a.GeometryCache()
         for anim in anims:
             anim.begin()
+        if begun is not None:
+            begun(group)
         kinds, out = set(), []
         for alpha in alphas:
             for anim in anims:
                 anim.interpolate(alpha)
             if interpolated is not None:
                 interpolated(group)
-            header, payload = parse_geometry_message(serialize_scene(scene, wire, renderer="triangles"))
+            header, payload = parse_geometry_message(phase_a.serialize_scene(scene, wire, renderer=renderer))
             kinds.update(b["program"]["kind"] for b in header["batches"] if "program" in b)
             if inspect is not None:
                 inspect(group, header)
@@ -150,10 +157,10 @@ def _play(name, mode, frames=None, render=None, *, cases=CASES, shapes=_shapes, 
         return _state(group), kinds, out
 
 
-def _play_strokes(name, mode, render=None, **hooks):
-    """A stroke or mixed case on Phase A (B5.3), at ten alphas."""
-    return _play(name, mode, render=render, cases={**STROKE_CASES, **MIXED_CASES}, shapes=_strokes, env=PHASE_A,
-                 alphas=STROKE_ALPHAS, **hooks)
+def _play_strokes(name, mode, render=None, **options):
+    """A stroke or mixed case, at ten alphas."""
+    return _play(name, mode, render=render, cases={**STROKE_CASES, **MIXED_CASES}, shapes=_strokes,
+                 alphas=STROKE_ALPHAS, **options)
 
 
 SURVEY_ALPHAS = (.05, .3, .6, .97)
@@ -303,6 +310,58 @@ class ProgramSources(unittest.TestCase):
         same = programs_geometry.blend_sources(first, self.rows(other))
         self.assertIs(same[0], first)
 
+    def test_a_blend_breaks_where_one_endpoint_alone_breaks(self):
+        # Both rest a handle on its anchor at the third curve, and only one
+        # goes elsewhere from there: so does every path between the two.
+        two = [[0, 0], [1, 1], [2, 0], [1, -1], [0, 0], [0, 0], [4, 0], [5, 1], [6, 0], [5, -1], [4, 0]]
+        one = [[0, 3], [1, 4], [2, 3], [3, 4], [4, 3], [4, 3], [4, 3], [5, 4], [6, 3], [3, 1], [0, 3]]
+        two, one = (np.column_stack((points, np.zeros(len(points)))) for points in (two, one))
+
+        def rows(points):
+            return self.rows(VMobject(fill_opacity=1).set_points(points))
+        self.assertEqual([len(np.unique(rows(points)[0::2, 13:16], axis=0)) for points in (two, one)], [2, 1])
+        for ends in ((two, one), (one, two)):
+            based = programs_geometry.blend_sources(*(rows(points) for points in ends))
+            for alpha in (.25, .5):
+                between = rows((1 - alpha) * ends[0] + alpha * ends[1])
+                np.testing.assert_allclose((1 - alpha) * based[0][0::2, 13:16] + alpha * based[1][0::2, 13:16],
+                                           between[0::2, 13:16], atol=1e-6)
+
+    def test_every_animation_readies_its_sources(self):
+        # A program is drawn from its sources' joint angles, unit normals and
+        # base points, which nothing refreshes on the rows it stands for.
+        def paths():
+            return VGroup(Square(fill_opacity=1), Line([-1, 0, 0], [1, 1, 0])).shift(UP)
+
+        plays = (ShowCreation, Uncreate, ShowPassingFlash, DrawBorderThenFill, Write, VFadeIn, VFadeOut, FadeIn,
+                 lambda m: Transform(m, paths().scale(2)), lambda m: Rotate(m, angle=1.0))
+        for play in plays:
+            with patch.dict(os.environ, MANIMS_PROGRAMS="gpu"):
+                animation = play(paths())
+                with self.subTest(play=type(animation).__name__):
+                    animation.begin()
+                    sources = [sm for _, *ends in animation.families for sm in ends if sm.has_points()]
+                    self.assertGreaterEqual(len(sources), 2)
+                    for source in sources:
+                        self.assertFalse(source.needs_new_joint_angles or source.needs_new_unit_normal)
+                        self.assertTrue((source._data["base_normal"][0::2] == source._data["point"][0]).all())
+                    animation.finish()
+
+    def test_a_target_in_the_middle_of_a_turn_is_readied(self):
+        # The turn's program leaves the joint angles right and the normal to
+        # the next read, and the target itself is the blend's source.
+        with patch.dict(os.environ, MANIMS_PROGRAMS="gpu"):
+            target = Square()
+            turn, blend = Rotate(target, angle=1.0, axis=UP), Transform(Square(), target)
+            turn.begin()
+            turn.interpolate(1.0)
+            self.assertEqual((target.needs_new_joint_angles, target.needs_new_unit_normal), (False, True))
+            blend.begin()
+            self.assertIs(blend.target_copy, target)
+            np.testing.assert_allclose(target._data["base_normal"][1], [np.sin(1), 0, np.cos(1)], atol=1e-6)
+            for play in (turn, blend):
+                play.finish()
+
     def test_fade_transform_readies_its_ends_as_sources(self):
         # Its ghosts are stretched after Animation.begin, and the blend, the
         # GPU's or the CPU's, draws from the ends' joint angles and unit
@@ -394,10 +453,14 @@ class LibraryAnimations(unittest.TestCase):
                  lambda ring: [ShowCreation(ring), Transform(ring, ring.copy().set_fill(BLUE, 1))],
                  lambda ring: [VFadeIn(ring), ShowCreation(ring)],
                  lambda ring: [ShowCreation(ring), VFadeIn(ring)],
+                 lambda ring: [Transform(ring, ring.copy().set_stroke(BLUE, 12)), DrawBorderThenFill(ring)],
+                 lambda ring: [DrawBorderThenFill(ring), Transform(ring, ring.copy().set_stroke(BLUE, 12))],
+                 lambda ring: [Transform(ring, ring.copy().set_stroke(BLUE, 12)), FadeTransform(ring, Square())],
+                 lambda ring: [FadeTransform(ring, Square()), Transform(ring, ring.copy().set_stroke(BLUE, 12))],
                  lambda ring: [Transform(ring, ring.copy().shift(UP)), Rotate(ring, angle=1.0)])
 
-        def frames(play, mode, env):
-            with patch.dict(os.environ, **env, MANIMS_PROGRAMS=mode):
+        def frames(play, mode):
+            with patch.dict(os.environ, **PHASE_B, MANIMS_PROGRAMS=mode):
                 ring = Circle(radius=1.2, stroke_color=RED, stroke_width=6)
                 anims = play(ring)
                 for anim in anims:
@@ -412,10 +475,23 @@ class LibraryAnimations(unittest.TestCase):
                 return seen
 
         for index, play in enumerate(plays):
-            off = frames(play, "off", PHASE_B)
-            for mode, env in (("gpu", PHASE_B), ("strokes", PHASE_A)):
+            off = frames(play, "off")
+            for mode in ("shadow", "gpu"):
                 with self.subTest(play=index, mode=mode):
-                    self.assertEqual(frames(play, mode, env), off)
+                    self.assertEqual(frames(play, mode), off)
+
+    def test_a_write_between_two_plays_is_no_second_writer(self):
+        # It is where the second play starts, whose begin drops the notes of
+        # the first.
+        with patch.dict(os.environ, **PHASE_B, MANIMS_PROGRAMS="gpu"):
+            path = Circle()
+            play = ShowCreation(path)
+            play.begin()
+            play.finish()
+            path.shift(UP)
+            play.begin()
+            self.assertIn("_program", path.__dict__)
+            play.finish()
 
     def test_program_sources_carry_their_base_points(self):
         # Every row kernel takes a source's even base_normal rows to be its
@@ -444,8 +520,28 @@ class LibraryAnimations(unittest.TestCase):
             self.assertNotIn("_program", mob.__dict__)
             anim.finish()
 
+    def test_a_surface_keeps_the_cpu_path(self):
+        # Only a path can be cut or turned by a program: a surface's
+        # ShowCreation is the CPU's, and so is every member of a Rotate that
+        # turns one, which is all or nothing.
+        def frames(mode):
+            with patch.dict(os.environ, **PHASE_B, MANIMS_PROGRAMS=mode):
+                shown, turned = Sphere(resolution=(9, 5)), Group(Square(), Sphere(resolution=(9, 5)))
+                anims, members, seen = [ShowCreation(shown), Rotate(turned, angle=1.0, axis=UP)], (shown, *turned), []
+                for anim in anims:
+                    anim.begin()
+                for alpha in ALPHAS:
+                    for anim in anims:
+                        anim.interpolate(alpha)
+                    self.assertFalse(any(sm._program is not None for sm in members), (mode, alpha))
+                    seen.append([sm.data["point"].tobytes() for sm in members])
+                for anim in anims:
+                    anim.finish()
+                return seen
 
-@unittest.skipUnless(HAVE_LYON, "the Lyon helper is the frame preparer's tessellator")
+        self.assertEqual(frames("gpu"), frames("off"))
+
+
 class LibraryWire(unittest.TestCase):
     def test_each_case_sends_its_kind(self):
         expected = {"rotate": {"affine"}, "vfade": {"paint"}, "show_creation": {"partial"},
@@ -455,125 +551,225 @@ class LibraryWire(unittest.TestCase):
             self.assertEqual(seen, kinds, name)
 
 
-# What a stroke case sends on Phase A under strokes: the stroke-only cases
-# their programs; the mixed ones only their paths without fill's (a Rotate
-# is all or nothing, so one of a filled member is the CPU's whole); a
-# member two animations write, nothing.
+# What each of the stroke and mixed cases sends. A member two animations
+# write sends nothing.
 STROKE_KINDS = {"create": {"partial"}, "uncreate": {"partial"}, "vfade": {"paint"}, "rotate": {"affine"},
-                "transform": {"blend"}, "write": {"partial", "blend"}, "flash": {"partial"},
-                "gradient": {"partial", "paint"}, "fade_create": set(),
-                "create_mixed": {"partial"}, "rotate_mixed": set(), "transform_mixed": {"blend"},
-                "write_mixed": {"partial", "blend"}, "draw_mixed": {"partial", "blend"}, "fill_create": set()}
-# The cases whose frames are held to the gate alone: a lagged write's
-# partial path ends mid-curve at sub-alphas where the partial kernel's
-# float32 tip lands a pixel or two away from the CPU's float64 one (12/255
-# on two pixels at most here; 17 under Phase B, whose partial it is).
-STROKE_TIPS = {"write_mixed", "draw_mixed"}
-# Write's index transition writes the outline's rows over the border
-# phase's program (set_data), a read once per member, as under Phase B.
-STROKE_WRITES = {"write", "write_mixed", "draw_mixed"}
+                "rotate_dashes": {"affine"}, "transform": {"blend"}, "write": {"partial", "blend"},
+                "flash": {"partial"}, "gradient": {"partial", "paint"}, "fade_create": set(),
+                "create_mixed": {"partial", "blend"}, "rotate_mixed": {"affine", "paint"},
+                "transform_mixed": {"blend"}, "write_mixed": {"partial", "blend"},
+                "draw_mixed": {"partial", "blend"}, "fill_create": set(), "transform_twice": {"blend"}}
+# Those where no path a program draws has a fill (the dashes have one).
+WITHOUT_FILL = {"uncreate", "rotate", "write", "flash", "gradient", "fade_create", "fill_create"}
+# How many times a play's begins read rows: a Transform's compares those its
+# own first frame recorded with its ends', to lock what does not move, once a
+# member of the family (a dash each), and a second animation of a member
+# takes its joint angles from the points the first's begin recorded.
+BEGIN_READS = {"transform": 63, "create_mixed": 7, "transform_mixed": 3, "transform_twice": 5,
+               "fade_create": 1, "fill_create": 1}
+# And its frames: a write's index transition writes the outline's rows over
+# the border phase's program (set_data), once a member, and a member two
+# animations write goes to the CPU path from the program the second's begin
+# recorded.
+STROKE_READS = {"write": 2, "write_mixed": 8, "draw_mixed": 2, "fade_create": 1, "fill_create": 1}
 
 
 def _filled(mobject):
     return mobject.has_points() and bool(np.any(mobject._data["fill_rgba"][:, 3]))
 
 
-@unittest.skipUnless(HAVE_LYON, "the Lyon helper is the frame preparer's tessellator")
 class StrokePrograms(unittest.TestCase):
-    """B5.3 (docs/phase_b4_plan.md): MANIMS_PROGRAMS=strokes on Phase A. A
-    path without fill is a program, drawn as a stroke from its finalized
-    rows; a filled member's animation is the CPU path's, frame by frame."""
-
-    def test_the_switch_needs_no_patch_fill(self):
-        scene = build_scene(Square(), Circle(fill_opacity=.5))
-        with patch.dict(os.environ, **PHASE_A, MANIMS_PROGRAMS="strokes"):
-            self.assertEqual(programs.mode(), "strokes")
-            self.assertTrue(programs.deferred(programs.mode()))
-            serialize_scene(scene, GeometryCache(), renderer="triangles")
-        for mode in ("shadow", "gpu"):
-            with patch.dict(os.environ, **PHASE_A, MANIMS_PROGRAMS=mode), self.assertRaises(ValueError):
-                serialize_scene(scene, GeometryCache(), renderer="triangles")
-        with patch.dict(os.environ, **PHASE_B, MANIMS_PROGRAMS="strokes"):
-            serialize_scene(scene, GeometryCache(), renderer="triangles")
+    """The stroke and mixed cases: what each sends, which members another
+    writer keeps on the CPU path, and what a reader finds in the middle of
+    the play."""
 
     def test_every_case_ends_in_the_cpu_paths_state(self):
         for name, kinds in STROKE_KINDS.items():
             with self.subTest(case=name):
                 off, off_kinds, _ = _play_strokes(name, "off")
                 self.assertEqual(off_kinds, set())
-                state, seen, _ = _play_strokes(name, "strokes")
-                self.assertEqual(state, off)
-                self.assertEqual(seen, kinds)
+                for mode in ("shadow", "gpu"):
+                    state, seen, _ = _play_strokes(name, mode)
+                    self.assertEqual(state, off, mode)
+                    self.assertEqual(seen, kinds, mode)
 
-    def test_only_paths_without_fill_are_programs(self):
+    def test_a_program_draws_a_fill_only_where_a_source_has_one(self):
+        # A path without fill is its program's stroke alone, a filled one a
+        # patch too.
         def inspect(group, header):
-            pipelines = [batch["pipeline"] for batch in header["batches"]]
-            self.assertNotIn("patch", pipelines)
-            self.assertTrue(all(batch["pipeline"] == "stroke" for batch in header["batches"] if "program" in batch))
-            self.assertFalse(any(sm._program is not None for sm in group.get_family() if _filled(sm)))
+            drawn = [batch["pipeline"] for batch in header["batches"] if "program" in batch]
+            self.assertLessEqual(set(drawn), {"patch", "stroke"})
+            filled = [sm for sm in group.get_family()
+                      if sm._program is not None and any(map(_filled, sm._program["sources"]))]
+            self.assertEqual(drawn.count("patch"), len(filled))
+            patches.append(len(filled))
 
         for name in STROKE_KINDS:
             with self.subTest(case=name):
-                _play_strokes(name, "strokes", inspect=inspect)
+                patches = []
+                _play_strokes(name, "gpu", inspect=inspect)
+                self.assertEqual(any(patches), name not in WITHOUT_FILL)
 
-    def test_a_filled_members_frames_are_the_cpu_paths(self):
-        # Exactly as with programs off: the same rows, derived columns and
-        # refresh flags included, and the same uniforms, at every frame, as
-        # the animation leaves them and as the frame's reads leave them (an
-        # endpoint freshened for a program it cannot record would show in
-        # the first).
-        def frames(mode):
+    def test_every_frame_reads_as_the_cpu_path_writes_it(self):
+        # What an updater or another animation reads in the middle of a play
+        # that programs draw: the rows, evaluated for the read, and the row a
+        # member without points keeps its style in, but the derived columns
+        # of both, and the uniforms, as the animations leave them and as the
+        # frame's own reads do.
+        def frames(name, mode):
             seen = []
 
             def record(group, header=None):
-                seen.append([(sm._data.tobytes(), sm.needs_new_joint_angles, sm.needs_new_unit_normal,
+                seen.append([([rows[k].tobytes() for rows in (sm.data, sm._data_defaults) for k in rows.dtype.names
+                               if k not in DERIVED_DATA_KEYS],
                               sorted((k, np.asarray(v).tobytes()) for k, v in sm.uniforms.items()))
-                             for sm in group.get_family() if _filled(sm)])
-            _play_strokes(name, mode, interpolated=record, inspect=record)
-            return seen
+                             for sm in group.get_family()])
+            _, kinds, _ = _play_strokes(name, mode, interpolated=record, inspect=record)
+            return seen, kinds
 
-        for name in MIXED_CASES:
+        for name in STROKE_KINDS:
             with self.subTest(case=name):
-                off = frames("off")
-                self.assertTrue(all(off))
-                self.assertEqual(frames("strokes"), off)
+                (off, _), (gpu, kinds) = frames(name, "off"), frames(name, "gpu")
+                self.assertEqual(len(gpu), len(off))
+                self.assertEqual([(frame, member) for frame, pair in enumerate(zip(gpu, off))
+                                  for member, (got, expected) in enumerate(zip(*pair)) if got != expected], [])
+                self.assertEqual(kinds, STROKE_KINDS[name], "read or not, the programs are what is drawn")
+
+    def test_a_path_a_program_draws_has_the_cpu_paths_box(self):
+        # What next_to and get_center find in the middle of a play, by the
+        # first read of the box since its begin.
+        plays = {"rotate": lambda m: Rotate(m, angle=2.0), "fade": VFadeIn,
+                 "create": ShowCreation, "draw": DrawBorderThenFill,
+                 "transform": lambda m: Transform(m, m.copy().scale(2).shift(UP))}
+        for name, play in plays.items():
+            for alpha in (.3, .7, 1.0):
+                boxes = {}
+                for mode in ("off", "shadow", "gpu"):
+                    with patch.dict(os.environ, **PHASE_B, MANIMS_PROGRAMS=mode):
+                        path = _strokes()[1].rotate(.4)   # its box moves as it turns
+                        anim = play(path)
+                        anim.begin()
+                        anim.interpolate(alpha / 2)
+                        anim.interpolate(alpha)
+                        boxes[mode] = path.get_bounding_box().tolist()
+                        self.assertEqual(path._program is not None, mode != "off")
+                        anim.finish()
+                self.assertEqual([boxes["shadow"], boxes["gpu"]], [boxes["off"]] * 2, (name, alpha))
+
+    def test_only_the_member_another_animation_writes_leaves_the_gpu(self):
+        # Member by member, as the revisions say: the ring, which a second
+        # animation of the play writes, before this one or after it, is the
+        # CPU path's, and those beside it stay programs. A Rotate is all or
+        # nothing, and a fade's CPU path writes the whole family through its
+        # group. What the CPU path draws is what it draws with programs off,
+        # joint angles and refresh flags included, at every frame, as the
+        # animations leave it and as the frame's reads do (but the base
+        # points, which a read writes and the programs' sources already have).
+        def trio(group):
+            return VGroup(group[1], group[3], group[4])   # a curve, the ring, the filled square
+
+        plays = {"create": lambda g: ShowCreation(trio(g), lag_ratio=0), "fade": lambda g: VFadeIn(trio(g)),
+                 "draw": lambda g: DrawBorderThenFill(trio(g)),
+                 "transform": lambda g: Transform(trio(g), trio(g).copy().shift(UP)),
+                 "rotate": lambda g: Rotate(trio(g), angle=1.0)}
+        cases = {(name, order): lambda g, play=play, order=order: [
+                     play(g), Transform(g[3], g[3].copy().set_stroke(BLUE, 12))][::order]
+                 for name, play in plays.items() for order in (1, -1)}
+
+        def frames(case, mode):
+            recorded, rows = [], []
+
+            def record(group, header=None):
+                recorded.append([sm._program is not None for sm in trio(group)])
+                rows.append([(sm._data["joint_angle"].tobytes(), _state(sm)) for sm in trio(group)
+                             if sm._program is None])
+            state, _, _ = _play(case, mode, cases=cases, shapes=_strokes, alphas=STROKE_ALPHAS,
+                                interpolated=record, inspect=record)
+            return recorded, rows, state
+
+        for case in cases:
+            with self.subTest(play=case[0], order=case[1]):
+                _, off_rows, off_state = frames(case, "off")
+                recorded, rows, state = frames(case, "gpu")
+                beside = case[0] not in ("rotate", "fade")
+                self.assertEqual(recorded, [[beside, False, beside]] * (2 * len(STROKE_ALPHAS)))
+                self.assertTrue(rows == ([[frame[1]] for frame in off_rows] if beside else off_rows))
+                self.assertTrue(state == off_state)
 
     def test_stroke_frames_read_no_rows(self):
-        # But a write's (STROKE_WRITES). The play's end reads them all
-        # (finish).
+        # But where BEGIN_READS and STROKE_READS say. The play's end reads
+        # them all (finish).
         original = Mobject._materialize_program
-        for name in STROKE_KINDS.keys() - STROKE_WRITES:
+        for name in STROKE_KINDS:
             with self.subTest(case=name):
-                reads, seen = [], []
+                reads, begins, seen = [], [], []
                 with patch.object(Mobject, "_materialize_program", lambda mobject: (reads.append(mobject),
                                                                                     original(mobject))):
-                    _play_strokes(name, "strokes", inspect=lambda group, header: seen.append(len(reads)))
-                self.assertEqual(seen[-1], 0)
+                    _play_strokes(name, "gpu", begun=lambda group: begins.append(len(reads)),
+                                  inspect=lambda group, header: seen.append(len(reads)))
+                self.assertEqual(begins, [BEGIN_READS.get(name, 0)])
+                self.assertEqual(seen[-1] - begins[0], STROKE_READS.get(name, 0))
 
     def test_a_stream_sends_a_programs_scalars(self):
         # Format 8 (docs/phase_b4_plan.md, B4.8): past a play's first frame
-        # a program run that holds its place is a scalars op.
-        with patch.dict(os.environ, **PHASE_A, MANIMS_PROGRAMS="strokes"):
-            group = _strokes()
-            scene, wire = build_scene(group, resolution=(480, 270), samples=4), GeometryCache()
+        # a program run that holds its place is a scalars op, and what the
+        # ops leave drawn is every program as a full frame has it.
+        def drawn(header):
+            return [batch.get("program") for batch in header["batches"]]
+
+        with patch.dict(os.environ, **PHASE_B, MANIMS_PROGRAMS="gpu"):
+            group, line = _strokes(), Line([3, 2, 0], [4, 1, 0], stroke_width=3)
+            scene, wire = build_scene(group, line, resolution=(480, 270), samples=4), GeometryCache()
             wire.negotiate(True)
-            anims = MIXED_CASES["create_mixed"](group) + STROKE_CASES["vfade"](group)
+            arced = VGroup(group[1], line)
+            anims = [*MIXED_CASES["create_mixed"](group), *STROKE_CASES["vfade"](group),
+                     Transform(arced, arced.copy().shift(UP), path_arc=1.0)]
             for anim in anims:
                 anim.begin()
-            headers = []
+            headers, shown = [], None
             for alpha in (.2, .4, .6):
                 for anim in anims:
                     anim.interpolate(alpha)
-                headers.append(parse_geometry_message(serialize_scene(scene, wire, renderer="triangles"))[0])
+                message = serialize_scene(scene, wire, renderer="triangles")
+                headers.append(parse_geometry_message(message)[0])
+                shown, _ = expand_delta(shown, message)
+                full, _ = parse_geometry_message(serialize_scene(scene, GeometryCache(), renderer="triangles"))
+                self.assertEqual(drawn(shown), drawn(full), alpha)
             for anim in anims:
                 anim.finish()
         self.assertTrue(any("program" in batch for batch in headers[0]["batches"]))
         for header in headers[1:]:
             # The members the lag has not reached, or has finished, hold
-            # their scalars; the square's CPU path is spliced.
+            # their scalars; the curve's CPU path and the line's (an arc) are
+            # spliced, and the programs drawn between the two are kept.
             self.assertTrue(header["scalars"])
-            self.assertTrue(header["splices"])
+            self.assertEqual([len(batches) for _, _, batches in header["splices"]], [1, 1])
             self.assertFalse(any("program" in batch for _, _, batches in header["splices"] for batch in batches))
+
+
+def _keep_angles(*indices):
+    def keep(group):
+        for index in indices:
+            for member in group[index].get_family():
+                member.needs_new_joint_angles = False
+    return keep
+
+
+def _keep_normals(group):
+    for dash in group[2].family_members_with_points():
+        dash.data["base_normal"][1::2] = OUT
+
+
+# The stroke cases whose pictures differ from the CPU path's by more than
+# rounding, in a few pixels: the CPU path derives from each frame's rows what
+# a program has from its source. A write's border phase begins with set_data,
+# which flags the joint angles, so that frame's are read from the path already
+# cut and the pen's tip turns towards nothing. A straight dash has no normal
+# of its own, so a turned one's is up or down as rounding has it, and a flat
+# stroke is drawn .0001 towards its normal. Each function leaves the CPU
+# path's rows what the source has.
+STROKE_DERIVED = {"write_mixed": _keep_angles(1, 4, 5), "draw_mixed": _keep_angles(1, 4),
+                  "rotate_dashes": _keep_normals}
 
 
 @unittest.skipUnless(os.environ.get("MANIMS_TEST_GPU") == "1", "GPU image comparison not requested")
@@ -610,22 +806,43 @@ class LibraryPixels(unittest.TestCase):
                         if name in exact:
                             self.assertLessEqual(diff.max(), 1, (name, mode, source, alpha))
 
-    def test_stroke_cases_match_the_cpu_path_on_phase_a(self):
-        # B5.3 (docs/phase_b4_plan.md): strokes on Phase A, at ten alphas,
-        # against programs off: the gate, and but for a lagged write's tips
-        # (STROKE_TIPS) to the pixel, blends included (a stroke's blend
-        # moves its points by float32 rounding at most). The cases two
-        # animations write are exact: nothing there is a program.
+    def hold_strokes(self, stack, renderer, env):
+        """The stroke and mixed cases under gpu, drawn by the engine under
+        ``stack``, against ``renderer``'s picture of the CPU path under
+        ``env``, at ten alphas: the gate, and to the pixel, blends included
+        (a stroke's blend moves its points by float32 rounding at most), once
+        a case of STROKE_DERIVED keeps on the CPU path what the program's
+        source has."""
+        def fills(group, header):   # the scene's square and word: the engine's patches, the reference's meshes
+            self.assertEqual(any(batch["pipeline"] == "patch" for batch in header["batches"]), renderer != "phase_a")
+
         for name in STROKE_KINDS:
             with self.subTest(case=name):
-                _, _, reference = _play_strokes(name, "off", render=self.render)
-                _, kinds, frames = _play_strokes(name, "strokes", render=self.render)
+                def cpu_path(**hooks):
+                    return _play_strokes(name, "off", render=self.render, renderer=renderer, env=env, inspect=fills,
+                                         **hooks)[2]
+
+                _, kinds, frames = _play_strokes(name, "gpu", render=self.render, env=stack)
                 self.assertEqual(kinds, STROKE_KINDS[name])
+                reference = cpu_path()
                 for alpha, frame, expected in zip(STROKE_ALPHAS, frames, reference):
-                    diff = np.abs(frame - expected)
-                    self.assertLessEqual((diff.max(axis=2) > 24).mean(), .005, (name, alpha))
-                    if name not in STROKE_TIPS:
-                        self.assertLessEqual(diff.max(), 1, (name, alpha))
+                    self.assertLessEqual((np.abs(frame - expected).max(axis=2) > 24).mean(), .005, (name, alpha))
+                if name in STROKE_DERIVED:
+                    reference = cpu_path(interpolated=STROKE_DERIVED[name])
+                # A turned dash's points are a rounding off one line, and a
+                # patch fill counts the sliver between them, where a mesh has
+                # no triangle: one of a pixel's sixteen samples, at half
+                # opacity.
+                limit = 8 if (name, renderer) == ("rotate_dashes", "phase_a") else 1
+                for alpha, frame, expected in zip(STROKE_ALPHAS, frames, reference):
+                    self.assertLessEqual(np.abs(frame - expected).max(), limit, (name, alpha))
+
+    def test_stroke_cases_match_the_cpu_path(self):
+        self.hold_strokes(PHASE_B, "triangles", PHASE_B)
+
+    @requires_lyon
+    def test_stroke_cases_match_phase_a(self):
+        self.hold_strokes(PHASE_B_ROWS, "phase_a", PHASE_A)
 
     def test_sources_rebuilt_by_an_updater_match_the_cpu_path(self):
         # B6's PriceDiscovery 3.a plays: the dashes' blends drew a magenta

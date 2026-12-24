@@ -23,9 +23,9 @@ milliseconds around the driver's render and around the page's (the
 selection's routing included) and every WebGPU call the driver made. Under
 --play-edges the stream then carries, per play, the frames the play window
 leaves out: the play's first frame and its landing. The variants are
-streams of the same frames: phase_a from Phase A forced (the renderer
-"phase_a", whatever the defaults are), phase_b from the whole Phase B stack
-(patch fills, net surfaces, GPU programs) through the same driver.
+streams of the same frames: phase_a from the tests' reference (tests/phase_a,
+whatever the defaults are), phase_b from the whole Phase B stack (patch
+fills, net surfaces, GPU programs) through the same driver.
 """
 
 import argparse
@@ -54,26 +54,19 @@ VARIANTS = ("phase_a", "phase_b")
 # animations read these, so a stream is self-consistent whatever the
 # caller's environment says. phase_b_rows is phase_b with the patch fill's
 # records sent as rows (MANIMS_PATCH_SOURCE=rows, docs/phase_b4_plan.md
-# B5.1), and phase_a_strokes phase_a with its paths without fill animated
-# as GPU programs (MANIMS_PROGRAMS=strokes, B5.3); phase_a_nets and
-# phase_a_patches are phase_a with one of B5.4's flips, the surfaces as
-# nets (B2) or the fills as patches (B1, records packed). Each is recorded
+# B5.1); phase_a_patches is phase_a with its fills as patches (B1, records
+# packed), and nets the same with the surfaces as nets too (B2), B5.4's
+# flips (until Phase A left the package, 2026-12-24, nets' fills were
+# Phase A's meshes and its name phase_a_nets). Each is recorded
 # when --variants names it. phase_b, phase_b_rows and phase_a_patches state
 # their patch source, as their archived runs measured it (B5.6 made rows
 # the default wherever patches are drawn, docs/phase_b4_plan.md).
 ENVIRONMENTS = {
-    "phase_a": {"MANIMS_FILL": "meshes", "MANIMS_SURFACE": "grids", "MANIMS_PROGRAMS": "off",
-                "MANIMS_BORDER_GENERATOR": "gpu"},
-    "phase_b": {"MANIMS_FILL": "patches", "MANIMS_SURFACE": "nets", "MANIMS_PROGRAMS": "gpu",
-                "MANIMS_BORDER_GENERATOR": "gpu", "MANIMS_PATCH_SOURCE": "records"},
-    "phase_b_rows": {"MANIMS_FILL": "patches", "MANIMS_SURFACE": "nets", "MANIMS_PROGRAMS": "gpu",
-                     "MANIMS_BORDER_GENERATOR": "gpu", "MANIMS_PATCH_SOURCE": "rows"},
-    "phase_a_strokes": {"MANIMS_FILL": "meshes", "MANIMS_SURFACE": "grids", "MANIMS_PROGRAMS": "strokes",
-                        "MANIMS_BORDER_GENERATOR": "gpu"},
-    "phase_a_nets": {"MANIMS_FILL": "meshes", "MANIMS_SURFACE": "nets", "MANIMS_PROGRAMS": "off",
-                     "MANIMS_BORDER_GENERATOR": "gpu"},
-    "phase_a_patches": {"MANIMS_FILL": "patches", "MANIMS_SURFACE": "grids", "MANIMS_PROGRAMS": "off",
-                        "MANIMS_BORDER_GENERATOR": "gpu", "MANIMS_PATCH_SOURCE": "records"},
+    "phase_a": {"MANIMS_PROGRAMS": "off", "MANIMS_BORDER_GENERATOR": "gpu"},
+    "phase_b": {"MANIMS_SURFACE": "nets", "MANIMS_PROGRAMS": "gpu", "MANIMS_PATCH_SOURCE": "records"},
+    "phase_b_rows": {"MANIMS_SURFACE": "nets", "MANIMS_PROGRAMS": "gpu", "MANIMS_PATCH_SOURCE": "rows"},
+    "nets": {"MANIMS_SURFACE": "nets", "MANIMS_PROGRAMS": "off", "MANIMS_PATCH_SOURCE": "records"},
+    "phase_a_patches": {"MANIMS_SURFACE": "grids", "MANIMS_PROGRAMS": "off", "MANIMS_PATCH_SOURCE": "records"},
     # The final test point's stacks (docs/phase_b4_plan.md, B6), as the
     # viewer's selector draws them: the default stack as the generators'
     # defaults leave it (its switches unset, UNSET), and the forced Phase B
@@ -81,21 +74,20 @@ ENVIRONMENTS = {
     # selection's override has them, its patch source taken out as the
     # selection's is (rows since B5.6). phase_b_forced_records is the forced
     # Phase B with its records packed, the stack B6 measured.
-    "default": {"MANIMS_BORDER_GENERATOR": "gpu"},
-    "phase_b_forced": {"MANIMS_PROGRAMS": "gpu", "MANIMS_BORDER_GENERATOR": "gpu"},
-    "phase_b_forced_records": {"MANIMS_PROGRAMS": "gpu", "MANIMS_BORDER_GENERATOR": "gpu",
-                               "MANIMS_PATCH_SOURCE": "records"},
+    "default": {},
+    "phase_b_forced": {"MANIMS_PROGRAMS": "gpu"},
+    "phase_b_forced_records": {"MANIMS_PROGRAMS": "gpu", "MANIMS_PATCH_SOURCE": "records"},
 }
 # The switches a variant's recording takes out of the environment, so its
 # stack is what the defaults select whatever the caller's environment says.
-UNSET = {"default": ("MANIMS_FILL", "MANIMS_SURFACE", "MANIMS_PROGRAMS", "MANIMS_PATCH_SOURCE"),
+UNSET = {"default": ("MANIMS_SURFACE", "MANIMS_PROGRAMS", "MANIMS_PATCH_SOURCE"),
          "phase_b_forced": ("MANIMS_PATCH_SOURCE",)}
 # Taken out for every variant: whether consecutive nets join a run
 # (MANIMS_NET_RUNS, docs/phase_b4_plan.md B5.7) is the default's, runs, so
 # every variant that draws nets sends them as they ship.
 UNSET_ALWAYS = ("MANIMS_NET_RUNS",)
-# The renderer a variant's stream is serialized as: Phase A forced for
-# phase_a and Phase B forced for phase_b_forced and phase_b_forced_records,
+# The renderer a variant's stream is serialized as: Phase A (tests/phase_a)
+# for phase_a and Phase B forced for phase_b_forced and phase_b_forced_records,
 # else the default stack under the variant's switches. The other Phase B
 # variants go through "triangles", since a recording names no other
 # (player.js); the forced streams are replayed by browser_frames.cjs, whose
@@ -177,7 +169,7 @@ def record_stream(scene, indices, samples, warmups, *, tick_updaters=False, play
     stream's message (None where it sends nothing) and its serialize time,
     each serialized right after the format 7 one from the scene as that
     left it (delta_entries makes its stream entries)."""
-    from manimcanvas.web.geometry import GeometryCache, serialize_scene
+    from tests.phase_a import GeometryCache, serialize_scene
 
     cache = GeometryCache()
     stream = GeometryCache()
@@ -635,7 +627,8 @@ def main(argv=None):
     indices = select_frames(checkpoints, args.every, args.max_frames)
     paths = [Path(__file__), HARNESS, FAKE_DEVICE, ROOT / "benchmarks/episode_frames.py",
              ROOT / "manimcanvas/web/static/webgpu.js", ROOT / "manimcanvas/web/static/renderer_selection.js",
-             *(ROOT / "manimcanvas/web").glob("*.py"), *(ROOT / "manimcanvas/web/static/wgsl").glob("*.wgsl"), scene_path]
+             *(ROOT / "manimcanvas/web").glob("*.py"), *(ROOT / "tests/phase_a").glob("*.py"),
+             *(ROOT / "manimcanvas/web/static/wgsl").glob("*.wgsl"), scene_path]
     hashes = {str(path.relative_to(ROOT) if path.is_relative_to(ROOT) else path): sha256(path.read_bytes()).hexdigest()
               for path in paths}
     selection = {"samples": args.samples, "warmups": args.warmups, "every": args.every, "max_frames": args.max_frames,

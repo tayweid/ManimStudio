@@ -1,5 +1,6 @@
 """The patch fill (docs/phase_b1_plan.md): preparation, wire, driver commands
-and, with MANIMS_TEST_GPU=1, pixels against CPU-border Phase A."""
+and, with MANIMS_TEST_GPU=1, pixels against Phase A (tests/phase_a), whose
+fills are Lyon's meshes and whose borders the CPU expands."""
 
 import importlib.util
 import os
@@ -20,13 +21,9 @@ from manimcanvas.web.gpu_border_geometry import (
     MAX_SHARED_COUNT, _winding_reach,
     OBJECT_WORDS, PATCH_VERTICES_PER_CURVE, indices_per_curve, patch_draw_count,
 )
-from manimcanvas.web.triangle_geometry import LyonFillTessellator
-from manimcanvas.web.triangle_scene import TriangleMeshCache, UnsupportedPrototype, prepare_triangle_frame
+from manimcanvas.web.triangle_scene import LeafCache, UnsupportedPrototype, prepare_triangle_frame
+from tests import phase_a
 from tests.renderer_fixtures import build_scene, closed_contours, renderer_cases
-
-HAVE_LYON = bool(os.environ.get("MANIMS_LYON_LIBRARY"))
-no_mesh = patch("manimcanvas.web.triangle_scene._generate_mesh",
-                side_effect=AssertionError("the patch fill generated a mesh"))
 
 
 def _squares(opacity=1, border=4, depth=False):
@@ -52,30 +49,22 @@ def _open_ring():
 
 
 def _prepare(scene, cache, **kwargs):
-    return prepare_triangle_frame(scene, _prepare.tessellator, mesh_cache=cache,
-                                  fill_borders=True, gpu_borders=True, patch_fills=True, **kwargs)
+    return prepare_triangle_frame(scene, leaf_cache=cache, **kwargs)
 
 
 def _encode(frame, scene, wire):
     return parse_geometry_message(serialize_generated_frame(frame, scene.camera.uniforms, wire))
 
 
-@unittest.skipUnless(HAVE_LYON, "the Lyon helper is the frame preparer's tessellator")
 class PatchFillPreparation(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        _prepare.tessellator = LyonFillTessellator()
-
     def test_patch_draws_carry_curves_and_object_records_and_no_mesh(self):
-        scene, cache = _squares(), TriangleMeshCache()
-        with no_mesh:
-            separate = _prepare(scene, cache, coalesce=False)
-            together = _prepare(scene, cache)
+        scene, cache = _squares(), LeafCache()
+        separate = _prepare(scene, cache, coalesce=False)
+        together = _prepare(scene, cache)
         self.assertEqual(len(separate.draws), 2)
         for shape, draw in zip(scene.mobjects, separate.draws):
             self.assertEqual(draw.pipeline, "patch")
             self.assertEqual(len(draw.vertices), 0)
-            self.assertIsNone(draw.indices)
             self.assertEqual(len(draw.border_sources), shape.get_num_curves())
             self.assertEqual(draw.patch_layout, ((shape.get_num_curves(), 1, 0),), "a lone object is group 0")
             self.assertEqual(draw.fill_objects.shape, (1, OBJECT_WORDS))
@@ -94,7 +83,11 @@ class PatchFillPreparation(unittest.TestCase):
         np.testing.assert_array_equal(run.fill_objects[:, 4], [len(d.border_sources) for d in separate.draws])
         np.testing.assert_array_equal(run.fill_objects[:, 5], 1)
         self.assertEqual(run.count, patch_draw_count(run.patch_layout, run.border_capacity))
-        self.assertEqual(together.mesh_cache_stats["retained_fill_cache_bytes"], 0)
+        # The wire carries the curves and the records, and no triangle.
+        header, payload = _encode(together, scene, GeometryCache())
+        batch, = header["batches"]
+        self.assertEqual((batch["indexed"], batch["index_count"], batch["fill_num_verts"]), (False, 0, 0))
+        self.assertEqual(len(payload), run.border_sources.nbytes + run.fill_objects.nbytes)
 
     def test_each_row_fans_from_its_own_subpath(self):
         part = _open_ring()
@@ -118,8 +111,7 @@ class PatchFillPreparation(unittest.TestCase):
                          fill_border_width=4).shift([1.5, 0, 0])
         partial.data["fill_border_width"][:3] = 0  # the first curve has no border
         scene = build_scene(plain, partial)
-        with no_mesh:
-            draws = _prepare(scene, TriangleMeshCache(), coalesce=False).draws
+        draws = _prepare(scene, LeafCache(), coalesce=False).draws
         for shape, draw in zip((plain, partial), draws):
             self.assertEqual(len(draw.border_sources), shape.get_num_curves())
         self.assertEqual(draws[0].patch_layout, ((4, 0, 0),))
@@ -130,8 +122,8 @@ class PatchFillPreparation(unittest.TestCase):
         self.assertEqual(draws[1].count, 4 * (PATCH_VERTICES_PER_CURVE + indices_per_curve(draws[1].border_capacity)))
 
     def test_camera_only_changes_resend_nothing_and_repack_nothing(self):
-        scene, meshes, wire = _squares(), TriangleMeshCache(), GeometryCache()
-        first = _prepare(scene, meshes)
+        scene, leaves, wire = _squares(), LeafCache(), GeometryCache()
+        first = _prepare(scene, leaves)
         header, raw = _encode(first, scene, wire)
         self.assertTrue(raw)
         self.assertEqual(header["format_version"], 7)
@@ -139,8 +131,7 @@ class PatchFillPreparation(unittest.TestCase):
         draw, = first.draws
         for scale, shift in ((.75, [0, 0, 0]), (1, [.01, -.02, 0]), (.05, [0, 0, 0])):
             scene.camera.frame.scale(scale).shift(shift)
-            with no_mesh:
-                current = _prepare(scene, meshes)
+            current = _prepare(scene, leaves)
             changed, = current.draws
             for field in ("border_sources", "fill_objects"):
                 self.assertIs(getattr(draw, field), getattr(changed, field))
@@ -154,17 +145,16 @@ class PatchFillPreparation(unittest.TestCase):
             self.assertTrue(batch["cached"])
             self.assertEqual(batch["hash"], header["batches"][0]["hash"])
             self.assertEqual(batch["objects"], header["batches"][0]["objects"])
-            self.assertEqual(current.mesh_cache_stats["gpu_border_source_updates"], 2)
-            self.assertEqual(current.mesh_cache_stats["gpu_border_assemblies"], 1)
+            self.assertEqual(current.cache_stats["gpu_border_source_updates"], 2)
+            self.assertEqual(current.cache_stats["gpu_border_assemblies"], 1)
         self.assertEqual(updated["batches"][0]["count"], changed.count)
         # A curve's steps grow with zoom: the reservation and the draw count
         # follow, and still nothing is resent.
-        scene, meshes, wire = (build_scene(Circle(fill_opacity=1, stroke_width=0, fill_border_width=2)),
-                               TriangleMeshCache(), GeometryCache())
-        header, _ = _encode(_prepare(scene, meshes), scene, wire)
+        scene, leaves, wire = (build_scene(Circle(fill_opacity=1, stroke_width=0, fill_border_width=2)),
+                               LeafCache(), GeometryCache())
+        header, _ = _encode(_prepare(scene, leaves), scene, wire)
         scene.camera.frame.scale(.05)
-        with no_mesh:
-            current = _prepare(scene, meshes)
+        current = _prepare(scene, leaves)
         updated, payload = _encode(current, scene, wire)
         self.assertGreater(current.draws[0].border_capacity, header["batches"][0]["border"]["capacity"])
         self.assertGreater(updated["batches"][0]["count"], header["batches"][0]["count"])
@@ -173,30 +163,30 @@ class PatchFillPreparation(unittest.TestCase):
         self.assertEqual(updated["object_data"], {})
 
     def test_source_and_style_edits_repack_only_what_changed(self):
-        scene, meshes, wire = _squares(opacity=.5), TriangleMeshCache(), GeometryCache()
-        previous, _ = _encode(_prepare(scene, meshes), scene, wire)
+        scene, leaves, wire = _squares(opacity=.5), LeafCache(), GeometryCache()
+        previous, _ = _encode(_prepare(scene, leaves), scene, wire)
         first, second = scene.mobjects
         first.shift([0, .3, 0])
-        current = _prepare(scene, meshes)
+        current = _prepare(scene, leaves)
         header, raw = _encode(current, scene, wire)
         self.assertTrue(raw)
         self.assertNotEqual(header["batches"][0]["border"]["hash"], previous["batches"][0]["border"]["hash"])
         self.assertNotEqual(header["batches"][0]["objects"]["hash"], previous["batches"][0]["objects"]["hash"])
         # Counters are cumulative: two packings for the first frame, one more here.
-        self.assertEqual(current.mesh_cache_stats["gpu_border_source_updates"], 3)
+        self.assertEqual(current.cache_stats["gpu_border_source_updates"], 3)
         record = current.draws[0].fill_objects
         np.testing.assert_allclose(record[0, :3], current.draws[0].border_sources[:4, 0:3].mean(axis=0), atol=1e-6)
         self.assertAlmostEqual(float(record[0, 1]), .3, places=5)
         # A fill colour change keeps the geometry and the base point.
         second.set_fill(GREEN)
-        current = _prepare(scene, meshes)
+        current = _prepare(scene, leaves)
         header, raw = _encode(current, scene, wire)
         self.assertTrue(raw)
-        self.assertEqual(current.mesh_cache_stats["gpu_border_source_updates"], 4)
+        self.assertEqual(current.cache_stats["gpu_border_source_updates"], 4)
         np.testing.assert_array_equal(current.draws[0].fill_objects, record)
         # Per-point paint makes a material run of its own, with its field.
         second.set_fill(color=[RED, GREEN, BLUE, RED])
-        current = _prepare(scene, meshes)
+        current = _prepare(scene, leaves)
         self.assertEqual([draw.pipeline for draw in current.draws], ["patch", "patch"])
         self.assertIsNone(current.draws[0].paint)
         self.assertIsNotNone(current.draws[1].paint)
@@ -205,11 +195,12 @@ class PatchFillPreparation(unittest.TestCase):
         self.assertIn("paint_hash", header["batches"][1])
 
     def test_translucency_and_depth_keep_one_run_and_the_depth_pipeline(self):
-        with no_mesh:
-            translucent = _prepare(_squares(opacity=.5), TriangleMeshCache()).draws
-            depth = _prepare(_squares(depth=True), TriangleMeshCache()).draws
+        scene = _squares(opacity=.5)
+        frame = _prepare(scene, LeafCache())
+        translucent, depth = frame.draws, _prepare(_squares(depth=True), LeafCache()).draws
         self.assertEqual(len(translucent), 1)
-        self.assertFalse(translucent[0].coverage)
+        self.assertNotIn("coverage", _encode(frame, scene, GeometryCache())[0]["batches"][0],
+                         "a patch fill owns its samples without a coverage reference")
         self.assertEqual([group for _, _, group in translucent[0].patch_layout], [0, 1],
                          "translucent objects never share a count")
         self.assertEqual(len(depth), 1)
@@ -226,8 +217,7 @@ class PatchFillPreparation(unittest.TestCase):
         reversed_square = get_fixture("reversed_winding").build().mobjects[0].set_fill(RED, opacity=1)
         blue = Square(side_length=1, fill_color=BLUE, fill_opacity=1, stroke_width=0)
         scene = build_scene(*same, ring, reversed_square, blue)
-        with no_mesh:
-            run, = _prepare(scene, TriangleMeshCache()).draws
+        run, = _prepare(scene, LeafCache()).draws
         signs = [int(record[6]) for record in run.fill_objects]
         self.assertEqual(signs[:4], [signs[0]] * 4, "squares and an annulus share a sign")
         self.assertEqual(signs[4], -signs[0], "the reversed contour has the opposite sign")
@@ -241,8 +231,7 @@ class PatchFillPreparation(unittest.TestCase):
         for path in (crossing, apart, _bow_tie(1), _bow_tie(1.5)):
             with self.subTest(path=path):
                 scene = build_scene(path, Square(fill_opacity=1, stroke_width=0, fill_border_width=0))
-                with no_mesh:
-                    run, = _prepare(scene, TriangleMeshCache()).draws
+                run, = _prepare(scene, LeafCache()).draws
                 self.assertEqual(int(run.fill_objects[0, 6]), 0)
                 self.assertEqual([group for _, _, group in run.patch_layout], [0, 1])
 
@@ -311,43 +300,38 @@ class PatchFillPreparation(unittest.TestCase):
         coins = [Circle(radius=.5, fill_color=RED, fill_opacity=1, stroke_width=0) for _ in range(300)]
         twice = closed_contours(*[[(-1, -1), (1, -1), (1, 1), (-1, 1)]] * 2).set_fill(RED, opacity=1)
         twice.set_stroke(width=0)
-        with no_mesh:
-            run, = _prepare(build_scene(*coins), TriangleMeshCache()).draws
-            pairs, = _prepare(build_scene(*[twice.copy() for _ in range(130)]), TriangleMeshCache()).draws
+        run, = _prepare(build_scene(*coins), LeafCache()).draws
+        pairs, = _prepare(build_scene(*[twice.copy() for _ in range(130)]), LeafCache()).draws
         for layout, spent in ((run.patch_layout, 1), (pairs.patch_layout, 2)):
             sizes = np.bincount([group for _, _, group in layout])
             self.assertEqual(sizes.max(), MAX_SHARED_COUNT // spent)
             self.assertEqual(len(sizes), -(-len(layout) // (MAX_SHARED_COUNT // spent)), "no more groups than it takes")
         self.assertEqual({float(record[6]) for record in pairs.fill_objects}, {1.0}, "the wire carries the sign alone")
 
-    def test_nonplanar_closed_contour_is_refused_as_before(self):
+    def test_nonplanar_closed_contour_is_refused_as_phase_a_refuses_it(self):
         path = closed_contours([(-1, -1, 0), (1, -1, 0), (1, 1, 1), (-1, 1, 0)])
         scene = build_scene(path)
+        for rows in (False, True):
+            with self.subTest(rows=rows), self.assertRaises(UnsupportedPrototype):
+                _prepare(scene, LeafCache(), patch_rows=rows)
         with self.assertRaises(UnsupportedPrototype):
-            _prepare(scene, TriangleMeshCache())
-        with self.assertRaises(UnsupportedPrototype):
-            prepare_triangle_frame(scene, _prepare.tessellator, mesh_cache=TriangleMeshCache(),
-                                   fill_borders=True, gpu_borders=True)
+            phase_a.prepare_triangle_frame(scene, phase_a.LyonFillTessellator(lazy=True),
+                                           mesh_cache=phase_a.TriangleMeshCache(), fill_borders=True, gpu_borders=True)
 
-    def test_switch_selects_patches_and_needs_the_gpu_border_generator(self):
+    def test_every_selection_draws_a_fill_as_patches(self):
         scene, wire = _squares(), GeometryCache()
-        with patch.dict(os.environ, MANIMS_FILL="patches", MANIMS_BORDER_GENERATOR="gpu"):
-            header, raw = parse_geometry_message(serialize_scene(scene, wire, renderer="triangles"))
+        for renderer in ("triangles", "phase_b", "triangles"):
+            header, raw = parse_geometry_message(serialize_scene(scene, wire, renderer=renderer))
             self.assertEqual([batch["pipeline"] for batch in header["batches"]], ["patch"])
             self.assertTrue(header["object_data"])
-        with patch.dict(os.environ, MANIMS_FILL="meshes"):
-            header, raw = parse_geometry_message(serialize_scene(scene, wire, renderer="triangles"))
-            self.assertEqual([batch["pipeline"] for batch in header["batches"]], ["surface"])
             self.assertTrue(raw, "the switch resets the wire cache")
-        with patch.dict(os.environ, MANIMS_FILL="patches", MANIMS_BORDER_GENERATOR="cpu"):
-            with self.assertRaises(ValueError):
-                serialize_scene(scene, wire, renderer="triangles")
-        with patch.dict(os.environ, MANIMS_FILL="rasters"):
-            with self.assertRaises(ValueError):
-                serialize_scene(scene, wire, renderer="triangles")
+            _, raw = parse_geometry_message(serialize_scene(scene, wire, renderer=renderer))
+            self.assertEqual(raw, b"", "and the frame after it resends nothing")
+        with self.assertRaises(ValueError):
+            serialize_scene(scene, wire, renderer="meshes")
 
 
-@unittest.skipUnless(HAVE_LYON and importlib.util.find_spec("wgpu"), "needs the Lyon helper and wgpu")
+@unittest.skipUnless(importlib.util.find_spec("wgpu"), "needs wgpu")
 class PatchFillCommands(unittest.TestCase):
     """The driver's commands for a patch run, on the fake device of
     tests.test_generated_wgpu: no GPU is needed to see the draws."""
@@ -355,7 +339,6 @@ class PatchFillCommands(unittest.TestCase):
     def setUp(self):
         from tests.test_generated_wgpu import _Device
         from manimcanvas.web.wgpu_renderer import WgpuRenderer
-        _prepare.tessellator = LyonFillTessellator()
 
         class Device(_Device):
             def create_bind_group_layout(self, **descriptor):
@@ -391,7 +374,7 @@ class PatchFillCommands(unittest.TestCase):
 
     def frame(self, scene=None, wire=None):
         scene = scene or _squares()
-        frame = _prepare(scene, TriangleMeshCache())
+        frame = _prepare(scene, LeafCache())
         frame.samples, frame.supersample = 1, 1
         return _encode(frame, scene, wire or GeometryCache())
 
@@ -443,7 +426,7 @@ class PatchFillCommands(unittest.TestCase):
             lambda h: h["batches"][0].__setitem__("coverage", True),
         ):
             copy = parse_geometry_message(serialize_generated_frame(
-                _prepare(_squares(), TriangleMeshCache()), _squares().camera.uniforms, GeometryCache()))[0]
+                _prepare(_squares(), LeafCache()), _squares().camera.uniforms, GeometryCache()))[0]
             copy["samples"], copy["supersample"] = 1, 1
             change(copy)
             tampered.append(copy)
@@ -464,7 +447,7 @@ class PatchFillCommands(unittest.TestCase):
         dots = [Circle(radius=.3, fill_opacity=1, stroke_width=0).shift(3 * LEFT) for _ in range(2)]
         moves = [Transform(dot, dot.copy().shift(6 * RIGHT), rate_func=linear) for dot in dots]
         scene, wire = build_scene(*dots), GeometryCache()
-        with patch.dict(os.environ, MANIMS_PROGRAMS="gpu", MANIMS_FILL="patches", MANIMS_BORDER_GENERATOR="gpu"):
+        with patch.dict(os.environ, MANIMS_PROGRAMS="gpu"):
             for move in moves:
                 move.begin()
             for alphas in ((0, 0), (.25, 0), (.5, .25), (1, .75), (1, 1), (1, 1), (.5, 1), (.5, .5)):
@@ -547,26 +530,37 @@ class SharedCountPixels(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get("MANIMS_TEST_GPU") == "1", "GPU image comparison not requested")
 class PatchFillPixels(unittest.TestCase):
-    """Patches against CPU-border Phase A at the existing gate: at most 0.5%
-    of pixels off by more than 24 of 255."""
+    """Patches against CPU-border Phase A, which shares neither their fill nor
+    the drivers' border stage, at the existing gate: at most 0.5% of pixels
+    off by more than 24 of 255."""
 
     @classmethod
     def setUpClass(cls):
         from manimcanvas.web.wgpu_renderer import WgpuRenderer
         cls.drivers = (WgpuRenderer(), WgpuRenderer())
-        _prepare.tessellator = LyonFillTessellator()
+        cls.tessellator = phase_a.LyonFillTessellator()
 
     @classmethod
     def tearDownClass(cls):
         for driver in cls.drivers:
             driver.close()
 
-    def render(self, driver, scene, cache, **kwargs):
-        frame = prepare_triangle_frame(scene, _prepare.tessellator, mesh_cache=cache,
-                                       fill_borders=True, gpu_borders=True, **kwargs)
+    def mesh(self, scene, cache=None):
+        """Phase A's picture of the scene."""
+        frame = phase_a.prepare_triangle_frame(scene, self.tessellator, fill_borders=True,
+                                               mesh_cache=phase_a.TriangleMeshCache() if cache is None else cache)
+        frame.samples, frame.supersample = 4, 2
+        header, payload = parse_geometry_message(
+            phase_a.serialize_generated_frame(frame, scene.camera.uniforms, phase_a.GeometryCache()))
+        self.assertNotIn("patch", [batch["pipeline"] for batch in header["batches"]])
+        return np.asarray(self.drivers[0].render(header, payload), dtype=int)
+
+    def patches(self, scene, cache=None):
+        """The engine's picture of the scene, and its frame."""
+        frame = _prepare(scene, LeafCache() if cache is None else cache)
         frame.samples, frame.supersample = 4, 2
         header, payload = _encode(frame, scene, GeometryCache())
-        return np.asarray(driver.render(header, payload), dtype=int), frame
+        return np.asarray(self.drivers[1].render(header, payload), dtype=int), frame
 
     def assert_within_gate(self, mesh, patch, name):
         diff = np.abs(mesh - patch)
@@ -575,9 +569,8 @@ class PatchFillPixels(unittest.TestCase):
     def test_fixture_corpus_matches_cpu_border_phase_a(self):
         for case in renderer_cases():
             with self.subTest(fixture=case.name):
-                mesh, _ = self.render(self.drivers[0], case.build(), TriangleMeshCache())
-                patch, _ = self.render(self.drivers[1], case.build(), TriangleMeshCache(), patch_fills=True)
-                self.assert_within_gate(mesh, patch, case.name)
+                patch, _ = self.patches(case.build())
+                self.assert_within_gate(self.mesh(case.build()), patch, case.name)
 
     def test_an_open_later_subpath_closes_to_its_own_start(self):
         # A ring whose inner contour is partly drawn, as mid Write or
@@ -586,8 +579,7 @@ class PatchFillPixels(unittest.TestCase):
         # once each row fans from its own subpath's start).
         def build():
             return build_scene(_open_ring(), resolution=(480, 270))
-        mesh, _ = self.render(self.drivers[0], build(), TriangleMeshCache())
-        patch, _ = self.render(self.drivers[1], build(), TriangleMeshCache(), patch_fills=True)
+        mesh, (patch, _) = self.mesh(build()), self.patches(build())
         self.assertLess(int((np.abs(mesh - patch).max(axis=2) > 24).sum()), 80)
 
     def test_quality_fixtures_match_within_every_region(self):
@@ -597,10 +589,9 @@ class PatchFillPixels(unittest.TestCase):
                 for policy in ("production_default", "zero_for_aa"):
                     with self.subTest(content=content, view=view, policy=policy):
                         quality = build_quality_frame(content, view, border_policy=policy)
-                        mesh, _ = self.render(self.drivers[0], quality.scene, TriangleMeshCache())
+                        mesh = self.mesh(quality.scene)
                         quality = build_quality_frame(content, view, border_policy=policy)
-                        patch, _ = self.render(self.drivers[1], quality.scene, TriangleMeshCache(),
-                                               patch_fills=True)
+                        patch, _ = self.patches(quality.scene)
                         self.assert_within_gate(mesh, patch, f"{content}_{view}_{policy}")
                         # Within a region the gate is the frame's; this bound
                         # catches a region drawn wrong (a filled hole is all of
@@ -615,28 +606,26 @@ class PatchFillPixels(unittest.TestCase):
 
     def test_camera_motion_and_a_morph_regenerate_nothing_but_the_morph(self):
         from tests.renderer_fixtures import concave_quad
-        cache = TriangleMeshCache()
+        cache = LeafCache()
         scene = build_scene(concave_quad(0).set_fill(RED, opacity=.55, border_width=4),
                             Circle(radius=.65, fill_color=BLUE, fill_opacity=1, stroke_width=0,
                                    fill_border_width=2).shift([1.5, .5, 0]), resolution=(480, 270))
-        reference = TriangleMeshCache()
-        _, frame = self.render(self.drivers[1], scene, cache, patch_fills=True)
-        packed = frame.mesh_cache_stats["gpu_border_source_updates"]  # cumulative: both objects
+        reference = phase_a.TriangleMeshCache()
+        _, frame = self.patches(scene, cache)
+        packed = frame.cache_stats["gpu_border_source_updates"]  # cumulative: both objects
         self.assertEqual(packed, 2)
         for step in range(1, 5):
             scene.camera.frame.scale(.8).shift([.05, -.02, 0])
-            patch, frame = self.render(self.drivers[1], scene, cache, patch_fills=True)
-            self.assertEqual(frame.mesh_cache_stats["gpu_border_source_updates"], packed, step)
-            mesh, _ = self.render(self.drivers[0], scene, reference)
-            self.assert_within_gate(mesh, patch, f"camera step {step}")
+            patch, frame = self.patches(scene, cache)
+            self.assertEqual(frame.cache_stats["gpu_border_source_updates"], packed, step)
+            self.assert_within_gate(self.mesh(scene, reference), patch, f"camera step {step}")
         quad = scene.mobjects[0]
         for alpha in (.5, 2 / 3 + .001, 1):
             quad.set_points(concave_quad(alpha).get_points())
-            patch, frame = self.render(self.drivers[1], scene, cache, patch_fills=True)
+            patch, frame = self.patches(scene, cache)
             packed += 1
-            self.assertEqual(frame.mesh_cache_stats["gpu_border_source_updates"], packed, alpha)
-            mesh, _ = self.render(self.drivers[0], scene, reference)
-            self.assert_within_gate(mesh, patch, f"morph {alpha}")
+            self.assertEqual(frame.cache_stats["gpu_border_source_updates"], packed, alpha)
+            self.assert_within_gate(self.mesh(scene, reference), patch, f"morph {alpha}")
 
 
 if __name__ == "__main__":

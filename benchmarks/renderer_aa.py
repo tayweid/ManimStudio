@@ -16,11 +16,11 @@ import numpy as np
 from PIL import Image
 
 from benchmarks.renderer_quality import difference_metrics, read_native, source_contract
-from manimcanvas.web.generated_geometry import serialize_generated_frame
 from manimcanvas.web.geometry import SURFACE_DTYPE, parse_geometry_message
-from manimcanvas.web.triangle_geometry import LyonFillTessellator
-from manimcanvas.web.triangle_scene import TriangleDraw, TriangleFrame, TriangleMeshCache, prepare_triangle_frame
 from manimcanvas.web.wgpu_renderer import WgpuRenderer
+from tests.phase_a.generated_geometry import serialize_generated_frame
+from tests.phase_a.triangle_geometry import LyonFillTessellator
+from tests.phase_a.triangle_scene import TriangleDraw, TriangleFrame, TriangleMeshCache, prepare_triangle_frame
 from tests.renderer_quality_fixtures import quality_cases
 
 

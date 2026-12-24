@@ -25,7 +25,7 @@ from benchmarks.triangle_renderer import TrianglePrototype, baseline_frame, envi
 from benchmarks.triangle_scene import TriangleMeshCache, prepare_triangle_frame
 from benchmarks.vector_fill import payload
 from tests.winding_reference_geometry import parse_geometry_message, serialize_scene
-from manimcanvas.web.triangle_geometry import LyonFillTessellator
+from tests.phase_a.triangle_geometry import LyonFillTessellator
 from tests.winding_reference_renderer import WgpuRenderer
 from tests.renderer_quality_fixtures import _source_digest
 from tests.test_fill_bounds import _wordmark

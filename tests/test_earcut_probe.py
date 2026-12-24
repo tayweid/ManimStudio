@@ -1,6 +1,5 @@
 """Independent geometry checks for the bounded Earcut-vs-Lyon experiment."""
 
-import os
 import unittest
 
 import numpy as np
@@ -9,7 +8,8 @@ from benchmarks.earcut_probe import (
     evaluate_case, flatten_contours, mesh_coverage, probe_cases,
     source_oracle, tessellate_existing_earcut, tessellate_single_ring_earcut,
 )
-from manimcanvas.web.triangle_geometry import LyonFillTessellator
+from tests.phase_a import requires_lyon
+from tests.phase_a.triangle_geometry import LyonFillTessellator
 
 
 def _case(name):
@@ -77,8 +77,7 @@ class EarcutProbeGeometry(unittest.TestCase):
             flatten_contours([np.zeros((4, 2))], .01)
 
 
-@unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY"),
-                     "the Lyon helper is not built (python tools/lyon_fill/build.py)")
+@requires_lyon
 class EarcutVersusLyon(unittest.TestCase):
     def test_required_crossing_morphs_fail_direct_earcut_but_pass_lyon(self):
         tess = LyonFillTessellator()

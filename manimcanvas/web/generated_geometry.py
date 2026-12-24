@@ -1,9 +1,10 @@
-"""Wire encoding for ordered, CPU-generated drawing operations.
+"""Wire encoding for ordered drawing operations.
 
-Source control points remain owned by mobjects. This serializes derived vertex
-and index buffers, with draw order explicit and no fill/stroke regrouping.
-The consumer retains only the current frame's geometry; the sender uses the
-same retention rule so a returning object is resent after it was retired.
+Source control points remain owned by mobjects. This serializes what the
+drivers draw them from (rows, curve records, nets, vertices), with draw order
+explicit and no fill/stroke regrouping. The consumer retains only the current
+frame's geometry; the sender uses the same retention rule so a returning
+object is resent after it was retired.
 """
 
 import hashlib
@@ -18,20 +19,17 @@ from manimcanvas.web.geometry import (
 )
 from manimcanvas.web.fill_paint import MAX_PAINT_SAMPLES, PAINT_HASH_PREFIX
 from manimcanvas.web.gpu_border_geometry import (
-    CURVE_WORDS, MAX_VERTICES_PER_CURVE, indices_per_curve, patch_draw_count,
-    validate_capacity, validate_layout, validate_objects, validate_patch_layout,
+    CURVE_WORDS, MAX_VERTICES_PER_CURVE, patch_draw_count, validate_capacity, validate_objects,
+    validate_patch_layout,
 )
 from manimcanvas.web import gpu_net_geometry, gpu_program_geometry
 
 
-PIPELINE_STRIDES = {"surface": 40, "paint": 40, "stroke": 68, "dot": 32,
-                    "image": 24, "texsurface": 36, "patch": 40}
+PIPELINE_STRIDES = {"surface": 40, "stroke": 68, "dot": 32, "image": 24, "texsurface": 36, "patch": 40}
 
 
 def _immutable(array):
     """Only bytes-backed views are safe: a read-only owned ndarray can thaw."""
-    if array is None:
-        return True
     while isinstance(array, np.ndarray):
         if array.flags.writeable:
             return False
@@ -179,16 +177,15 @@ class BatchRecord:
 class MessageParts:
     """What one message's batches contribute beside their descriptors.
 
-    encode_draw appends the vertex and index bytes of each batch the
-    receiver lacks to ``blobs``, in batch order, and records the
-    definitions every batch references (paint, curve records, object
-    tables, nets, program rows, textures) by content hash;
-    assemble_message lays the definitions the receiver lacks after the
-    batch bytes; commit then records on ``cache`` what the receiver holds
-    and the digest memos the next message reuses. A cache of None is a
-    receiver that holds nothing, and nothing is recorded. A batch reused
-    from an earlier message without being encoded is named through
-    ``carry``.
+    encode_draw appends the vertex bytes of each batch the receiver lacks
+    to ``blobs``, in batch order, and records the definitions every batch
+    references (paint, curve records, object tables, nets, program rows,
+    textures) by content hash; assemble_message lays the definitions the
+    receiver lacks after the batch bytes; commit then records on ``cache``
+    what the receiver holds and the digest memos the next message reuses. A
+    cache of None is a receiver that holds nothing, and nothing is
+    recorded. A batch reused from an earlier message without being encoded
+    is named through ``carry``.
     """
 
     def __init__(self, cache=None):
@@ -324,7 +321,6 @@ def encode_draw(draw, camera, parts, record=None):
     objects = getattr(draw, "fill_objects", None)
     border_hash, capacity, layout, objects_hash = None, None, None, None
     net_hash, net_descriptor = None, None
-    indices = None if draw.indices is None else np.asarray(draw.indices)
     net = getattr(draw, "net", None)
     # A run of nets (docs/phase_b4_plan.md, B5.7): the members' descriptors,
     # in order, one batch drawn in one draw over their evaluated outputs.
@@ -342,7 +338,7 @@ def encode_draw(draw, camera, parts, record=None):
     row_sources = getattr(draw, "rows", None)
     row_hashes, paint_hashes, num_curves = None, None, None
     if row_sources is not None:
-        if (program is not None or base not in ("patch", "stroke") or len(vertices) or indices is not None
+        if (program is not None or base not in ("patch", "stroke") or len(vertices)
                 or border is not None or net is not None or net_members is not None):
             raise ValueError("row sources feed a patch or stroke draw that carries nothing else")
         # Each rows travels as its geometry, keyed on it alone, and its
@@ -393,7 +389,7 @@ def encode_draw(draw, camera, parts, record=None):
         gpu_program_geometry.validate_program(
             program_descriptor, PIPELINE_STRIDES[base] if base in ("surface", "texsurface") else None)
         if base == "stroke":
-            if len(vertices) or indices is not None or border is not None:
+            if len(vertices) or border is not None:
                 raise ValueError("a program stroke draw carries no vertices")
             curves = gpu_program_geometry.curve_count(rows)
             if draw.instances != curves:
@@ -423,7 +419,7 @@ def encode_draw(draw, camera, parts, record=None):
         # its span of one output, patches * (capacity + 1)² vertices a
         # member after the members before it, and draws the index pattern
         # of each member's steps in one draw.
-        if (base != "surface" or indices is not None or draw.instances != 1 or len(vertices)
+        if (base != "surface" or draw.instances != 1 or len(vertices)
                 or border is not None or objects is not None or net is not None or len(net_members) < 2
                 or any(getattr(member, "net", None) is None or getattr(member, "program", None) is not None
                        for member in net_members)):
@@ -436,8 +432,8 @@ def encode_draw(draw, camera, parts, record=None):
         # A surface net: no vertices of its own; the driver evaluates the
         # net into patches * (capacity + 1)² vertices and builds the index
         # pattern of the steps it evaluates at (B5.7).
-        if (base not in ("surface", "texsurface") or indices is not None or draw.instances != 1
-                or len(vertices) or (border is not None and program is None) or objects is not None):
+        if (base not in ("surface", "texsurface") or draw.instances != 1 or len(vertices)
+                or (border is not None and program is None) or objects is not None):
             raise ValueError("a surface net draw carries only its net")
         net_descriptor = _net_descriptor(
             draw, base, parts, record,
@@ -448,9 +444,8 @@ def encode_draw(draw, camera, parts, record=None):
         pass  # validated with the program or the row sources above
     elif base == "patch":
         # A patch fill run: curve records, the object table and the
-        # (curve count, bordered) layout; no vertices or indices of its own.
-        if (border is None or objects is None or indices is not None or draw.instances != 1
-                or len(vertices)):
+        # (curve count, bordered) layout; no vertices of its own.
+        if border is None or objects is None or draw.instances != 1 or len(vertices):
             raise ValueError("patch fill requires curve records, an object table and no vertices")
         border_hash, border = _border_payload(border, parts.previous_borders, parts.retained_borders)
         parts.borders[border_hash] = border
@@ -465,17 +460,7 @@ def encode_draw(draw, camera, parts, record=None):
         if draw.count != patch_draw_count(layout, capacity):
             raise ValueError("invalid patch fill draw count")
     elif border is not None and program is None:
-        if base not in ("surface", "paint") or indices is None or draw.instances != 1:
-            raise ValueError("GPU border recipe requires one indexed surface operation")
-        border_hash, border = _border_payload(border, parts.previous_borders, parts.retained_borders)
-        parts.borders[border_hash] = border
-        if record is not None:
-            _note(record, parts, "borders", f"border:{border_hash}", border)
-        capacity = validate_capacity(getattr(draw, "border_capacity", MAX_VERTICES_PER_CURVE))
-        layout = getattr(draw, "border_layout", None)
-        if layout is None:
-            raise ValueError("GPU border recipes require their run layout")
-        layout = validate_layout(layout, len(indices), len(vertices), len(border))
+        raise ValueError("curve records belong to a patch fill draw")
     elif objects is not None:
         raise ValueError("an object table belongs to a patch fill draw")
     if program is not None:
@@ -484,35 +469,19 @@ def encode_draw(draw, camera, parts, record=None):
         output_vertices = capacity * num_curves
     elif num_curves is not None and base == "stroke":
         output_vertices = 3 * num_curves
+    elif base == "patch":
+        output_vertices = capacity * len(border)
     else:
-        output_vertices = len(vertices) + (0 if border is None else capacity * len(border))
+        output_vertices = len(vertices)
     if net_descriptor is not None:
         output_vertices = sum(((member["nu"] - 1) // 2) * ((member["nv"] - 1) // 2)
                               * gpu_net_geometry.vertices_per_patch(member["capacity"])
                               for member in (net_descriptor if net_members is not None else (net_descriptor,)))
     if net_descriptor is not None:
         pass  # checked above
-    elif indices is not None:
-        # A border run's wire indices cover only its fills; the drivers
-        # append each object's strip pattern from the layout, so the
-        # draw count exceeds the index count by exactly that pattern.
-        addressable = len(vertices) if border is not None else output_vertices
-        expected_count = (None if border is None
-                          else len(indices) + indices_per_curve(capacity) * len(border))
-        if (base not in ("surface", "paint") or indices.ndim != 1
-                or not np.issubdtype(indices.dtype, np.integer)
-                or np.any(indices < 0) or np.any(indices >= addressable)
-                or (draw.count > len(indices) if border is None else draw.count != expected_count)
-                or draw.count % 3):
-            raise ValueError("invalid generated triangle indices or draw count")
-        # An equivalent explicit-endian dtype can produce a fresh view
-        # when NumPy normalizes it to native byte order. Preserve the
-        # original immutable array so its retained digest remains usable.
-        if indices.dtype != np.dtype("<u4") or not indices.flags.c_contiguous:
-            indices = np.ascontiguousarray(indices, dtype="<u4")
     elif base == "patch":
         pass  # checked against the layout above
-    elif base in ("surface", "paint", "image", "texsurface"):
+    elif base in ("surface", "image", "texsurface"):
         if draw.count > len(vertices) or draw.count % 3:
             raise ValueError("invalid generated triangle draw count")
     elif base == "dot":
@@ -522,19 +491,19 @@ def encode_draw(draw, camera, parts, record=None):
         if draw.count < 4 or draw.count > 64 or draw.count % 2 or (
                 num_curves is None and draw.instances * 3 > len(vertices)):
             raise ValueError("invalid generated stroke draw count")
-    payload_key = (draw.pipeline, id(vertices), id(indices),
+    payload_key = (draw.pipeline, id(vertices),
                    None if border is None or border is True else (len(border), tuple(map(tuple, layout))),
                    objects_hash, net_hash,
                    None if program_descriptor is None else (program_descriptor["kind"], tuple(program_descriptor["sources"])),
                    None if row_hashes is None else (tuple(row_hashes),
                                                      None if layout is None else tuple(map(tuple, layout))))
     retained = parts.previous_payloads.get(payload_key)
-    if retained is not None and retained[0] is vertices and retained[1] is indices:
-        content_hash = retained[2]
+    if retained is not None and retained[0] is vertices:
+        content_hash = retained[1]
     else:
         identity = hashlib.blake2b(digest_size=16)
         identity.update(draw.pipeline.encode())
-        identity.update(b"\0indexed\0" if indices is not None else b"\0plain\0")
+        identity.update(b"\0plain\0")
         if border is not None and border is not True:
             # The run layout decides where each object's strips interleave;
             # the reserved capacity does not change what is drawn, so it
@@ -561,15 +530,14 @@ def encode_draw(draw, camera, parts, record=None):
             identity.update(b"\0nets\0" + struct.pack("<Q", len(net_hash)) + b"".join(h.encode() for h in net_hash))
         elif net_hash is not None:
             identity.update(b"\0net\0" + net_hash.encode())
-        # Frame both byte streams, and hash their views without allocating
-        # another frame-sized copy. Mutable diagnostic data is always read.
-        identity.update(struct.pack("<QQ", vertices.nbytes, 0 if indices is None else indices.nbytes))
+        # Hash the vertices' view without allocating another frame-sized
+        # copy, their length first (and none for the indices this once
+        # framed). Mutable diagnostic data is always read.
+        identity.update(struct.pack("<QQ", vertices.nbytes, 0))
         identity.update(memoryview(vertices).cast("B"))
-        if indices is not None:
-            identity.update(memoryview(indices).cast("B"))
         content_hash = identity.hexdigest()
-    if _immutable(vertices) and _immutable(indices):
-        parts.retained_payloads[payload_key] = (vertices, indices, content_hash)
+    if _immutable(vertices):
+        parts.retained_payloads[payload_key] = (vertices, content_hash)
         if record is not None:
             record.memos.append(("payloads", payload_key))
     # Shared camera values appear once on the wire, while fixed-frame and
@@ -593,8 +561,9 @@ def encode_draw(draw, camera, parts, record=None):
              "hash": content_hash, "num_verts": output_vertices,
              "stride": vertices.dtype.itemsize, "uniforms": uniforms,
              "count": int(draw.count), "instances": int(draw.instances),
-             "indexed": indices is not None,
-             "index_count": 0 if indices is None else len(indices)}
+             # The tests' Phase A (tests/phase_a) and older recordings send
+             # indexed batches, which the drivers draw still.
+             "indexed": False, "index_count": 0}
     if program_descriptor is not None:
         batch["program"] = program_descriptor
         if base == "stroke":
@@ -608,20 +577,15 @@ def encode_draw(draw, camera, parts, record=None):
         batch["fill_num_verts"] = 0
         batch["border"] = {"hash": border_hash, "num_curves": num_curves, "capacity": capacity}
     elif border is not None:
-        batch["fill_num_verts"] = len(vertices)
+        batch["fill_num_verts"] = 0
         batch["border"] = {"hash": border_hash, "num_curves": len(border), "capacity": capacity}
     if objects_hash is not None:
         batch["objects"] = {"hash": objects_hash, "count": len(objects)}
     if net_descriptor is not None:
         batch["fill_num_verts"] = 0
         batch["net"] = net_descriptor
-    if getattr(draw, "coverage", False):
-        if base not in ("surface", "paint"):
-            raise ValueError("coverage ownership requires triangle surface geometry")
-        batch["coverage"] = True
-    if base == "paint" or (base == "patch" and getattr(draw, "paint", None) is not None):
-        paint_hash, paint = _paint_payload(getattr(draw, "paint", None),
-                                           parts.previous_paints, parts.retained_paints)
+    if base == "patch" and getattr(draw, "paint", None) is not None:
+        paint_hash, paint = _paint_payload(draw.paint, parts.previous_paints, parts.retained_paints)
         batch["paint_hash"] = paint_hash
         parts.paints[paint_hash] = paint
         if record is not None:
@@ -636,12 +600,10 @@ def encode_draw(draw, camera, parts, record=None):
         batch["cached"] = True
     else:
         # The run layout belongs to the geometry: a receiver that holds
-        # the fill bytes holds the layout too, so it travels once.
+        # the batch holds the layout too, so it travels once.
         if border is not None:
             batch["border"]["layout"] = layout
         batch["offset"] = parts.append(vertices.tobytes())
-        if indices is not None:
-            batch["index_offset"] = parts.append(indices.tobytes())
     parts.current_hashes.add(content_hash)
     if record is not None:
         record.names.add(content_hash)

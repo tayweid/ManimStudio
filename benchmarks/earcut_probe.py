@@ -21,7 +21,7 @@ from mapbox_earcut import triangulate_float32
 
 from manimcanvas.mobject.types.vectorized_mobject import VMobject
 from manimcanvas.utils.space_ops import earclip_triangulation
-from manimcanvas.web.triangle_geometry import FillMesh, LyonFillTessellator
+from tests.phase_a.triangle_geometry import FillMesh, LyonFillTessellator
 from tests.renderer_fixtures import closed_contours, concave_quad, get_fixture
 
 

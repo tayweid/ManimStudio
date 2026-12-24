@@ -28,7 +28,7 @@ from benchmarks.triangle_scene import TriangleMeshCache, UnsupportedPrototype, p
 from tests.gl_reference_camera import Camera
 from manimcanvas.mobject.types.vectorized_mobject import VMobject
 from tests.winding_reference_geometry import _jsonable, parse_geometry_message, serialize_scene
-from manimcanvas.web.triangle_geometry import LyonFillTessellator
+from tests.phase_a.triangle_geometry import LyonFillTessellator
 from tests.winding_reference_renderer import WgpuRenderer
 from tests.renderer_quality_fixtures import quality_cases
 

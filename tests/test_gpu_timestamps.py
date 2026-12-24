@@ -5,6 +5,7 @@ with MANIMS_TEST_GPU=1, real frames' timings."""
 import importlib.util
 import os
 import unittest
+from itertools import groupby
 from time import perf_counter
 from types import SimpleNamespace
 from unittest.mock import Mock, PropertyMock, patch
@@ -12,12 +13,11 @@ from unittest.mock import Mock, PropertyMock, patch
 import numpy as np
 
 from manimcanvas.constants import BLUE, RED
-from manimcanvas.mobject.geometry import Square
+from manimcanvas.mobject.geometry import Line, Square
 from manimcanvas.web.generated_geometry import serialize_generated_frame
-from manimcanvas.web.geometry import GeometryCache, parse_geometry_message
+from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
 from tests.renderer_fixtures import build_scene
 
-HAVE_LYON = bool(os.environ.get("MANIMS_LYON_LIBRARY"))
 HAVE_WGPU = importlib.util.find_spec("wgpu") is not None
 timestamps_on = patch.dict(os.environ, MANIMS_GPU_TIMESTAMPS="1")
 
@@ -29,18 +29,37 @@ def _squares(border=4):
     return build_scene(*shapes, resolution=(960, 540))
 
 
-def _frame(scene, cache, tessellator, *, samples=4, supersample=2, **kwargs):
+def _painted_squares(count):
+    """``count`` bordered squares of two colours each: a painted fill joins no
+    run, so each is a batch of its own with a border of its own."""
+    shapes = [Square(side_length=.4, stroke_width=0, fill_border_width=4)
+              .set_fill([RED, BLUE], opacity=.8).shift([.5 * (i % 20) - 4.75, .5 * (i // 20) - 3, 0])
+              for i in range(count)]
+    return build_scene(*shapes, resolution=(960, 540))
+
+
+def _frame(scene, cache, *, samples=4, supersample=2, **kwargs):
     from manimcanvas.web.triangle_scene import prepare_triangle_frame
-    frame = prepare_triangle_frame(scene, tessellator, mesh_cache=cache,
-                                   fill_borders=True, gpu_borders=True, **kwargs)
+    frame = prepare_triangle_frame(scene, leaf_cache=cache, **kwargs)
     frame.samples, frame.supersample = samples, supersample
     return parse_geometry_message(serialize_generated_frame(frame, scene.camera.uniforms, GeometryCache()))
 
 
-def _cached(scene, cache, tessellator):
+def _every_stage():
+    """A frame that every stage of the driver has work in (row sources,
+    programs, borders and nets), and the stages' labels in order."""
+    from tests.test_generated_wgpu import _engine_scene
+    with patch.dict(os.environ, MANIMS_PATCH_SOURCE="rows", MANIMS_SURFACE="nets", MANIMS_PROGRAMS="gpu"):
+        scene, _, moves = _engine_scene()
+        for move in moves:
+            move.interpolate(.3)
+        return parse_geometry_message(serialize_scene(scene)), ["rows", "programs", "borders", "nets", "out", "resolve"]
+
+
+def _cached(scene, cache):
     """The scene's next frame on the wire as one whose geometry the
     renderer already retains: no payload, no border layout."""
-    header, _ = _frame(scene, cache, tessellator, patch_fills=True)
+    header, _ = _frame(scene, cache)
     for batch in header["batches"]:
         batch["cached"] = True
         for key in ("offset", "index_offset"):
@@ -126,7 +145,7 @@ class DeviceRequest(unittest.TestCase):
         self.assertIsNone(renderer.gpu_timings)
 
 
-@unittest.skipUnless(HAVE_LYON and HAVE_WGPU, "needs the Lyon helper and wgpu")
+@unittest.skipUnless(HAVE_WGPU, "the renderer imports wgpu")
 class TimestampCommands(unittest.TestCase):
     """Query slots, resolve and readback on the fake device of
     tests.test_generated_wgpu, with ticks the fake resolve invents: slot s
@@ -135,9 +154,7 @@ class TimestampCommands(unittest.TestCase):
     PERIOD_NS = 2.5
 
     def setUp(self):
-        from manimcanvas.web.triangle_geometry import LyonFillTessellator
         from tests.test_generated_wgpu import _Buffer, _Device, _Encoder, _Pass
-        self.tessellator = LyonFillTessellator()
         sets = []
 
         class Staging(_Buffer):
@@ -190,17 +207,11 @@ class TimestampCommands(unittest.TestCase):
                 self.events.append(("create_query_set", query_set))
                 return query_set
 
-            def create_bind_group_layout(self, **descriptor):
-                return ("layout", len(descriptor["entries"]))
-
-            def create_pipeline_layout(self, **descriptor):
-                return ("pipeline_layout", len(descriptor["bind_group_layouts"]))
-
         self.sets = sets
         self.Device = Device
 
     def renderer(self, timestamps, capacity=64):
-        from manimcanvas.web.wgpu_renderer import WgpuRenderer, _PassTimestamps
+        from manimcanvas.web.wgpu_renderer import MODULE_SOURCES, WgpuRenderer, _PassTimestamps
         renderer = WgpuRenderer.__new__(WgpuRenderer)
         renderer.device = self.Device()
         for name in ("_generated_geometry", "_generated_uniforms", "_generated_textures",
@@ -215,7 +226,7 @@ class TimestampCommands(unittest.TestCase):
         renderer._stale_index_buffers = []
         renderer.sampler = object()
         renderer._ensure_targets = Mock()
-        renderer._modules = {"resolve2": object(), "border_compute": object(), "patch_fill": object()}
+        renderer._modules = {name: object() for name in MODULE_SOURCES}
         renderer._spatial_pipeline = renderer._spatial_texture = renderer._spatial_binding = None
         renderer.resolve_texture = None
         renderer.out_texture = renderer.device.create_texture(size=(128, 72, 1))
@@ -232,9 +243,9 @@ class TimestampCommands(unittest.TestCase):
                 if event[0] in ("begin_compute_pass", "begin_render_pass")]
 
     def test_off_stamps_nothing_and_makes_no_query_set(self):
+        from manimcanvas.web.triangle_scene import LeafCache
         renderer = self.renderer(timestamps=False)
-        from manimcanvas.web.triangle_scene import TriangleMeshCache
-        header, raw = _frame(_squares(), TriangleMeshCache(), self.tessellator, patch_fills=True)
+        header, raw = _frame(_squares(), LeafCache())
         renderer.render(header, raw)
         events = renderer.device.events
         self.assertEqual(self.passes(events), [None, None, None])
@@ -244,10 +255,10 @@ class TimestampCommands(unittest.TestCase):
         self.assertFalse(hasattr(renderer, "gpu_timings"))
 
     def test_each_pass_gets_two_slots_resolved_on_the_first_read(self):
-        from manimcanvas.web.triangle_scene import TriangleMeshCache
-        renderer, cache = self.renderer(timestamps=True), TriangleMeshCache()
+        from manimcanvas.web.triangle_scene import LeafCache
+        renderer, cache = self.renderer(timestamps=True), LeafCache()
         scene = _squares()
-        header, raw = _frame(scene, cache, self.tessellator, patch_fills=True)
+        header, raw = _frame(scene, cache)
         renderer.render(header, raw)
         events = renderer.device.events
         query_set, = self.sets
@@ -287,10 +298,19 @@ class TimestampCommands(unittest.TestCase):
         # A cached frame whose borders are current runs no compute pass, and
         # the query set is reused from slot 0.
         renderer.device.events.clear()
-        renderer.render(*_cached(scene, cache, self.tessellator))
+        renderer.render(*_cached(scene, cache))
         self.assertEqual([entry["label"] for entry in renderer.gpu_timings["passes"]], ["out", "resolve"])
         self.assertEqual(self.sets, [query_set])
         self.assertEqual([p["beginning_of_pass_write_index"] for p in self.passes(renderer.device.events)], [0, 2])
+
+    def test_every_stage_stamps_its_passes(self):
+        renderer = self.renderer(timestamps=True)
+        message, stages = _every_stage()
+        renderer.render(*message)
+        labels = [entry["label"] for entry in renderer.gpu_timings["passes"]]
+        self.assertEqual([label for label, _ in groupby(labels)], stages)
+        self.assertEqual(len(self.passes(renderer.device.events)), len(labels), "one stamped span a pass")
+        _invariants(self, renderer.gpu_timings)
 
     def test_a_pass_that_ended_inside_earlier_work_is_attributed_nothing(self):
         """Metal finishes independent compute passes out of order; the
@@ -345,6 +365,20 @@ class TimestampCommands(unittest.TestCase):
         self.assertEqual(len(self.sets), 4)
         self.assertEqual([p["query_set"] for p in self.passes(renderer.device.events)], [self.sets[0]] * 2)
 
+    def test_an_engine_frame_beyond_one_query_set(self):
+        from manimcanvas.web.triangle_scene import LeafCache
+        renderer = _a_pass_each(self.renderer(timestamps=True))
+        renderer.render(*_frame(_painted_squares(40), LeafCache()))
+        # 42 passes, two slots each: the 64-slot set, and 20 of the next.
+        self.assertEqual([entry["label"] for entry in renderer.gpu_timings["passes"]],
+                         ["borders"] * 40 + ["out", "resolve"])
+        self.assertEqual([(event[1], event[3], event[5]) for event in renderer.device.events
+                          if event[0] == "resolve_query_set"], [(self.sets[0], 64, 0), (self.sets[1], 20, 512)])
+        _invariants(self, renderer.gpu_timings)
+        renderer.render(*_frame(_painted_squares(2), LeafCache()))
+        self.assertEqual(renderer.gpu_timings["passes"][-1]["label"], "resolve")
+        self.assertEqual([query_set.count for query_set in self.sets], [64, 128], "the sets outlive the frame")
+
 
 @unittest.skipUnless(os.environ.get("MANIMS_TEST_GPU") == "1", "real GPU timestamps not requested")
 class TimestampFrames(unittest.TestCase):
@@ -353,9 +387,7 @@ class TimestampFrames(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        from manimcanvas.web.triangle_geometry import LyonFillTessellator
         from manimcanvas.web.wgpu_renderer import WgpuRenderer
-        cls.tessellator = LyonFillTessellator()
         with timestamps_on:
             cls.timed = WgpuRenderer()
         with patch.dict(os.environ):
@@ -373,11 +405,11 @@ class TimestampFrames(unittest.TestCase):
         return image, 1000 * (perf_counter() - start)
 
     def test_patch_frame_passes_in_order_and_below_the_wall_clock(self):
-        from manimcanvas.web.triangle_scene import TriangleMeshCache
+        from manimcanvas.web.triangle_scene import LeafCache
         if self.timed._timestamps is None:
             self.skipTest("the adapter offers no timestamp queries")
-        scene, cache = _squares(), TriangleMeshCache()
-        header, raw = _frame(scene, cache, self.tessellator, patch_fills=True)
+        scene, cache = _squares(), LeafCache()
+        header, raw = _frame(scene, cache)
         _, wall = self.render(self.timed, header, raw)
         timings = self.timed.gpu_timings
         self.assertEqual([entry["label"] for entry in timings["passes"]], ["borders", "out", "resolve"])
@@ -386,7 +418,7 @@ class TimestampFrames(unittest.TestCase):
         self.assertGreater(timings["total_ms"], 0)
         for _ in range(3):
             previous_end = timings["end_tick"]
-            _, wall = self.render(self.timed, *_cached(scene, cache, self.tessellator))
+            _, wall = self.render(self.timed, *_cached(scene, cache))
             timings = self.timed.gpu_timings
             self.assertEqual([entry["label"] for entry in timings["passes"]], ["out", "resolve"])
             _invariants(self, timings)
@@ -397,27 +429,38 @@ class TimestampFrames(unittest.TestCase):
             self.assertLess(timings["total_ms"], wall)
             self.assertLess(timings["total_ms"], 100, "milliseconds, not some other unit")
 
+    def test_every_stage_is_timed(self):
+        if self.timed._timestamps is None:
+            self.skipTest("the adapter offers no timestamp queries")
+        message, stages = _every_stage()
+        _, wall = self.render(self.timed, *message)
+        timings = self.timed.gpu_timings
+        self.assertEqual([label for label, _ in groupby(entry["label"] for entry in timings["passes"])], stages)
+        _invariants(self, timings)
+        self.assertTrue(all(entry["ms"] > 0 for entry in timings["passes"]), "no zero or stale stamp")
+        self.assertLess(timings["total_ms"], wall)
+
     def test_resolve_runs_on_the_first_read_not_inside_render(self):
         """The instrument's resolve (about 1.5 ms) must not sit inside the
         interval the harnesses time: after the readback, render() of the
         instrumented renderer takes what the plain one's does."""
         from statistics import median
         from benchmarks.generated_output import QueueObserver
-        from manimcanvas.web.triangle_scene import TriangleMeshCache
+        from manimcanvas.web.triangle_scene import LeafCache
         if self.timed._timestamps is None:
             self.skipTest("the adapter offers no timestamp queries")
         renderers = {"timed": self.timed, "plain": self.plain}
-        scenes = {name: (_squares(), TriangleMeshCache()) for name in renderers}
+        scenes = {name: (_squares(), LeafCache()) for name in renderers}
         queues = {name: QueueObserver(renderer) for name, renderer in renderers.items()}
         post = {name: [] for name in renderers}
         try:
             for name, (scene, cache) in scenes.items():
-                renderers[name].render(*_frame(scene, cache, self.tessellator, patch_fills=True))
+                renderers[name].render(*_frame(scene, cache))
             for trial in range(8):
                 for name in ("timed", "plain") if trial % 2 == 0 else ("plain", "timed"):
                     renderer, queue, (scene, cache) = renderers[name], queues[name], scenes[name]
                     queue.reset()
-                    renderer.render(*_cached(scene, cache, self.tessellator))
+                    renderer.render(*_cached(scene, cache))
                     completed = perf_counter()
                     self.assertEqual((queue.submissions, queue.reads, queue.timing_submissions), (1, 1, 0))
                     post[name].append(1000 * (completed - queue.read_completed_at))
@@ -437,53 +480,74 @@ class TimestampFrames(unittest.TestCase):
         Metal runs them concurrently and finishes them out of order (a few
         dozen of these 256 end before an earlier one on the M3), which once
         read as negative exclusive time. The frame's attribution must still
-        be non-negative and add up."""
+        be non-negative and add up, for patches and for the coverage meshes
+        of an old recording, 256 of which reopen the scene pass once."""
+        from manimcanvas.web.triangle_scene import LeafCache
         from manimcanvas.web.wgpu_renderer import WgpuRenderer
         from tests.test_generated_wgpu import _border_wire
         if self.timed._timestamps is None:
             self.skipTest("the adapter offers no timestamp queries")
-        header, raw, _, _ = _border_wire(copies=256, capacity=16)
-        with timestamps_on:
-            renderer = _a_pass_each(WgpuRenderer())  # fresh, so every border output is generated
-        try:
-            _, wall = self.render(renderer, header, raw)
-            timings = renderer.gpu_timings
-        finally:
-            renderer.close()
-        self.assertEqual([entry["label"] for entry in timings["passes"]],
-                         ["borders"] * 256 + ["out/0", "out/1", "resolve"])
-        _invariants(self, timings)
-        self.assertTrue(all(entry["ms"] > 0 for entry in timings["passes"]), "no zero or stale stamp")
-        self.assertLess(timings["total_ms"], wall)
-        borders = sum(entry["exclusive_ms"] for entry in timings["passes"] if entry["label"] == "borders")
-        self.assertGreater(borders, 0)
-        self.assertLessEqual(borders, timings["total_ms"])
+        for name, (header, raw), outputs in (
+                ("patches", _frame(_painted_squares(256), LeafCache()), ["out"]),
+                ("meshes", _border_wire(copies=256, capacity=16)[:2], ["out/0", "out/1"])):
+            with self.subTest(name):
+                with timestamps_on:
+                    renderer = _a_pass_each(WgpuRenderer())  # fresh, so every border output is generated
+                try:
+                    _, wall = self.render(renderer, header, raw)
+                    timings = renderer.gpu_timings
+                finally:
+                    renderer.close()
+                self.assertEqual([entry["label"] for entry in timings["passes"]],
+                                 ["borders"] * 256 + outputs + ["resolve"])
+                _invariants(self, timings)
+                self.assertTrue(all(entry["ms"] > 0 for entry in timings["passes"]), "no zero or stale stamp")
+                self.assertLess(timings["total_ms"], wall)
+                borders = sum(entry["exclusive_ms"] for entry in timings["passes"] if entry["label"] == "borders")
+                self.assertGreater(borders, 0)
+                self.assertLessEqual(borders, timings["total_ms"])
 
-    def test_mesh_frame_and_no_resolve_pass(self):
-        from manimcanvas.web.triangle_scene import TriangleMeshCache
+    def test_no_resolve_pass(self):
+        # With no spatial samples the scene pass draws the image itself.
+        from manimcanvas.web.triangle_scene import LeafCache
         if self.timed._timestamps is None:
             self.skipTest("the adapter offers no timestamp queries")
-        header, raw = _frame(_squares(), TriangleMeshCache(), self.tessellator)
-        self.render(self.timed, header, raw)
+        for scene, labels in ((_squares(border=0), ["borders", "out"]),
+                              (build_scene(Line(), resolution=(960, 540)), ["out"])):
+            self.render(self.timed, *_frame(scene, LeafCache(), samples=1, supersample=1))
+            self.assertEqual([entry["label"] for entry in self.timed.gpu_timings["passes"]], labels)
+            _invariants(self, self.timed.gpu_timings)
+
+    def test_mesh_frame_and_no_resolve_pass(self):
+        from tests.phase_a.generated_geometry import serialize_generated_frame as serialize_mesh_frame
+        from tests.phase_a.triangle_geometry import LyonFillTessellator
+        from tests.phase_a.triangle_scene import prepare_triangle_frame
+        if self.timed._timestamps is None:
+            self.skipTest("the adapter offers no timestamp queries")
+
+        def mesh_frame(scene, samples, supersample):
+            frame = prepare_triangle_frame(scene, LyonFillTessellator(), fill_borders=True, gpu_borders=True)
+            frame.samples, frame.supersample = samples, supersample
+            return parse_geometry_message(serialize_mesh_frame(frame, scene.camera.uniforms, GeometryCache()))
+        self.render(self.timed, *mesh_frame(_squares(), 4, 2))
         self.assertEqual([entry["label"] for entry in self.timed.gpu_timings["passes"]], ["borders", "out", "resolve"])
         _invariants(self, self.timed.gpu_timings)
-        header, raw = _frame(_squares(border=0), TriangleMeshCache(), self.tessellator, samples=1, supersample=1)
-        self.render(self.timed, header, raw)
+        self.render(self.timed, *mesh_frame(_squares(border=0), 1, 1))
         self.assertEqual([entry["label"] for entry in self.timed.gpu_timings["passes"]], ["out"])
         _invariants(self, self.timed.gpu_timings)
 
     def test_off_asks_nothing_of_the_device(self):
-        from manimcanvas.web.triangle_scene import TriangleMeshCache
+        from manimcanvas.web.triangle_scene import LeafCache
         self.assertNotIn("timestamp-query", self.plain.device.features)
         self.assertIsNone(self.plain._timestamps)
         self.assertFalse(hasattr(self.plain, "gpu_timings"))
-        header, raw = _frame(_squares(), TriangleMeshCache(), self.tessellator, patch_fills=True)
+        header, raw = _frame(_squares(), LeafCache())
         image, _ = self.render(self.plain, header, raw)
         self.assertEqual(image.size, (960, 540))
         self.assertFalse(hasattr(self.plain, "gpu_timings"))
 
     def test_without_the_feature_the_renderer_draws_without_timings(self):
-        from manimcanvas.web.triangle_scene import TriangleMeshCache
+        from manimcanvas.web.triangle_scene import LeafCache
         from manimcanvas.web.wgpu_renderer import WgpuRenderer
         from wgpu.backends.wgpu_native._api import GPUAdapter
         with timestamps_on, patch.object(GPUAdapter, "features", new_callable=PropertyMock, return_value=frozenset()):
@@ -491,7 +555,7 @@ class TimestampFrames(unittest.TestCase):
         try:
             self.assertIsNone(renderer._timestamps)
             self.assertIsNone(renderer.gpu_timings)
-            header, raw = _frame(_squares(), TriangleMeshCache(), self.tessellator, patch_fills=True)
+            header, raw = _frame(_squares(), LeafCache())
             timed = np.asarray(self.timed.render(header, raw), dtype=int)
             image = np.asarray(renderer.render(header, raw), dtype=int)
             self.assertIsNone(renderer.gpu_timings)

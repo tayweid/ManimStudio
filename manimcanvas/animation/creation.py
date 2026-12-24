@@ -33,7 +33,7 @@ class ShowPartial(Animation, ABC):
 
     def begin(self) -> None:
         super().begin()
-        self.program_sources = programs.begin(self.starting_mobject)
+        programs.begin(self.starting_mobject)
         programs.stamp(self)
 
     def interpolate_submobject(
@@ -44,7 +44,7 @@ class ShowPartial(Animation, ABC):
     ) -> None:
         bounds = self.get_bounds(alpha)
         mode = programs.mode()
-        if (programs.admits(mode, self, submob, start_submob) and hasattr(submob, "partial_program")
+        if (programs.admits(mode, self, submob) and hasattr(submob, "partial_program")
                 and submob.partial_program(start_submob, *bounds, defer=programs.deferred(mode))):
             return
         submob.pointwise_become_partial(start_submob, *bounds)
@@ -113,7 +113,7 @@ class DrawBorderThenFill(Animation):
         self.mobject.set_animating_status(True)
         self.outline = self.get_outline()
         super().begin()
-        self.program_sources = programs.begin(self.starting_mobject, self.outline)
+        programs.begin(self.starting_mobject, self.outline)
         programs.stamp(self)
 
     def finish(self) -> None:
@@ -170,7 +170,7 @@ class DrawBorderThenFill(Animation):
         # Asked before this frame's own writes below, which move the
         # revision that programs.admits compares.
         mode = programs.mode()
-        admitted = programs.admits(mode, self, submob, start)
+        admitted = programs.admits(mode, self, submob)
 
         previous_index = self.sm_to_index.get(key)
         if previous_index is None:

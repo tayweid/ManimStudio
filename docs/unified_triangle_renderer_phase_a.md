@@ -3,6 +3,14 @@
 Phase A cutover, 2026-09-10. This record accompanies the default-renderer
 integration and preserves its measured tradeoffs for dogfooding.
 
+*2026-12-24:* Phase A is no longer the package's. Phase B has been the
+default since 2026-10-07 and Phase A is the test suite's reference
+(`tests/phase_a`; DECISIONS.md, "Phase A is the tests'"). What this record
+says of fill meshes, their borders and their cache is that reference's. What
+it says of antialiasing, painter order, depth, coverage, paint fields,
+transport and output is still the renderer's, and both drivers still draw a
+mesh batch as described here, because recordings carry them.
+
 ## Scope and authorization
 
 The requested outcome is Phase A as the default renderer on main. Native

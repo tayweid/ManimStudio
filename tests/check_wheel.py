@@ -79,7 +79,6 @@ STUDIO_ASSETS = {
     "manimcanvas/web/static/wgsl/resolve2.wgsl",
     "manimcanvas/web/generated_geometry.py",
     "manimcanvas/web/triangle_scene.py",
-    "manimcanvas/web/triangle_geometry.py",
     "manimcanvas/web/wgpu_renderer.py",
     # sw.js is the kill switch for the worker the engine served until
     # 2026-10-01: a browser that installed it keeps running it until a
@@ -107,6 +106,8 @@ RETIRED_ASSETS = {
     # tree setuptools reuses could ship them again.
     "manimcanvas/agent.py",
     "manimcanvas/web/static/manifest.webmanifest",
+    # Phase A's fill meshes, the tests' since 2026-12-24 (tests/phase_a).
+    "manimcanvas/web/triangle_geometry.py",
 }
 RETIRED_PREFIXES = ("manimcanvas/web/static/glsl/",)
 
@@ -205,7 +206,6 @@ def check_wheel(path: Path) -> None:
 
 WGPU_CHECK = r'''
 import importlib.abc
-import os
 import pathlib
 import sys
 import numpy as np
@@ -223,22 +223,17 @@ assert pathlib.Path(manimcanvas.__file__).resolve().is_relative_to(root)
 assert pathlib.Path(gpu_border_geometry.__file__).resolve().is_relative_to(root)
 assert pathlib.Path(wgpu_renderer.__file__).resolve().is_relative_to(root)
 assert Scene.camera_class is Camera
-assert "MANIMS_BORDER_GENERATOR" not in os.environ
-assert "MANIMS_LYON_LIBRARY" not in os.environ
 shape = Circle(radius=.9, fill_color="#FF0000", fill_opacity=.5,
                fill_border_width=48, stroke_width=0)
 fields = ("point", "fill_rgba", "fill_border_width", "stroke_rgba", "stroke_width")
 source = [shape.data[name].tobytes() for name in fields]
-phase_b = ("patches", "nets", "gpu")
 
 gpu = Camera(resolution=(256, 144), background_opacity=0)
 try:
     gpu.capture(shape)
     cache = gpu._geometry_cache
-    actual = (cache.fill_generator, cache.surface_generator, cache.program_mode)
-    assert actual == phase_b, actual
-    assert cache.border_generator == "gpu"
-    assert cache.triangle_tessellator.library_path is None
+    actual = (cache.surface_generator, cache.program_mode)
+    assert actual == ("nets", "gpu"), actual
     pixels = np.array(gpu.get_image())
     assert pixels.shape == (144, 256, 4), pixels.shape
     np.testing.assert_allclose(pixels[72, 128], [255, 0, 0, 128], rtol=0, atol=1)
@@ -250,22 +245,8 @@ try:
     assert [shape.data[name].tobytes() for name in fields] == source
 finally:
     gpu.release()
-print("extracted wheel, default WebGPU (Phase B): borders, straight alpha and source retention OK")
-
-# The wheel carries no Lyon helper: a mesh fill says so instead of drawing.
-from manimcanvas.web.triangle_geometry import TessellationError
-os.environ["MANIMS_FILL"] = "meshes"
-meshes = Camera(resolution=(256, 144), background_opacity=0)
-try:
-    meshes.capture(shape)
-except TessellationError as error:
-    assert "tools/lyon_fill/build.py" in str(error), error
-else:
-    raise AssertionError("a mesh fill drew with no Lyon helper")
-finally:
-    meshes.release()
 assert not any(name.split(".")[0] in ("tests", "benchmarks") for name in sys.modules)
-print("extracted wheel: a mesh fill names the helper it lacks")
+print("extracted wheel, native WebGPU: borders, straight alpha and source retention OK")
 '''
 
 

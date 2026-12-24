@@ -27,18 +27,16 @@ from manimcanvas.web.border_geometry import _density_counts
 from manimcanvas.web.generated_geometry import serialize_generated_frame
 from manimcanvas.web.geometry import GeometryCache, parse_geometry_message
 from manimcanvas.web.gpu_border_geometry import OBJECT_WORDS, indices_per_curve, validate_capacity
-from manimcanvas.web.triangle_geometry import LyonFillTessellator
-from manimcanvas.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
+from manimcanvas.web.triangle_scene import prepare_triangle_frame
+from tests import phase_a
 from tests.renderer_quality_fixtures import build_quality_frame
 
 SAMPLES, WARMUPS = 40, 5
-tessellator = LyonFillTessellator()
 
 
 def frame_for(view):
     q = build_quality_frame("tex", view, border_policy="production_default")
-    frame = prepare_triangle_frame(q.scene, tessellator, mesh_cache=TriangleMeshCache(),
-                                   fill_borders=True, gpu_borders=True, patch_fills=True)
+    frame = prepare_triangle_frame(q.scene)
     frame.samples, frame.supersample = 4, 2
     header, payload = parse_geometry_message(serialize_generated_frame(frame, q.scene.camera.uniforms, GeometryCache()))
     return header, payload, q.scene
@@ -222,9 +220,8 @@ if "passes" in sys.argv:
 if "phasea" in sys.argv:
     for view in ("normal", "zoom"):
         q = build_quality_frame("tex", view, border_policy="production_default")
-        frame = prepare_triangle_frame(q.scene, tessellator, mesh_cache=TriangleMeshCache(), fill_borders=True, gpu_borders=True)
-        frame.samples, frame.supersample = 4, 2
-        mesh_header, mesh_payload = parse_geometry_message(serialize_generated_frame(frame, q.scene.camera.uniforms, GeometryCache()))
+        mesh_header, mesh_payload = parse_geometry_message(
+            phase_a.serialize_scene(q.scene, phase_a.GeometryCache(), renderer="phase_a"))
         header, payload, scene = frame_for(view)
         print(f"tex {view}, Phase A against the patch path, interleaved")
         run_interleaved([Variant("Phase A (mesh fill + GPU border)", mesh_header, mesh_payload),

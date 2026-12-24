@@ -1,4 +1,4 @@
-"""CPU fill-mesh adapter for the opt-in shared triangle renderer.
+"""Phase A's fill meshes: the adapter to the Lyon helper.
 
 The input remains a list of Manim quadratic control-point contours. The output
 is disposable drawing data. Coordinates are two-dimensional *tessellation*
@@ -6,9 +6,9 @@ coordinates: the caller chooses a projection/local plane and converts a pixel
 error tolerance to that space. This module does not assume world xy is valid
 for arbitrary 3D paths, or claim perspective/error or paint-field equivalence.
 
-The packaged helper is discovered beside this module. A constructor path or
-MANIMS_LYON_LIBRARY overrides it. Importing this module does not build,
-download, or load native code.
+The helper is the one tools/lyon_fill/build.py builds into tests/lyon/, which
+tests/__init__.py names in MANIMS_LYON_LIBRARY; a constructor path overrides
+it. Importing this module does not build, download, or load native code.
 """
 
 from __future__ import annotations
@@ -21,20 +21,14 @@ from typing import Sequence
 
 import numpy as np
 
+from manimcanvas.web.fill_paint import TessellationError, TessellationLimitError
+
 
 GENERATOR_ID = "lyon_tessellation-1.0.22/manimcanvas-abi-1"
 MAX_SOURCE_POINTS = 65_536
 MAX_ATTRIBUTES = 32
 MAX_VERTICES = 1_048_576
 MAX_INDICES = 6_291_456
-
-
-class TessellationError(RuntimeError):
-    """A complete, valid mesh could not be generated."""
-
-
-class TessellationLimitError(TessellationError):
-    """The request exceeds a declared source, flattening, or output limit."""
 
 
 @dataclass(frozen=True)
@@ -80,9 +74,8 @@ class LyonFillTessellator:
     """
 
     def __init__(self, library_path: str | os.PathLike | None = None, *, lazy: bool = False):
-        """``lazy`` puts the load off to the first mesh asked for. The
-        serializer's is lazy: the default renderer fills on the GPU and
-        asks for none, so it runs where no helper was built."""
+        """``lazy`` puts the load off to the first mesh asked for, so a scene
+        with no fill is drawn where no helper was built."""
         # Named now, loaded later: the path is part of what a geometry cache
         # keys its meshes by, so it must not change when the load happens.
         selected = library_path or os.environ.get("MANIMS_LYON_LIBRARY")
@@ -94,11 +87,9 @@ class LyonFillTessellator:
     def _load(self) -> None:
         if not self.library_path:
             raise TessellationError(
-                "A fill mesh needs the Lyon helper, which manimcanvas does not ship: the "
-                "default renderer fills on the GPU and needs none. This is Phase A "
-                "or MANIMS_FILL=meshes, the tests' reference. In a checkout, build "
-                "it with python tools/lyon_fill/build.py and pass library_path or "
-                "set MANIMS_LYON_LIBRARY to the file it prints."
+                "Phase A's fill meshes need the Lyon helper. Build it with "
+                "python tools/lyon_fill/build.py, or set MANIMS_LYON_LIBRARY "
+                "to a built one."
             )
         self.library_path = str(Path(self.library_path).resolve(strict=True))
         self._library = ctypes.CDLL(self.library_path)

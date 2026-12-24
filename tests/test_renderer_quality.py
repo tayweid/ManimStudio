@@ -113,7 +113,8 @@ class RendererQualityContracts(unittest.TestCase):
                     self.read_native(quality, directory, manifest)
 
     def test_supersampling_preserves_authored_stroke_and_final_pixel_aa_width(self):
-        from benchmarks.triangle_scene import prepare_triangle_frame
+        from manimcanvas.web.triangle_scene import prepare_triangle_frame
+        from tests.phase_a import triangle_scene as reference
 
         stroke = Line([-1, 0, 0], [1, 0.4, 0], stroke_width=0.7)
         scene = build_scene(stroke, resolution=(320, 180), samples=4)
@@ -127,14 +128,16 @@ class RendererQualityContracts(unittest.TestCase):
         old_pixel_size = scene.camera.uniforms["pixel_size"]
         old_fbo, old_draw = scene.camera.fbo, scene.camera.draw_fbo
         with self.supersampled_scene(scene):
-            frame = prepare_triangle_frame(scene, None)
-            self.assertEqual(frame.resolution, (640, 360))
-            self.assertEqual(frame.samples, 1)
+            # The package's frame, and the reference's, which the harness draws.
+            frames = prepare_triangle_frame(scene), reference.prepare_triangle_frame(scene, None)
             self.assertEqual(stroke.uniforms["anti_alias_width"], 2 * old_aa)
             self.assertEqual(scene.camera.uniforms["pixel_size"], old_pixel_size / 2)
-            for draw in frame.draws:
-                self.assertAlmostEqual(draw.uniforms["anti_alias_width"] * draw.uniforms["pixel_size"],
-                                       old_aa * old_pixel_size)
+            for frame in frames:
+                self.assertEqual(frame.resolution, (640, 360))
+                self.assertEqual(frame.samples, 1)
+                for draw in frame.draws:
+                    self.assertAlmostEqual(draw.uniforms["anti_alias_width"] * draw.uniforms["pixel_size"],
+                                           old_aa * old_pixel_size)
             np.testing.assert_array_equal(stroke.get_points(), original_points)
             np.testing.assert_array_equal(stroke.data["stroke_width"], original_widths)
         self.assertIs(scene.camera.fbo, old_fbo)
@@ -143,7 +146,8 @@ class RendererQualityContracts(unittest.TestCase):
         self.assertEqual(stroke.uniforms["anti_alias_width"], old_aa)
         self.assertEqual(scene.camera.uniforms["pixel_size"], old_pixel_size)
         # Restoring the source uniform must not change already-prepared draws.
-        self.assertEqual(frame.draws[0].uniforms["anti_alias_width"], old_aa * 2)
+        for frame in frames:
+            self.assertEqual(frame.draws[0].uniforms["anti_alias_width"], old_aa * 2)
 
     def test_supersampling_restores_distinct_targets_and_uniforms_after_failure(self):
         stroke = Line([-1, 0, 0], [1, 0, 0], stroke_width=1)

@@ -2753,11 +2753,9 @@ const ManimsWGPU = (() => {
     }
     const {header, kept} = delta ? expandDelta(message, frame.stream) : {header: message, kept: null};
     const [width, height] = header.resolution;
-    // "triangles" is the default stack, and Phase A's frames too (the engine
-    // stamps its forced "phase_a" so, the bytes Phase A always wrote);
-    // "phase_b" is the same format from the whole Phase B stack (patch
-    // fills sent as rows, net surfaces, programs). This driver draws all
-    // three.
+    // "triangles" is the default stack, and what Phase A's frames say (older
+    // recordings, the tests' tests/phase_a); "phase_b" is the same format
+    // from the whole Phase B stack. This driver draws them all.
     if (header.renderer !== "triangles" && header.renderer !== "phase_b") {
       throw new Error("browser renderer requires generated triangle geometry");
     }

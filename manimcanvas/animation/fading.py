@@ -126,7 +126,6 @@ class FadeTransform(Transform):
         # stretched (no stroke at all).
         programs.freshen(start)
         programs.freshen(end)
-        self.program_sources = programs.begin(start, end)
         programs.stamp(self)
 
     def ghost_to(self, source: Mobject, target: Mobject) -> None:
@@ -175,7 +174,7 @@ class VFadeIn(Animation):
 
     def begin(self) -> None:
         super().begin()
-        self.program_sources = programs.begin(self.starting_mobject)
+        programs.begin(self.starting_mobject)
         programs.stamp(self)
 
     def interpolate_submobject(
@@ -192,7 +191,7 @@ class VFadeIn(Animation):
         # below composes with by materializing it first.
         mode = programs.mode()
         pending = submob._program
-        if (programs.admits(mode, self, submob, start) and not self.mobject.has_updaters()
+        if (programs.admits(mode, self, submob) and not self.mobject.has_updaters()
                 and hasattr(submob, "paint_program")):
             if not submob.has_points():
                 # What set_stroke/set_fill write for a member without

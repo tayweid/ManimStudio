@@ -91,21 +91,22 @@ function fixture() {
   await failure.selection.select('winding');
   assert.deepEqual(failure.calls,['destroy:triangles','init:winding']);
 
-  // The viewer's four modes, three of them one driver. Phase A draws the
-  // frames the engine stamps "triangles" (its bytes are the ones Phase A
-  // always wrote, which the golden pin holds); Phase B draws only its own,
-  // and the default none of Phase B's.
+  // The viewer's three modes, two of them one driver. Each draws the frames
+  // that name it and no other's, the default none of Phase B's and Phase B
+  // none of the default's. A name that is no mode, as Phase A's is (the
+  // tests' reference), is refused and the standing mode goes on drawing.
   const stacks = fixture();
   const shared = stacks.drivers.triangles;
-  const four = new Selection({}, {triangles: shared, phase_a: shared, phase_b: shared, winding: stacks.drivers.winding});
-  await four.select('phase_a');
-  assert.notEqual(await four.render(payload('triangles')), null);
-  for (const other of ['phase_a', 'phase_b', 'winding']) assert.equal(await four.render(payload(other)), null, other);
-  await four.select('phase_b');
-  assert.notEqual(await four.render(payload('phase_b')), null);
-  for (const other of ['triangles', 'winding']) assert.equal(await four.render(payload(other)), null, other);
-  await four.select('triangles');
-  assert.notEqual(await four.render(payload('triangles')), null);
-  for (const other of ['phase_b', 'winding']) assert.equal(await four.render(payload(other)), null, other);
-  assert.equal(stacks.calls.filter(x => x === 'render:triangles').length, 3);
+  const three = new Selection({}, {triangles: shared, phase_b: shared, winding: stacks.drivers.winding});
+  for (const mode of ['phase_b', 'triangles', 'winding']) {
+    await three.select(mode);
+    await assert.rejects(three.select('phase_a'), /Unknown renderer/);
+    assert.equal(three.mode, mode);
+    assert.notEqual(await three.render(payload(mode)), null, mode);
+    for (const other of ['triangles', 'phase_b', 'winding', 'phase_a'].filter(name => name !== mode)) {
+      assert.equal(await three.render(payload(other)), null, `${mode} draws no ${other} frame`);
+    }
+  }
+  assert.equal(stacks.calls.filter(x => x === 'render:triangles').length, 2);
+  assert.equal(stacks.calls.filter(x => x === 'render:winding').length, 1);
 })().catch(error => { console.error(error); process.exitCode=1; });

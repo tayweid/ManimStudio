@@ -25,16 +25,19 @@ The GPU pass columns
 appear under --gpu-timestamps (MANIMS_GPU_TIMESTAMPS=1), an attribution run;
 the gate's completion totals come from a run without it.
 
-The variant ``retained`` is ``gpu_border`` (Phase A) with the retained frame
-(MANIMS_RETAINED_FRAME=1, docs/phase_b4_plan.md); every other variant runs
-with it off, as the serializer stood before Phase B4, so ``--variants
-gpu_border retained`` measures what the retained frame changes. Its bytes are
-gpu_border's, so its pixels are too (retained_vs_gpu_border). ``gpu_border``
-is Phase A forced (the renderer "phase_a") whatever the defaults are;
-``patch_fill`` is the fills as patches alone and ``nets`` Phase A with the
-surfaces as nets (B2), the two flips B5.4 gates (docs/phase_b4_plan.md,
-"The flips"), each against gpu_border (patch_vs_gpu_border,
-nets_vs_gpu_border). The final test point's stacks (B6) run the retained
+``gpu_border`` is Phase A, the renderer before this one, which the tests keep
+as a reference (tests/phase_a; its milliseconds are for scale only, since it
+prepares every frame whole). ``patch_fill`` is the fills as patches alone and
+``nets`` the same with the surfaces as nets (B2), the two flips B5.4 gated
+(docs/phase_b4_plan.md, "The flips"), each against gpu_border
+(patch_vs_gpu_border, nets_vs_gpu_border). The variant ``retained`` is
+``patch_fill`` with the retained frame (MANIMS_RETAINED_FRAME=1,
+docs/phase_b4_plan.md); every other variant runs with it off, as the
+serializer stood before Phase B4, so ``--variants patch_fill retained``
+measures what the retained frame changes. Its bytes are patch_fill's, so its
+pixels are too (retained_vs_patch_fill). Runs archived before 2026-12-24, when
+Phase A left the package, had ``retained`` as Phase A with the retained frame
+and ``nets`` over Phase A's meshes. The final test point's stacks (B6) run the retained
 frame, as the viewer draws them: ``default`` is the default stack as the
 generators' and the programs' defaults leave it and ``phase_b_retained`` the
 viewer's Phase B selection (the renderer "phase_b": patches, nets, GPU
@@ -74,7 +77,7 @@ VARIANTS = ("patch_fill", "gpu_border", "retained", "cpu_border", "original_2d",
 DEFAULT_VARIANTS = ("patch_fill", "gpu_border", "original_2d")
 # gpu_borders.sample's renderer for each variant, and MANIMS_RETAINED_FRAME
 # as the variant runs it.
-SAMPLED_AS = {"retained": "gpu_border", "phase_b_retained": "phase_b",
+SAMPLED_AS = {"retained": "patch_fill", "phase_b_retained": "phase_b",
               "phase_b_retained_records": "phase_b_records"}
 RETAINED = {"retained": "1", "default": "1", "phase_b_retained": "1", "phase_b_retained_records": "1"}
 # The program mode a variant's plays record under where it is not the run's
@@ -91,14 +94,14 @@ PLAY_PROGRAMS = {"phase_b_retained": "gpu", "phase_b_retained_records": "gpu", "
 PIXEL_PAIRS = (("patch_vs_gpu_border", "patch_fill", "gpu_border"), ("patch_vs_cpu", "patch_fill", "cpu_border"),
                ("patch_vs_original", "patch_fill", "original_2d"), ("gpu_vs_cpu", "gpu_border", "cpu_border"),
                ("gpu_vs_original", "gpu_border", "original_2d"),
-               ("retained_vs_gpu_border", "retained", "gpu_border"), ("nets_vs_gpu_border", "nets", "gpu_border"),
+               ("retained_vs_patch_fill", "retained", "patch_fill"), ("nets_vs_gpu_border", "nets", "gpu_border"),
                ("default_vs_gpu_border", "default", "gpu_border"),
                ("phase_b_vs_gpu_border", "phase_b_retained", "gpu_border"),
                ("phase_b_records_vs_gpu_border", "phase_b_retained_records", "gpu_border"),
                ("phase_b_vs_records", "phase_b_retained", "phase_b_retained_records"),
-               # B5.10: the forced Phase B against Phase A with nets (the
-               # default surface since B5.9), what the patches and the
-               # programs change apart from the surfaces' silhouettes.
+               # B5.10: the forced Phase B against the stack with nets and
+               # no programs, what the programs change (and, while Phase A's
+               # meshes filled that stack, the patches).
                ("phase_b_vs_nets", "phase_b_retained", "nets"))
 # The columns summary.json reduces, in this order; gpu_pass_* follow them.
 TIMING_KEYS = ("serialize_through_rgba_image_ms", "submit_through_full_readback_ms", "post_readback_ms",
@@ -559,9 +562,10 @@ def measure(scene, indices, variants, samples, warmups, sampler, output, report,
 
 
 def sample_variant(scene, variant, cache, stages, renderer=None, queue=None):
-    """gpu_borders.sample for ``variant``: ``retained`` is gpu_border's
-    sample with MANIMS_RETAINED_FRAME=1, every other variant's runs with it
-    0 (sample's own default). sample adds the gpu_ columns itself when the
+    """gpu_borders.sample for ``variant``: ``retained`` is patch_fill's
+    sample with MANIMS_RETAINED_FRAME=1, as RETAINED has it for the stacks
+    the viewer draws; every other variant's runs with it 0 (sample's own
+    default). sample adds the gpu_ columns itself when the
     renderer has the instrument, after its timers; a row sampled through
     the retained frame also carries its counts (kept, prepared, adopted,
     reused)."""
@@ -581,8 +585,8 @@ def run(scene, indices, variants, samples, warmups, stages, output, report, *, i
     whole run as a viewer session keeps one: a frame's retained geometry
     carries into the next as it does on screen."""
     from benchmarks.generated_output import QueueObserver
-    from manimcanvas.web.geometry import GeometryCache
     from manimcanvas.web.wgpu_renderer import WgpuRenderer
+    from tests.phase_a import GeometryCache
     from tests.winding_reference_renderer import WgpuRenderer as WindingRenderer
 
     variants = tuple(variants)
@@ -713,9 +717,9 @@ def scope(variants, tick_updaters, play_frames, camera_moves=False):
     }
     if "retained" in variants:
         result["retained_scope"] = (
-            "retained is gpu_border with MANIMS_RETAINED_FRAME=1 and every other variant runs with it 0; each "
+            "retained is patch_fill with MANIMS_RETAINED_FRAME=1 and every other variant runs with it 0; each "
             "keeps its own cache, and its messages are the flag-off bytes of that cache's history "
-            "(retained_vs_gpu_border compares the pixels). The variants share one scene, whose reads write to it "
+            "(retained_vs_patch_fill compares the pixels). The variants share one scene, whose reads write to it "
             "(a path's derived columns are refreshed by the first read that finds them flagged), so a leaf the "
             "other variant's read refreshed first is prepared once by the retained frame where, alone, it would be "
             "compared and kept: its rows are slightly pessimistic, on ticked and play rows only.")
@@ -748,7 +752,7 @@ def main(argv=None):
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--variants", nargs="+", choices=VARIANTS, default=list(DEFAULT_VARIANTS),
                         help="renderers to alternate per frame; two alone is the completion comparison to trust. "
-                             "retained is gpu_border with the retained frame (MANIMS_RETAINED_FRAME=1), and "
+                             "retained is patch_fill with the retained frame (MANIMS_RETAINED_FRAME=1), and "
                              "default, phase_b_retained and phase_b_retained_records (the default stack and the "
                              "forced Phase B, its plays recording GPU programs, as the selection sends it and with "
                              "its records packed) run it too; every other variant runs with it off")
@@ -796,7 +800,8 @@ def main(argv=None):
     indices = select_frames(checkpoints, args.every, args.max_frames)
     paths = [Path(__file__), ROOT / "benchmarks/gpu_borders.py", ROOT / "benchmarks/generated_output.py",
              ROOT / "benchmarks/paint_retention.py", ROOT / "tests/winding_reference_renderer.py",
-             ROOT / "tests/winding_reference_geometry.py", *(ROOT / "manimcanvas/web").glob("*.py"),
+             ROOT / "tests/winding_reference_geometry.py", *(ROOT / "tests/phase_a").glob("*.py"),
+             *(ROOT / "manimcanvas/web").glob("*.py"),
              *(ROOT / "manimcanvas/web/static/wgsl").glob("*.wgsl"), *(ROOT / "tests/winding_reference_wgsl").glob("*.wgsl"),
              scene_path]
     hashes = {str(path.relative_to(ROOT) if path.is_relative_to(ROOT) else path): sha256(path.read_bytes()).hexdigest()

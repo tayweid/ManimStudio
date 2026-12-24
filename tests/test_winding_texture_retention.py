@@ -1,4 +1,4 @@
-"""The comparison renderer shares fresh, bounded texture bytes with Phase A."""
+"""Original 2D shares fresh, bounded texture bytes with the other renderers."""
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -9,6 +9,7 @@ from PIL import Image
 
 from manimcanvas import ImageMobject, Scene
 from manimcanvas.web import geometry
+from tests import phase_a
 
 
 class WindingTextureRetention(unittest.TestCase):
@@ -30,23 +31,28 @@ class WindingTextureRetention(unittest.TestCase):
         return scene
 
     def encode(self, scene, cache, mode):
-        # Image-only frames need no tessellation; fail if that ever changes.
+        # An image is drawn as its own quad: no mode fills a path for it,
+        # and Phase A, the tests' reference, tessellates nothing.
         helper = Mock()
         helper.tessellate.side_effect = AssertionError("image tessellation")
-        with patch("manimcanvas.web.triangle_geometry.LyonFillTessellator", return_value=helper):
-            return geometry.parse_geometry_message(geometry.serialize_scene(scene, cache, renderer=mode))
+        with patch("tests.phase_a.LyonFillTessellator", return_value=helper):
+            header, payload = geometry.parse_geometry_message(phase_a.serialize_scene(scene, cache, renderer=mode))
+        kind = "kind" if mode == "winding" else "pipeline"
+        self.assertLessEqual({batch[kind] for batch in header["batches"]}, {"image"})
+        return header, payload
 
-    def test_image_edit_is_transmitted_by_both_renderer_modes(self):
+    def test_image_edit_is_transmitted_by_every_renderer_mode(self):
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "image.png"
             Image.new("RGBA", (4, 4), "red").save(path)
             scene = self.scene(path)
-            caches = {mode: geometry.GeometryCache() for mode in ("triangles", "winding")}
+            caches = {mode: phase_a.GeometryCache() for mode in phase_a.RENDERERS}
             old = {}
             for mode, cache in caches.items():
                 header, _ = self.encode(scene, cache, mode)
                 old[mode] = header["batches"][0]["textures"]["Texture"]
-            self.assertEqual(old["triangles"], old["winding"])
+            self.assertEqual(set(old), {"phase_a", "triangles", "phase_b", "winding"})
+            self.assertEqual(len(set(old.values())), 1, "one definition, whichever renderer sends it")
             Image.new("RGBA", (4, 4), "blue").save(path)
             raw_file = path.read_bytes()
             for mode, cache in caches.items():

@@ -12,6 +12,8 @@ import subprocess
 import sys
 import unittest
 
+from tests.phase_a import requires_lyon
+
 SCENE_SOURCE = """
 from manim import *
 
@@ -103,17 +105,8 @@ class WebExportE2E(unittest.TestCase):
             self.assertTrue(last_header["batches"])
 
 
-def _require_lyon():
-    if not os.environ.get("MANIMS_LYON_LIBRARY"):
-        raise unittest.SkipTest("build or install the Lyon helper for triangle export")
-
-
 class TriangleWebExportE2E(WebExportE2E):
     renderer = "triangles"
-
-    @classmethod
-    def setUpClass(cls):
-        _require_lyon()
 
 
 # A small sphere alone (a net: the square drawn after it parts it from the
@@ -146,10 +139,6 @@ class PhaseBWebExportE2E(unittest.TestCase):
     carry them into every frame it reconstructs. Recording needs no GPU:
     the recorder skips native capture and the serializer only packs arrays."""
 
-    @classmethod
-    def setUpClass(cls):
-        _require_lyon()
-
     def test_phase_b_export_records_tables_and_replays_through_the_indexer(self):
         import gzip
         import tempfile
@@ -161,8 +150,7 @@ class PhaseBWebExportE2E(unittest.TestCase):
         # curve records' tables a seek must fill back in. The rows' export
         # is the next test.
         with tempfile.TemporaryDirectory() as tmp, patch.dict(
-                os.environ, MANIMS_FILL="patches", MANIMS_SURFACE="nets",
-                MANIMS_PROGRAMS="gpu", MANIMS_BORDER_GENERATOR="gpu", MANIMS_PATCH_SOURCE="records"):
+                os.environ, MANIMS_SURFACE="nets", MANIMS_PROGRAMS="gpu", MANIMS_PATCH_SOURCE="records"):
             scene_path = os.path.join(tmp, "phase_b_scene.py")
             with open(scene_path, "w") as f:
                 f.write(PHASE_B_SCENE_SOURCE)
@@ -253,7 +241,7 @@ class PhaseBWebExportE2E(unittest.TestCase):
         from manimcanvas.web.geometry import parse_geometry_message
 
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ):
-            for name in [name for name in os.environ if name.startswith("MANIMS_") and name != "MANIMS_LYON_LIBRARY"]:
+            for name in [name for name in os.environ if name.startswith("MANIMS_")]:
                 os.environ.pop(name)
             scene_path = os.path.join(tmp, "phase_b_scene.py")
             with open(scene_path, "w") as f:
@@ -309,8 +297,7 @@ class PhaseBWebExportE2E(unittest.TestCase):
         from manimcanvas.web.geometry import parse_geometry_message
 
         with tempfile.TemporaryDirectory() as tmp, patch.dict(
-                os.environ, MANIMS_FILL="patches", MANIMS_SURFACE="nets", MANIMS_PROGRAMS="gpu",
-                MANIMS_BORDER_GENERATOR="gpu", MANIMS_PATCH_SOURCE="rows"):
+                os.environ, MANIMS_SURFACE="nets", MANIMS_PROGRAMS="gpu", MANIMS_PATCH_SOURCE="rows"):
             scene_path = os.path.join(tmp, "phase_b_scene.py")
             with open(scene_path, "w") as f:
                 f.write(PHASE_B_SCENE_SOURCE)
@@ -352,6 +339,122 @@ class PhaseBWebExportE2E(unittest.TestCase):
                 self.assertEqual(report["frames"], len(meta["frames"]))
                 if mode == "export":
                     self.assertEqual(set(report["tags"]), {"objects", "net", "rows", "paint"})
+
+
+@unittest.skipIf(shutil.which("node") is None, "node not available")
+@requires_lyon
+class PhaseARecordingE2E(unittest.TestCase):
+    """Exports made while Phase A was the renderer (tests/phase_a) keep
+    playing: fill meshes with the borders a driver expands, painted meshes,
+    surface grids and strokes, a batch's vertices and definitions sent once
+    and named by hash after."""
+
+    SCENE_SOURCE = """
+from manimcanvas import *
+
+class PhaseADemo(Scene):
+    def construct(self):
+        square = Square(side_length=2, fill_color=BLUE, fill_opacity=0.8, stroke_color=RED,
+                        stroke_width=6, fill_border_width=3).shift(LEFT * 2)
+        banner = Rectangle(width=2, height=.6, stroke_width=0, fill_opacity=1).shift(UP * 2)
+        banner.set_fill(color=[BLUE, GREEN], opacity=1)
+        sphere = Sphere(radius=1, resolution=(9, 5)).shift(RIGHT * 2)
+        self.add(square, banner, sphere)
+        self.wait(0.1)
+        circle = Circle(radius=1, fill_color=GREEN, fill_opacity=0.8, stroke_color=BLUE,
+                        stroke_width=6, fill_border_width=3).shift(LEFT * 2)
+        self.play(Transform(square, circle), run_time=0.2)
+        self.wait(0.1)
+"""
+
+    def test_a_recording_of_phase_as_batches_plays(self):
+        import gzip
+        import tempfile
+        from unittest.mock import patch
+        import numpy as np
+        from manimcanvas.__main__ import load_scene_module
+        from manimcanvas.web import export
+        from manimcanvas.web.geometry import parse_geometry_message
+        from tests import phase_a
+
+        def serialize_scene(scene, cache, *, renderer):
+            self.assertEqual(renderer, "triangles", "what the recorder asks for")
+            return phase_a.serialize_scene(scene, cache, renderer="phase_a")
+
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, MANIMS_PROGRAMS="off"), \
+                patch.multiple(export, GeometryCache=phase_a.GeometryCache, serialize_scene=serialize_scene):
+            scene_path = os.path.join(tmp, "phase_a_scene.py")
+            with open(scene_path, "w") as f:
+                f.write(self.SCENE_SOURCE)
+            scene = load_scene_module(scene_path).PhaseADemo(window=None)
+            scene._scene_filepath = scene_path
+            try:
+                out = export.export_scene(scene, os.path.join(tmp, "media", "PhaseADemo_web"))
+            finally:
+                scene.camera.release()
+            with open(os.path.join(out, "scene.json")) as f:
+                meta = json.load(f)
+            with gzip.open(os.path.join(out, "scene.bin.gz"), "rb") as f:
+                blob = f.read()
+
+            # What the recording holds, by batch, and the frames that lean
+            # on an earlier one for a mesh, a border or a paint: what a seek
+            # must fill back in.
+            defined = {"border_data": set(), "paint_data": set()}
+            seen, relied, offset = set(), set(), 0
+            for frame in meta["frames"]:
+                header, vertex_bytes = parse_geometry_message(blob[offset:offset + frame["len"]])
+                offset += frame["len"]
+                self.assertEqual((header["format_version"], header["renderer"]), (7, "triangles"))
+                for table, keys in defined.items():
+                    keys.update(header[table])
+                for table in ("object_data", "net_data", "program_data"):
+                    self.assertFalse(header.get(table), "Phase B's tables stay empty")
+                for batch in header["batches"]:
+                    tag = batch["pipeline"] + (" bordered" if "border" in batch else "")
+                    seen.add(tag + (" cached" if batch.get("cached") else ""))
+                    for table, key in (("border_data", batch.get("border", {}).get("hash")),
+                                       ("paint_data", batch.get("paint_hash"))):
+                        if key is not None:
+                            self.assertIn(key, defined[table])
+                            if key not in header[table]:
+                                relied.add(table)
+                    if "border" in batch and not batch.get("cached"):
+                        # The mesh's vertices and indices travel, its border
+                        # as curve records: a reservation of vertices a
+                        # curve, whose strip pattern each driver builds from
+                        # the run's layout.
+                        border, capacity = batch["border"], batch["border"]["capacity"]
+                        fill_count = batch["fill_num_verts"]
+                        self.assertEqual((batch["stride"], batch["indexed"]), (40, True))
+                        self.assertIn(capacity, range(4, 65, 2))
+                        self.assertEqual(batch["num_verts"], fill_count + capacity * border["num_curves"])
+                        self.assertEqual(batch["count"],
+                                         batch["index_count"] + 6 * (capacity // 2 - 1) * border["num_curves"])
+                        self.assertEqual([sum(part[i] for part in border["layout"]) for i in range(3)],
+                                         [batch["index_count"], fill_count, border["num_curves"]])
+                        self.assertEqual(header["border_data"][border["hash"]]["nbytes"], 176 * border["num_curves"])
+                        indices = np.frombuffer(vertex_bytes, dtype="<u4", count=batch["index_count"],
+                                                offset=batch["index_offset"])
+                        self.assertTrue(np.all(indices < fill_count), "wire indices address only the fills")
+            self.assertEqual(seen, {name + cached for name in ("surface bordered", "paint", "surface_depth", "stroke")
+                                    for cached in ("", " cached")}, "the square, the banner, the sphere, the outline")
+            self.assertEqual(relied, set(defined))
+
+            # The player's load and seek path over the folder, then the
+            # browser driver on every reconstructed frame, Phase A's one
+            # vertex stage.
+            for harness, *arguments in (("player_commands.cjs", "export", out),
+                                        ("generated_webgpu_commands.cjs", "recordingReplay", out, "vs_main")):
+                replay = subprocess.run(
+                    ["node", os.path.join(REPO_ROOT, "tests", harness), *arguments],
+                    input="", capture_output=True, text=True, timeout=60)
+                self.assertEqual(replay.returncode, 0, f"{arguments[0]}: {replay.stdout}{replay.stderr}")
+                report = json.loads(replay.stdout)
+                self.assertEqual(report["frames"], len(meta["frames"]))
+                self.assertGreaterEqual(report["rendered"], 2 * len(meta["frames"]))
+                if arguments[0] == "export":
+                    self.assertEqual(report["tags"], {}, "no Phase B records")
 
 
 if __name__ == "__main__":

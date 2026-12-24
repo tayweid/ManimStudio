@@ -8,15 +8,17 @@ import unittest
 
 import numpy as np
 
+from tests.phase_a import requires_lyon
+
 
 @unittest.skipUnless(os.environ.get("MANIMS_TEST_GPU") == "1", "A0 real GPU check not requested")
 class TriangleRendererGPU(unittest.TestCase):
-    @unittest.skipUnless(os.environ.get("MANIMS_LYON_LIBRARY"), "optional Lyon helper not built")
+    @requires_lyon
     def test_uniform_opacity_refresh_reaches_gpu_without_retessellation(self):
         from benchmarks.triangle_renderer import TrianglePrototype
-        from benchmarks.triangle_scene import TriangleMeshCache, prepare_triangle_frame
         from manimcanvas.mobject.geometry import Square
-        from manimcanvas.web.triangle_geometry import LyonFillTessellator
+        from tests.phase_a.triangle_geometry import LyonFillTessellator
+        from tests.phase_a.triangle_scene import TriangleMeshCache, prepare_triangle_frame
         from tests.renderer_fixtures import build_scene
 
         square = Square(fill_opacity=.25, stroke_width=0)
@@ -60,7 +62,7 @@ class TriangleRendererGPU(unittest.TestCase):
 
     def test_gpu_box_resolve_matches_four_texel_average(self):
         from benchmarks.triangle_renderer import TrianglePrototype
-        from benchmarks.triangle_scene import TriangleDraw, TriangleFrame
+        from tests.phase_a.triangle_scene import TriangleDraw, TriangleFrame
         from tests.winding_reference_geometry import SURFACE_DTYPE
         from tests.renderer_fixtures import build_scene
 

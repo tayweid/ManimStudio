@@ -2,9 +2,9 @@
 benchmarks.browser_frames on a small headless scene: the recorded folder is
 the export recorder's format (the recording indexer reads it back and draws
 every frame), the counting fake device returns one row per frame, and the
-classes reduce as documented. No GPU: the Lyon helper tessellates the Phase
-A fills and Node runs the driver, as tests.test_generated_webgpu_commands
-needs them."""
+classes reduce as documented. No GPU: Node runs the driver, as
+tests.test_generated_webgpu_commands has it, and the Lyon helper is needed
+for Phase A's stream alone (tests/phase_a tessellates its fills)."""
 
 import gzip
 import json
@@ -20,6 +20,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from benchmarks import browser_frames, episode_frames
+from tests.phase_a import requires_lyon
 
 TESTS = Path(__file__).resolve().parent
 
@@ -42,8 +43,7 @@ SCENE = textwrap.dedent('''\
     ''')
 
 
-def _lyon():
-    return bool(os.environ.get("MANIMS_LYON_LIBRARY"))
+requires_node = unittest.skipIf(shutil.which("node") is None, "node not available")
 
 
 def messages_of(stream):
@@ -60,40 +60,63 @@ def messages_of(stream):
 
 class Variants(unittest.TestCase):
     def test_every_stream_pins_its_stack_whatever_the_defaults(self):
-        # B5.4 (docs/phase_b4_plan.md, "The flips"): phase_a is Phase A
-        # forced; every other variant is the default renderer under its
-        # switches, and names all three, so a default that flips moves no
-        # stream. B6's stacks are the exceptions: phase_b_forced is Phase
-        # B forced with its patch source taken out, as the selection sends
-        # it (rows since B5.6), phase_b_forced_records the same with its
-        # records packed, as B6 measured it, and default is the default
-        # stack with its switches taken out, so the defaults select it.
+        # B5.4 (docs/phase_b4_plan.md, "The flips"): phase_a is the
+        # reference's (tests/phase_a), which draws no program and is told
+        # which border generator to read; every other variant is the default
+        # renderer under its switches, and names all three, so a default
+        # that flips moves no stream. B6's stacks are the exceptions:
+        # phase_b_forced is Phase B forced with its patch source taken out,
+        # as the selection sends it (rows since B5.6),
+        # phase_b_forced_records the same with its records packed, as B6
+        # measured it, and default is the default stack with its switches
+        # taken out, so the defaults select it.
         self.assertEqual(browser_frames.RENDERERS, {"phase_a": "phase_a", "phase_b_forced": "phase_b",
                                                     "phase_b_forced_records": "phase_b"})
-        self.assertEqual(browser_frames.UNSET, {"default": ("MANIMS_FILL", "MANIMS_SURFACE", "MANIMS_PROGRAMS",
-                                                            "MANIMS_PATCH_SOURCE"),
+        self.assertEqual(browser_frames.ENVIRONMENTS["phase_a"],
+                         {"MANIMS_PROGRAMS": "off", "MANIMS_BORDER_GENERATOR": "gpu"})
+        self.assertEqual(browser_frames.UNSET, {"default": ("MANIMS_SURFACE", "MANIMS_PROGRAMS", "MANIMS_PATCH_SOURCE"),
                                                 "phase_b_forced": ("MANIMS_PATCH_SOURCE",)})
         self.assertNotIn("MANIMS_PATCH_SOURCE", browser_frames.ENVIRONMENTS["phase_b_forced"])
         self.assertEqual(browser_frames.ENVIRONMENTS["phase_b_forced_records"],
                          dict(browser_frames.ENVIRONMENTS["phase_b_forced"], MANIMS_PATCH_SOURCE="records"))
-        # The variants B5.1 and B5.4 measured state their patch source.
-        for variant, source in (("phase_b", "records"), ("phase_b_rows", "rows"), ("phase_a_patches", "records")):
+        # The variants B5.1 and B5.4 measured state their patch source, as
+        # nets does (phase_a_patches with its surfaces as nets).
+        for variant, source in (("phase_b", "records"), ("phase_b_rows", "rows"), ("phase_a_patches", "records"),
+                                ("nets", "records")):
             self.assertEqual(browser_frames.ENVIRONMENTS[variant]["MANIMS_PATCH_SOURCE"], source, variant)
         for variant, environment in browser_frames.ENVIRONMENTS.items():
             if variant in browser_frames.RENDERERS or variant in browser_frames.UNSET:
                 continue
             with self.subTest(variant=variant):
-                self.assertLessEqual({"MANIMS_FILL", "MANIMS_SURFACE", "MANIMS_PROGRAMS"}, set(environment))
+                self.assertLessEqual({"MANIMS_SURFACE", "MANIMS_PROGRAMS", "MANIMS_PATCH_SOURCE"}, set(environment))
         # The forced Phase B's plays record programs, as the viewer's
         # selection has them record.
         self.assertEqual(browser_frames.ENVIRONMENTS["phase_b_forced"]["MANIMS_PROGRAMS"], "gpu")
 
 
-@unittest.skipIf(shutil.which("node") is None, "node not available")
-@unittest.skipUnless(_lyon(), "the Lyon helper is the frame preparer's tessellator")
-class BrowserFrames(unittest.TestCase):
-    """Both variants recorded once from one headless scene, two rounds after
-    one warmup per frame, updaters ticking and the plays recorded."""
+def record(scene, indices, variant, **options):
+    """record_stream as browser_frames.main runs it for ``variant``: under
+    its environment, the switches it leaves to the defaults taken out, as
+    the renderer it is serialized as."""
+    with patch.dict(os.environ, browser_frames.ENVIRONMENTS[variant]):
+        for key in (*browser_frames.UNSET.get(variant, ()), *browser_frames.UNSET_ALWAYS):
+            os.environ.pop(key, None)
+        return browser_frames.record_stream(scene, indices, renderer=browser_frames.RENDERERS.get(variant, "triangles"),
+                                            **options)
+
+
+class _Streams:
+    """The streams of VARIANTS recorded once from one headless scene, two
+    rounds after one warmup per frame, updaters ticking and the plays
+    recorded, and what holds of any of them. Not a TestCase: a suite mixes
+    it in and names its variants."""
+
+    VARIANTS = ()
+    # The pipeline that draws the scene's fills, which says the stream is
+    # the stack it names, and the draws of each pausepoint: the present
+    # pass's, the square's stroke, its fill, and in the second the dot's.
+    FILL = ""
+    DRAWS = ()
 
     @classmethod
     def setUpClass(cls):
@@ -104,12 +127,10 @@ class BrowserFrames(unittest.TestCase):
         assert error is None, error
         cls.indices = episode_frames.select_frames(cls.scene.animation_checkpoints)
         cls.streams, cls.deltas = {}, {}
-        for variant in browser_frames.VARIANTS:
+        for variant in cls.VARIANTS:
             delta_stream = []
-            with patch.dict(os.environ, browser_frames.ENVIRONMENTS[variant]):
-                messages, entries, frames = browser_frames.record_stream(
-                    cls.scene, cls.indices, samples=2, warmups=1, tick_updaters=True, play_frames=True,
-                    delta_stream=delta_stream)
+            messages, entries, frames = record(cls.scene, cls.indices, variant, samples=2, warmups=1,
+                                               tick_updaters=True, play_frames=True, delta_stream=delta_stream)
             directory = root / variant
             meta = browser_frames.write_stream(directory, cls.scene, messages, entries, variant=variant,
                                                environment=browser_frames.ENVIRONMENTS[variant])
@@ -131,13 +152,18 @@ class BrowserFrames(unittest.TestCase):
         cls.tmpdir.cleanup()
 
     def test_the_stream_is_the_export_recorders_folder_with_the_frames_named(self):
+        for variant, stream in self.streams.items():
+            with self.subTest(variant=variant):
+                self.check_folder(variant, stream)
+
+    def check_folder(self, variant, stream):
         from manimcanvas.web.geometry import FULL_FRAME_FORMAT_VERSION
 
-        stream = self.streams["phase_a"]
         meta = stream.meta
         self.assertEqual((meta["format_version"], meta["scene"], meta["fps"]),
                          (FULL_FRAME_FORMAT_VERSION, "PlayScene", int(self.scene.camera.fps)))
-        self.assertEqual((meta["harness"], meta["variant"]), ("browser_frames", "phase_a"))
+        self.assertEqual((meta["harness"], meta["variant"]), ("browser_frames", variant))
+        self.assertEqual(meta["environment"], browser_frames.ENVIRONMENTS[variant])
         self.assertEqual(self.indices, [2, 4])
         # Two pausepoints, each one warmup + two samples, then three frames
         # of the play into it: a segment per group, dense from zero.
@@ -173,9 +199,10 @@ class BrowserFrames(unittest.TestCase):
         # and the second because it follows a mid-FadeIn frame of a square
         # that has since moved (the episode streams' cold rows are mostly
         # partial, which cached_batches reports).
-        available, cold_batches = set(), []
+        available, cold_batches, pipelines = set(), [], set()
         for entry, (header, payload) in zip(meta["frames"], messages_of(stream)):
             self.assertEqual((header["renderer"], header["format_version"]), ("triangles", FULL_FRAME_FORMAT_VERSION))
+            pipelines.update(batch["pipeline"] for batch in header["batches"])
             cached = [batch.get("cached", False) for batch in header["batches"]]
             if entry["cold"]:
                 cold_batches.append(cached)
@@ -186,27 +213,13 @@ class BrowserFrames(unittest.TestCase):
                     self.assertLess(batch["offset"], len(payload))
                     available.add(batch["hash"])
         self.assertEqual(cold_batches, [[False] * 2, [False] * 3])
+        self.assertEqual(pipelines, {self.FILL, "stroke"})
         # The player's own load path over the folder, as tests.test_export
         # drives it on an export: every frame forward, back and by segment.
         result = subprocess.run(["node", str(TESTS / "player_commands.cjs"), "export", str(stream.directory)],
                                 input="", capture_output=True, text=True, timeout=120)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(json.loads(result.stdout)["frames"], len(meta["frames"]))
-
-    def test_the_phase_b_stream_carries_programs_and_the_indexer_draws_it_back(self):
-        stream = self.streams["phase_b"]
-        self.assertEqual(stream.meta["environment"], browser_frames.ENVIRONMENTS["phase_b"])
-        kinds = set()
-        for entry, (header, _) in zip(stream.meta["frames"], messages_of(stream)):
-            for batch in header["batches"]:
-                kinds.add((entry["phase"], batch["pipeline"], "program" in batch))
-        self.assertLessEqual({("pausepoint", "patch", False), ("play", "patch", True), ("play", "stroke", True)}, kinds)
-        # Every frame reconstructed by geometry_recording.js, forward, back
-        # and out of order, draws with nothing missing.
-        result = subprocess.run(["node", str(TESTS / "generated_webgpu_commands.cjs"), "recordingReplay",
-                                 str(stream.directory)], capture_output=True, text=True, timeout=120)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(json.loads(result.stdout)["frames"], len(stream.meta["frames"]))
 
     def test_every_frame_draws_what_a_fresh_driver_draws_from_it(self):
         # The retained frame against no retained frame: each message played
@@ -246,7 +259,11 @@ class BrowserFrames(unittest.TestCase):
             self.assertEqual({entry["len"] for entry in stills}, {0}, variant)
 
     def test_the_format_8_replay_runs_nothing_where_nothing_was_sent(self):
-        stream = self.deltas["phase_a"]
+        for variant, stream in self.deltas.items():
+            with self.subTest(variant=variant):
+                self.check_silence(stream)
+
+    def check_silence(self, stream):
         rows = browser_frames.join_rows(stream.entries, browser_frames.replay_stream(stream.directory)["frames"])
         counts = set(browser_frames.COLUMNS) - {"js_ms", "page_ms", "serialize_ms", "batches", "cached_batches"}
         for row in rows:
@@ -265,10 +282,14 @@ class BrowserFrames(unittest.TestCase):
         self.assertEqual(browser_frames.summarize(browser_frames.measured(rows, "pausepoint"))["page_ms"]["p50"], 0)
 
     def test_camera_moves_are_a_class_of_their_own_and_a_pan_is_a_small_delta(self):
+        for variant in self.VARIANTS:
+            with self.subTest(variant=variant):
+                self.check_camera_moves(variant)
+
+    def check_camera_moves(self, variant):
         delta_stream = []
-        with patch.dict(os.environ, browser_frames.ENVIRONMENTS["phase_a"]):
-            messages, entries, _ = browser_frames.record_stream(
-                self.scene, self.indices[:1], samples=1, warmups=1, camera_moves=True, delta_stream=delta_stream)
+        messages, entries, _ = record(self.scene, self.indices[:1], variant, samples=1, warmups=1, camera_moves=True,
+                                      delta_stream=delta_stream)
         moves = [(entry, message, delta) for entry, message, (delta, _) in zip(entries, messages, delta_stream)
                  if entry["phase"] == "camera"]
         self.assertEqual([entry["move"] for entry, _, _ in moves], ["pan", "zoom", "back"])
@@ -284,7 +305,11 @@ class BrowserFrames(unittest.TestCase):
                          parse_geometry_message(moves[-1][1])[0]["camera"])
 
     def test_the_replay_reports_one_row_per_frame_with_the_drivers_calls(self):
-        stream = self.streams["phase_a"]
+        for variant, stream in self.streams.items():
+            with self.subTest(variant=variant):
+                self.check_rows(stream)
+
+    def check_rows(self, stream):
         replayed = browser_frames.replay_stream(stream.directory)
         self.assertEqual(replayed["node"], subprocess.run(["node", "--version"], capture_output=True,
                                                           text=True).stdout.strip())
@@ -310,8 +335,7 @@ class BrowserFrames(unittest.TestCase):
             self.assertEqual((row["buffers_created"], row["bytes_uploaded"], row["uniform_writes"]), (0, 0, 0))
             self.assertEqual(row["draws"], cold["draws"])
             self.assertGreater(row["set_pipeline_calls"], 0)
-        self.assertTrue(all(row["buffers_created"] > 0 for row in rows if row["phase"] == "play"),
-                        "a play frame moves its square, so its geometry is re-sent")
+        self.check_play_rows([row for row in rows if row["phase"] == "play"])
         self.assertEqual([browser_frames.frame_class(row) for row in rows],
                          ["cold", "pausepoint", "pausepoint", "play", "play", "play",
                           "cold", "ticked", "ticked", "play", "play", "play"])
@@ -320,7 +344,8 @@ class BrowserFrames(unittest.TestCase):
         self.assertEqual({cls: stats["js_ms"]["n"] for cls, stats in classes.items()},
                          {"pausepoint": 2, "ticked": 2, "play": 4, "cold": 2})
         self.assertEqual(set(classes["play"]), set(browser_frames.COLUMNS))
-        self.assertEqual(classes["cold"]["draws"], {"p50": cold["draws"] + .5, "min": cold["draws"], "n": 2})
+        self.assertEqual([row["draws"] for row in rows if row["cold"]], list(self.DRAWS))
+        self.assertEqual(classes["cold"]["draws"], {"p50": sum(self.DRAWS) / 2, "min": cold["draws"], "n": 2})
         # A miss or a short replay is the harness's error, not a column.
         with self.assertRaises(RuntimeError):
             browser_frames.join_rows(stream.entries, replayed["frames"][:-1])
@@ -331,8 +356,7 @@ class BrowserFrames(unittest.TestCase):
     def test_the_main_realm_replay_makes_the_same_calls(self):
         # --realm main changes what a global lookup costs, nothing the driver
         # does: every row but its times is the sandbox's.
-        for variant in ("phase_a", "phase_b"):
-            stream = self.streams[variant]
+        for variant, stream in self.streams.items():
             sandbox = browser_frames.replay_stream(stream.directory)
             main = browser_frames.replay_stream(stream.directory, realm="main")
             self.assertEqual((sandbox["realm"], main["realm"]), ("sandbox", "main"))
@@ -346,10 +370,13 @@ class BrowserFrames(unittest.TestCase):
         # Each play once more at its edges, after every frame's rows: the
         # checkpoint before it, its first and last frames, the landing. The
         # rows before them are the stream without edges, message for message.
-        with patch.dict(os.environ, browser_frames.ENVIRONMENTS["phase_a"]):
-            messages, entries, frames = browser_frames.record_stream(
-                self.scene, self.indices, samples=2, warmups=1, tick_updaters=True, play_frames=True, play_edges=True)
-        stream = self.streams["phase_a"]
+        for variant, stream in self.streams.items():
+            with self.subTest(variant=variant):
+                self.check_play_edges(variant, stream)
+
+    def check_play_edges(self, variant, stream):
+        messages, entries, frames = record(self.scene, self.indices, variant, samples=2, warmups=1, tick_updaters=True,
+                                           play_frames=True, play_edges=True)
         base = len(stream.entries)
         self.assertEqual(b"".join(messages[:base]), gzip.open(stream.directory / "scene.bin.gz").read())
         edges = entries[base:]
@@ -371,10 +398,10 @@ class BrowserFrames(unittest.TestCase):
         self.assertEqual({cls: classes[cls]["js_ms"]["n"] for cls in browser_frames.EDGE_CLASSES},
                          {"play_entry": 2, "landing": 2})
         self.assertEqual(classes["play"]["js_ms"]["n"], 4, "the edges are not play rows")
-        entered = rows[base + 1]
-        self.assertGreater(entered["buffers_created"], 0, "the play's first frame re-sends the moving square")
+        for entered in (rows[base + 1], rows[base + 5]):
+            self.assertGreater(entered["buffers_created"], 0, "the play's first frame re-sends the moving square")
         report = {"frames": [], "variants": {}}
-        browser_frames.assemble(report, "phase_a", rows, frames, environment={}, stream={})
+        browser_frames.assemble(report, variant, rows, frames, environment={}, stream={})
         table = browser_frames.markdown_table(browser_frames.summary_of(report))
         self.assertIn("| play entry |", table)
         self.assertIn("| all |  |  |  | landing |", table)
@@ -390,29 +417,86 @@ class BrowserFrames(unittest.TestCase):
             self.assertEqual(set(classes), {"pausepoint", "ticked", "play", "cold"})
         self.assertEqual([frame["checkpoint"] for frame in report["frames"]], [2, 4])
         first, second = report["frames"]
-        for variant in browser_frames.VARIANTS:
+        for variant in self.VARIANTS:
             self.assertEqual(set(first["variants"][variant]), {"pausepoint", "play", "cold", "cold_row"})
             self.assertEqual(set(second["variants"][variant]), {"ticked", "play", "cold", "cold_row"})
             self.assertTrue(first["variants"][variant]["cold_row"]["cold"])
             self.assertEqual(first["variants"][variant]["play"]["js_ms"]["n"], 2)
         summary = browser_frames.summary_of(report)
-        self.assertNotIn("rows", summary["variants"]["phase_a"])
-        self.assertEqual(summary["variants"]["phase_b"]["stream"], {"frames": 12})
+        for variant in self.VARIANTS:
+            self.assertNotIn("rows", summary["variants"][variant])
+            self.assertEqual(summary["variants"][variant]["stream"], {"frames": 12})
         table = browser_frames.markdown_table(summary)
         lines = table.splitlines()
         # Header, rule, three classes per frame, then one closing line per class.
         self.assertEqual(len(lines), 2 + 3 * 2 + 4)
         self.assertTrue(all(line.count("|") == lines[0].count("|") for line in lines))
-        self.assertIn("phase_b js p50/min", lines[0])
-        self.assertIn("phase_a batches (cached)", lines[0])
-        # A still redraw's batches are all cached; the shape is "n (m)".
-        still = first["variants"]["phase_a"]["pausepoint"]
-        self.assertIn(f"| {still['batches']['p50']:.0f} ({still['cached_batches']['p50']:.0f}) |", lines[2])
+        for variant in self.VARIANTS:
+            self.assertIn(f"{variant} js p50/min", lines[0])
+            self.assertIn(f"{variant} batches (cached)", lines[0])
+            # A still redraw's batches are all cached; the shape is "n (m)".
+            still = first["variants"][variant]["pausepoint"]
+            self.assertIn(f"| {still['batches']['p50']:.0f} ({still['cached_batches']['p50']:.0f}) |", lines[2])
         alphas = first["play"]["measured_alphas"]
         self.assertIn(f"| play α {alphas[0]:.2f}–{alphas[-1]:.2f} |", table)
         self.assertIn("| 1 | 4 | 13 |  | ticked |", table)
         self.assertEqual(lines[-4].split(" | ")[4], "pausepoint")
         self.assertTrue(lines[-1].startswith("| all |  |  |  | cold |"))
+
+
+@requires_node
+class BrowserFrames(_Streams, unittest.TestCase):
+    """The engine's streams: the default stack's, as a viewer sends them
+    (row sources), and the same stack's with its curve records packed."""
+
+    VARIANTS = ("default", "phase_b")
+    # A patch without a border is three draws: its fan, its curves' patches
+    # and its cover.
+    FILL, DRAWS = "patch", (1 + 1 + 3, 1 + 1 + 3 + 3)
+
+    def check_play_rows(self, plays):
+        # The square is a program between its two ends: their rows and the
+        # outputs evaluated from them are made on the play's first frame
+        # here, and a later frame uploads the programs' scalars (and, in
+        # the second play, the rows of the dot its updater moves) and
+        # evaluates them again.
+        for entered, *later in (plays[:3], plays[3:]):
+            self.assertGreater(entered["buffers_created"], 0)
+            for row in later:
+                self.assertGreater(row["uniform_writes"], 0)
+                self.assertGreater(row["compute_dispatches"], 0)
+                self.assertGreater(row["bytes_uploaded"], 0)
+                self.assertLess(row["bytes_uploaded"], entered["bytes_uploaded"])
+
+    def test_the_streams_carry_programs_and_the_indexer_draws_them_back(self):
+        for variant, stream in self.streams.items():
+            kinds = set()
+            for entry, (header, _) in zip(stream.meta["frames"], messages_of(stream)):
+                for batch in header["batches"]:
+                    kinds.add((entry["phase"], batch["pipeline"], "program" in batch))
+            self.assertLessEqual({("pausepoint", "patch", False), ("play", "patch", True), ("play", "stroke", True)},
+                                 kinds, variant)
+            # Every frame reconstructed by geometry_recording.js, forward,
+            # back and out of order, draws with nothing missing.
+            result = subprocess.run(["node", str(TESTS / "generated_webgpu_commands.cjs"), "recordingReplay",
+                                     str(stream.directory)], capture_output=True, text=True, timeout=120)
+            self.assertEqual(result.returncode, 0, variant + ": " + result.stdout + result.stderr)
+            self.assertEqual(json.loads(result.stdout)["frames"], len(stream.meta["frames"]), variant)
+
+
+@requires_node
+@requires_lyon
+class PhaseABrowserFrames(_Streams, unittest.TestCase):
+    """Phase A's stream (tests/phase_a), the harness's other side of every
+    comparison: mesh batches, which the driver and the player still draw."""
+
+    VARIANTS = ("phase_a",)
+    # A mesh is one draw.
+    FILL, DRAWS = "surface", (1 + 1 + 1, 1 + 1 + 1 + 1)
+
+    def check_play_rows(self, plays):
+        self.assertTrue(all(row["buffers_created"] > 0 for row in plays),
+                        "a play frame moves its square, so its geometry is re-sent")
 
 
 if __name__ == "__main__":

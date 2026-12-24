@@ -63,7 +63,7 @@ class _RenderBatch:
 
     def __init__(self, mobjects: Iterable[Mobject], *, batch_key=None):
         self.mobjects = tuple(mobjects)
-        # Phase A can rejoin compatible families after its own fixed-frame
+        # The triangle renderer rejoins compatible families after its own fixed-frame
         # partition without changing the Original 2D input order.
         self._triangle_batch_key = batch_key
         group_class = self.mobjects[0].get_group_class()

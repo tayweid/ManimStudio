@@ -1,8 +1,9 @@
 """The blend program (docs/phase_b3_plan.md): the row summary, the
 mobject's pending program and its materialize-on-read guarantee, the
-Transform integration under MANIMS_PROGRAMS, the wire, and, with
-MANIMS_TEST_GPU=1, pixels against the CPU path at several alphas; under
-MANIMS_PROGRAMS=strokes (docs/phase_b4_plan.md, B5.3) on Phase A too."""
+MANIMS_PROGRAMS switch and where a program may be recorded
+(manimcanvas/utils/programs.py), the Transform integration, the wire, and,
+with MANIMS_TEST_GPU=1, pixels against the CPU path at several alphas, and
+for paths without fill against Phase A's picture of it (tests/phase_a)."""
 
 import copy
 import gc
@@ -15,31 +16,27 @@ from unittest.mock import patch
 import numpy as np
 
 from manimcanvas.animation.transform import Transform
-from manimcanvas.constants import BLUE, GREEN, RED, YELLOW
+from manimcanvas.constants import BLUE, GREEN, RED, UP, YELLOW
 from manimcanvas.mobject.functions import FunctionGraph
 from manimcanvas.mobject.geometry import Circle, DashedLine, Dot, Square
-from manimcanvas.mobject.mobject import Mobject, copy_mode
+from manimcanvas.mobject.mobject import Group, Mobject, copy_mode
 from manimcanvas.mobject.svg.text_mobject import Text
 from manimcanvas.mobject.three_dimensions import Sphere, Torus
-from manimcanvas.mobject.types.vectorized_mobject import VGroup
+from manimcanvas.mobject.types.vectorized_mobject import VectorizedPoint, VGroup
 from manimcanvas.scene.checkpoints import DERIVED_DATA_KEYS, ledger_stale_attribute
 from manimcanvas.utils import programs
 from manimcanvas.web import gpu_program_geometry as programs_geometry
 from manimcanvas.web.generated_geometry import serialize_generated_frame
 from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
-from manimcanvas.web.triangle_geometry import LyonFillTessellator
-from manimcanvas.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
+from manimcanvas.web.triangle_scene import LeafCache, prepare_triangle_frame
+from tests import phase_a
 from tests.renderer_fixtures import build_scene
 
-HAVE_LYON = bool(os.environ.get("MANIMS_LYON_LIBRARY"))
 # The CPU path the blends are held to packs its curve records on the CPU
-# (MANIMS_PATCH_SOURCE=records, stated since B5.6 made rows the default
-# wherever patches are drawn), so a fault in row_finalize.wgsl, which
-# finalizes both a program's output and a rows-sourced path, cannot cancel
-# on both sides.
-PHASE_B = dict(MANIMS_FILL="patches", MANIMS_BORDER_GENERATOR="gpu", MANIMS_SURFACE="nets",
-               MANIMS_PATCH_SOURCE="records")
-PHASE_A = dict(MANIMS_FILL="meshes", MANIMS_BORDER_GENERATOR="gpu", MANIMS_SURFACE="grids")
+# (MANIMS_PATCH_SOURCE=records, stated since rows are the default), so a
+# fault in row_finalize.wgsl, which finalizes both a program's output and a
+# rows-sourced path, cannot cancel on both sides.
+PHASE_B = dict(MANIMS_SURFACE="nets", MANIMS_PATCH_SOURCE="records")
 
 
 def _endpoints():
@@ -52,7 +49,7 @@ def _endpoints():
 
 def _stroke_endpoints():
     """Paths without fill and their targets: a curve to another, a ring to
-    a square's outline, a dashed line moved (B5.3)."""
+    a square's outline, a dashed line moved."""
     curve = FunctionGraph(lambda x: .3 * x * x - 1.5, x_range=(-2.5, 2.5, .25), color=YELLOW, stroke_width=5)
     ring = Circle(radius=.8, stroke_color=RED, stroke_width=6).shift([2.8, -.4, 0])
     dashed = DashedLine([-3.5, 1.4, 0], [2, 1.4, 0], color=BLUE)
@@ -214,6 +211,90 @@ class ProgramMobject(unittest.TestCase):
         self.assertEqual(mob.data.tobytes(), target.data.tobytes())
 
 
+class ProgramAdmission(unittest.TestCase):
+    """What an animation asks of manimcanvas/utils/programs.py before it
+    records a program: its sources made ready at the begin, and the member
+    still as the animation left it."""
+
+    def play(self, mode):
+        """A pair of paths about to become another, and the animation."""
+        patcher = patch.dict(os.environ, MANIMS_PROGRAMS=mode)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        pair = VGroup(Circle(fill_opacity=.5), Square(fill_opacity=.5))
+        return pair, Transform(pair, VGroup(Square(fill_opacity=.5), Circle(fill_opacity=.5)).shift(UP))
+
+    def test_only_a_member_the_animation_left_as_it_is_admits_a_program(self):
+        for mode in ("shadow", "gpu"):
+            with self.subTest(mode=mode):
+                pair, play = self.play(mode)
+                circle, square = pair
+                # Nothing is noted yet: the begin's own first frame.
+                self.assertIsNone(play.program_revisions)
+                self.assertTrue(programs.admits(mode, play, circle))
+                play.begin()
+                for alpha in (.2, .4):
+                    self.assertEqual(play.program_revisions,
+                                     {id(sm): (sm.revision, sm._program) for sm in pair.get_family()})
+                    self.assertTrue(programs.admits(mode, play, circle) and programs.admits(mode, play, square))
+                    play.interpolate(alpha)   # moves every revision, and notes them again
+                square.set_fill(RED, 1)       # another writer
+                self.assertTrue(programs.admits(mode, play, circle))
+                self.assertFalse(programs.admits(mode, play, square))
+                self.assertFalse(programs.admits(mode, play, Circle()), "not of the animation's family")
+                self.assertFalse(programs.admits("off", play, circle))
+                for alpha in (.6, .8):        # to the play's end, for its sources never hold that write
+                    play.interpolate(alpha)
+                    self.assertIsNotNone(circle._program)
+                    self.assertIsNone(square._program, "its sources' rows would hide what the other wrote")
+                play.finish()
+                play.begin()
+                self.assertTrue(programs.admits(mode, play, pair[1]), "a begin copies its sources anew")
+                play.finish()
+
+    def test_off_notes_and_records_nothing(self):
+        pair, play = self.play("off")
+        self.assertFalse(programs.admits("off", play, pair[0]))
+        play.begin()
+        play.interpolate(.5)
+        self.assertIsNone(play.program_revisions)
+        self.assertFalse(any(sm._program is not None for sm in pair))
+        play.finish()
+        play.program_revisions = {}
+        programs.stamp(play)
+        self.assertIsNone(play.program_revisions, "notes of a play begun under another mode are dropped")
+
+    def test_a_begin_readies_the_sources_except_under_off(self):
+        # Joint angles, unit normal and base points: a read of the rows
+        # refreshes them on the CPU path, and a program's rows are not read.
+        for mode in programs.MODES:
+            with self.subTest(mode=mode), patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+                sources = [Square(), VGroup(Circle())]
+                paths = [sources[0], sources[1][0]]
+                for path in paths:
+                    path.set_points(path.get_points() + UP)
+                    self.assertTrue(path.needs_new_joint_angles and path.needs_new_unit_normal)
+                programs.begin(*sources)
+                for path in paths:
+                    self.assertEqual((path.needs_new_joint_angles, path.needs_new_unit_normal),
+                                     (mode == "off", mode == "off"))
+                    self.assertEqual((path._data["base_normal"][0::2] == path._data["point"][0]).all(), mode != "off")
+
+    def test_freshen_leaves_what_has_no_derived_columns(self):
+        # A family may hold members that are not paths, or too short to be
+        # one; the paths beside and below them are readied all the same.
+        path, point, surface = Circle(), VectorizedPoint(UP), Sphere(resolution=(5, 5))
+        read = path.copy()
+        family = Group(point, surface, VGroup(path))
+        others = [(sm, sm.data.tobytes()) for sm in (family, family[2], point, surface)]
+        programs.freshen(family)
+        for sm, rows in others:
+            self.assertEqual(sm.data.tobytes(), rows, type(sm).__name__)
+        read.get_shader_data()
+        self.assertFalse(path.needs_new_joint_angles or path.needs_new_unit_normal)
+        self.assertEqual(path.data.tobytes(), read.data.tobytes(), "what the CPU path's read computes")
+
+
 class ProgramTransform(unittest.TestCase):
     def play(self, mode, arc=0.0):
         with patch.dict(os.environ, MANIMS_PROGRAMS=mode):
@@ -235,21 +316,31 @@ class ProgramTransform(unittest.TestCase):
             return frames, _state(mob) + _state(text)
 
     def test_mode_switch(self):
-        # GPU programs by default (2026-10-07), with the default's patch
-        # fill; a stack whose fill is meshes takes them off with it.
+        # GPU programs by default (2026-10-07).
         with patch.dict(os.environ):
-            for name in ("MANIMS_PROGRAMS", "MANIMS_FILL", "MANIMS_BORDER_GENERATOR"):
-                os.environ.pop(name, None)
+            os.environ.pop("MANIMS_PROGRAMS", None)
             self.assertEqual(programs.mode(), "gpu")
-            with patch.dict(os.environ, MANIMS_FILL="meshes"):
-                self.assertEqual(programs.mode(), "off")
-            with patch.dict(os.environ, MANIMS_BORDER_GENERATOR="cpu"):
-                self.assertEqual(programs.mode(), "off")
-        with patch.dict(os.environ, MANIMS_PROGRAMS="gpu"):
-            self.assertEqual(programs.mode(), "gpu")
+        # Only gpu leaves the rows to the first read.
+        for mode, deferred in (("off", False), ("shadow", False), ("gpu", True)):
+            with patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+                self.assertEqual(programs.mode(), mode)
+                self.assertEqual(programs.deferred(programs.mode()), deferred)
         with patch.dict(os.environ, MANIMS_PROGRAMS="fast"):
             with self.assertRaises(ValueError):
                 programs.mode()
+
+    def test_a_forced_renderers_mode_stands_over_the_environments(self):
+        # The viewer sets it while Phase B is selected, so the plays write
+        # what it draws; an export made meanwhile asks for env_mode().
+        self.addCleanup(programs.set_override, None)
+        with patch.dict(os.environ, MANIMS_PROGRAMS="off"):
+            programs.set_override("gpu")
+            self.assertEqual((programs.mode(), programs.env_mode()), ("gpu", "off"))
+            with self.assertRaises(ValueError):
+                programs.set_override("fast")
+            self.assertEqual(programs.mode(), "gpu")
+            programs.set_override(None)
+            self.assertEqual(programs.mode(), "off")
 
     def test_every_mode_ends_in_the_same_state(self):
         off_frames, off_state = self.play("off")
@@ -267,45 +358,39 @@ class ProgramTransform(unittest.TestCase):
         self.assertFalse(any(pending for pending, _ in circle_frames))
         self.assertEqual(state, self.play("off", arc=1.0)[1])
 
-    def test_strokes_blends_only_paths_without_fill(self):
-        # B5.3: the filled circle and the text keep the CPU path; the
-        # curve's blend is deferred to the GPU, as under gpu.
+    def test_paths_without_fill_blend_as_filled_ones_do(self):
+        # A curve, a ring and a line's dashes beside a filled circle: every
+        # path is a program at every frame, its fill or no fill aside, and
+        # the play ends in the rows the CPU path writes.
         def play(mode):
-            with patch.dict(os.environ, **PHASE_A, MANIMS_PROGRAMS=mode):
-                (curve, *_), (curve_target, *_) = _stroke_endpoints()
+            with patch.dict(os.environ, **PHASE_B, MANIMS_PROGRAMS=mode):
+                strokes, stroke_targets = _stroke_endpoints()
                 mob, target = _endpoints()
-                text, text_target = Text("ab", font_size=48), Text("ab", font_size=72, color=GREEN).shift([0, 2, 0])
-                anims = [Transform(mob, target), Transform(text, text_target), Transform(curve, curve_target)]
+                anims = [Transform(a, b) for a, b in zip((mob, *strokes), (target, *stroke_targets))]
                 for anim in anims:
                     anim.begin()
+                paths = [sm for path in (mob, *strokes) for sm in path.family_members_with_points()]
+                self.assertEqual([bool(sm._data["fill_rgba"][:, 3].any()) for sm in paths],
+                                 [True] + [False] * (len(paths) - 1))
                 frames = []
                 for alpha in (0.0, .5, 1.0):
                     for anim in anims:
                         anim.interpolate(alpha)
-                    frames.append([(sm._program is not None, sm._program is not None and not sm._program["materialized"])
-                                   for sm in (mob, *text.family_members_with_points(), curve)])
+                    frames.append({(sm._program is not None,
+                                    sm._program is not None and not sm._program["materialized"]) for sm in paths})
                 for anim in anims:
                     anim.finish()
-                return frames, _state(mob) + _state(text) + _state(curve)
+                return frames, [_state(path) for path in (mob, *strokes)]
 
-        frames, state = play("strokes")
-        self.assertEqual(state, play("off")[1])
-        # interpolate(0) runs inside begin, before its places are decided.
-        for frame in frames[1:]:
-            *filled, (pending, deferred) = frame
-            self.assertTrue(pending and deferred)
-            self.assertFalse(any(flag for flag, _ in filled))
+        off_frames, state = play("off")
+        self.assertEqual(off_frames, [{(False, False)}] * 3)
+        for mode in ("shadow", "gpu"):
+            self.assertEqual(play(mode), ([{(True, mode == "gpu")}] * 3, state), mode)
 
 
-@unittest.skipUnless(HAVE_LYON, "the Lyon helper is the frame preparer's tessellator")
 class ProgramWire(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.tessellator = LyonFillTessellator()
-
     def prepare(self, scene, cache, **kwargs):
-        return prepare_triangle_frame(scene, self.tessellator, mesh_cache=cache, fill_borders=True,
-                                      gpu_borders=True, patch_fills=True, net_surfaces=True, programs=True, **kwargs)
+        return prepare_triangle_frame(scene, leaf_cache=cache, net_surfaces=True, programs=True, **kwargs)
 
     def test_program_draws_and_sources_sent_once(self):
         mob, start, target = _aligned()
@@ -313,7 +398,7 @@ class ProgramWire(unittest.TestCase):
         sphere.align_data_and_family(torus)
         sphere_start = sphere.copy()
         scene = build_scene(mob, sphere)
-        cache, wire = TriangleMeshCache(), GeometryCache()
+        cache, wire = LeafCache(), GeometryCache()
         headers = []
         for alpha in (.2, .6, .6):
             # Programs as blend_program records them, with the rows already written.
@@ -338,10 +423,7 @@ class ProgramWire(unittest.TestCase):
         self.assertEqual(first[0]["batches"][0]["program"]["sources"], later[0]["batches"][0]["program"]["sources"])
         self.assertEqual(first[0]["batches"][0]["border"]["layout"], [[len(start.get_points()) // 2, 1, 0]])
 
-    def test_switch_requires_the_patch_fill_and_never_materializes_a_drawn_program(self):
-        with patch.dict(os.environ, MANIMS_PROGRAMS="gpu", MANIMS_FILL="meshes"):
-            with self.assertRaises(ValueError):
-                serialize_scene(build_scene(Square()), GeometryCache(), renderer="triangles")
+    def test_a_drawn_program_is_never_materialized(self):
         with patch.dict(os.environ, **PHASE_B, MANIMS_PROGRAMS="gpu"):
             mob, target = _endpoints()
             scene, wire = build_scene(mob), GeometryCache()
@@ -358,7 +440,7 @@ class ProgramWire(unittest.TestCase):
     def test_unsupported_programs_fall_back_to_the_rows(self):
         with patch.dict(os.environ, **PHASE_B, MANIMS_PROGRAMS="gpu"):
             mob, target = _endpoints()
-            mob.set_fill([RED, BLUE])   # a paint field: B3b's work
+            mob.set_fill([RED, BLUE])   # a paint field, which no program carries
             scene, wire = build_scene(mob), GeometryCache()
             anim = Transform(mob, target)
             anim.begin()
@@ -368,8 +450,25 @@ class ProgramWire(unittest.TestCase):
             self.assertEqual(mob.data.tobytes(), mob.copy().interpolate(anim.starting_mobject, anim.target_copy, .5).data.tobytes())
             anim.finish()
 
+    def test_a_surface_drawn_as_a_grid_reads_its_blends_rows(self):
+        # A net's program is its control points; a grid is the CPU's, evaluated
+        # from them, so it is drawn from the rows the program stands for.
+        messages = {}
+        for mode in ("off", "gpu"):
+            with patch.dict(os.environ, {**PHASE_B, "MANIMS_SURFACE": "grids"}, MANIMS_PROGRAMS=mode):
+                mob = Sphere(resolution=(9, 5))
+                scene, anim = build_scene(mob), Transform(mob, Torus(resolution=(9, 5)))
+                anim.begin()
+                anim.interpolate(.5)
+                self.assertEqual(mob._program is not None, mode == "gpu")
+                messages[mode] = serialize_scene(scene, GeometryCache(), renderer="triangles")
+                anim.finish()
+        self.assertEqual(messages["gpu"], messages["off"])
+        header, _ = parse_geometry_message(messages["gpu"])
+        self.assertEqual([batch["pipeline"] for batch in header["batches"]], ["surface_depth"])
 
-@unittest.skipUnless(HAVE_LYON and importlib.util.find_spec("wgpu"), "needs the Lyon helper and wgpu")
+
+@unittest.skipUnless(importlib.util.find_spec("wgpu"), "optional WebGPU dependency unavailable")
 class ProgramPasses(unittest.TestCase):
     """What a play costs the native driver in passes, on the fake device of
     tests.test_generated_wgpu."""
@@ -516,10 +615,12 @@ class ProgramPixels(unittest.TestCase):
         for driver in cls.drivers.values():
             driver.close()
 
-    def frames(self, mode, build, env=PHASE_B, alphas=ALPHAS):
-        with patch.dict(os.environ, **env, MANIMS_PROGRAMS=mode):
+    def frames(self, mode, build, renderer="triangles", alphas=ALPHAS):
+        """The frames ``renderer`` draws ("phase_a" is the reference's) and
+        the rows the play leaves."""
+        with patch.dict(os.environ, **PHASE_B, MANIMS_PROGRAMS=mode):
             mobjects, targets = build()
-            scene, wire = build_scene(*mobjects, resolution=(480, 270), samples=4), GeometryCache()
+            scene, wire = build_scene(*mobjects, resolution=(480, 270), samples=4), phase_a.GeometryCache()
             anims = [Transform(a, b) for a, b in zip(mobjects, targets)]
             for anim in anims:
                 anim.begin()
@@ -527,7 +628,7 @@ class ProgramPixels(unittest.TestCase):
             for alpha in alphas:
                 for anim in anims:
                     anim.interpolate(alpha)
-                header, payload = parse_geometry_message(serialize_scene(scene, wire, renderer="triangles"))
+                header, payload = parse_geometry_message(phase_a.serialize_scene(scene, wire, renderer=renderer))
                 sent += sum("program" in batch for batch in header["batches"])
                 frames.append(np.asarray(self.drivers[mode].render(header, payload), dtype=int))
             for anim in anims:
@@ -599,17 +700,20 @@ class ProgramPixels(unittest.TestCase):
         self.assertLessEqual((np.abs(frame - expected).max(axis=2) > 24).mean(), .005)
         self.assertGreater((frame.max(axis=2) > 60).mean(), .05, "the dots are drawn")
 
-    def test_paths_without_fill_on_phase_a(self):
-        # B5.3 (docs/phase_b4_plan.md): under strokes, at ten alphas, what
-        # the CPU path draws, and the same rows after the play.
+    def test_paths_without_fill_match_phase_a(self):
+        # At ten alphas, what Phase A draws of the CPU path's rows, and the
+        # same rows after the play. Without a fill the two share the stroke
+        # pipeline, so what is held here is its instances, the program's
+        # finalized rows against the rows as Phase A reads them.
         alphas = (0.0, .07, .19, .3, .42, .5, .63, .77, .91, 1.0)
-        reference, state = self.frames("off", _stroke_endpoints, PHASE_A, alphas)
-        frames, end = self.frames("strokes", _stroke_endpoints, PHASE_A, alphas)
-        self.assertEqual(end, state)
-        for alpha, frame, expected in zip(alphas, frames, reference):
-            diff = np.abs(frame - expected)
-            self.assertLessEqual((diff.max(axis=2) > 24).mean(), .005, alpha)
-            self.assertLessEqual(diff.max(), 1, alpha)
+        reference, state = self.frames("off", _stroke_endpoints, "phase_a", alphas)
+        for mode in programs.MODES:
+            frames, end = self.frames(mode, _stroke_endpoints, alphas=alphas)
+            self.assertEqual(end, state, mode)
+            for alpha, frame, expected in zip(alphas, frames, reference):
+                diff = np.abs(frame - expected)
+                self.assertLessEqual((diff.max(axis=2) > 24).mean(), .005, (mode, alpha))
+                self.assertLessEqual(diff.max(), 1, (mode, alpha))
 
     def test_nets(self):
         # A program's net is reserved from the larger endpoint's density,

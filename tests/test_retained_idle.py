@@ -17,12 +17,13 @@ from manimcanvas.utils import programs
 from manimcanvas.web import generated_geometry
 from manimcanvas.web.geometry import parse_geometry_message
 from tests.renderer_fixtures import build_scene
-from tests.test_retained_frame import RENDERERS, GoldenCase, Lockstep, requires_lyon, tick, updater_scene
+from tests.test_retained_frame import STACKS, GoldenCase, Lockstep, tick, updater_scene
 
 
-@requires_lyon
 class UnchangedFrames(GoldenCase):
     def setUp(self):
+        # The default stack's surfaces, as STACKS says.
+        self.enterContext(patch.dict(os.environ, MANIMS_SURFACE="grids"))
         self.enterContext(patch.object(generated_geometry, "_TEXTURE_BY_HASH", {}))
         self.addCleanup(programs.set_override, None)
 
@@ -36,7 +37,7 @@ class UnchangedFrames(GoldenCase):
         # stills, a client's connect, a pan, a tick that moves two leaves
         # and the stills after each, in both formats.
         for deltas in (False, True):
-            for renderer in RENDERERS:
+            for renderer in STACKS:
                 with self.subTest(renderer=renderer, deltas=deltas):
                     lock = Lockstep(self, updater_scene, deltas=deltas)
                     lock.frame("cold", renderer)
@@ -70,7 +71,7 @@ class UnchangedFrames(GoldenCase):
 
 
 class UnchangedFramesFromRows(UnchangedFrames):
-    """The same with Phase B's patch fills and strokes sent as rows."""
+    """The same with the paths sent as rows, the patch source's default."""
 
     def setUp(self):
         super().setUp()
@@ -90,15 +91,14 @@ def net_runs_scene():
     return SimpleNamespace(scene=build_scene(*spheres, *small, square), spheres=spheres)
 
 
-@requires_lyon
 class UnchangedNetRuns(GoldenCase):
     """The same paths on frames holding runs of nets (MANIMS_NET_RUNS=1,
     the default the Default and Phase B ship; rows the patch source), and
     through what replaces the cache's state or the retained frame's under
     them: a renegotiation of the format and back, a restart, a zoom and
-    the zoom back, and renderer switches on one cache. After each, the
-    stills settle into the idle message again, the flag-off bytes and
-    cache all along."""
+    the zoom back, and switches of the renderer and of what the default
+    draws on one cache. After each, the stills settle into the idle
+    message again, the flag-off bytes and cache all along."""
 
     def setUp(self):
         self.enterContext(patch.object(generated_geometry, "_TEXTURE_BY_HASH", {}))
@@ -124,16 +124,16 @@ class UnchangedNetRuns(GoldenCase):
             return step
 
         for deltas in (False, True):
-            for renderer in (*RENDERERS, "triangles"):
-                with self.subTest(renderer=renderer, deltas=deltas):
+            for renderer, surface in (("triangles", "grids"), ("triangles", "nets"), ("phase_b", "nets")):
+                with (self.subTest(renderer=renderer, surface=surface, deltas=deltas),
+                      patch.dict(os.environ, MANIMS_SURFACE=surface)):
                     lock = Lockstep(self, net_runs_scene, deltas=deltas)
                     cold = lock.frame("cold", renderer)
                     if not deltas:
-                        # Phase A forced draws its surfaces as grids; the
-                        # Default and Phase B as nets, in runs.
+                        # Grids join runs too, and only nets name them.
                         header = parse_geometry_message(cold)[0]
                         runs = [len(batch["net"]) for batch in header["batches"] if isinstance(batch.get("net"), list)]
-                        self.assertEqual(any(count > 1 for count in runs), renderer != "phase_a", runs)
+                        self.assertEqual(any(count > 1 for count in runs), surface == "nets", runs)
                     self.settles(lock, "the cold frame", renderer)
                     for cache in lock.caches:
                         cache.negotiate(not deltas)
@@ -163,9 +163,28 @@ class UnchangedNetRuns(GoldenCase):
         for deltas in (False, True):
             with self.subTest(deltas=deltas):
                 lock = Lockstep(self, net_runs_scene, deltas=deltas)
-                for renderer in ("phase_a", "phase_b", "phase_a", "triangles", "phase_b", "triangles"):
+                for renderer in ("triangles", "phase_b", "triangles"):
                     lock.frame(f"switched to {renderer}", renderer)
                     self.settles(lock, f"the switch to {renderer}", renderer)
+
+    def test_switches_of_what_the_default_draws(self):
+        # Each switch the default stack reads, changed between two frames
+        # of one cache and changed back: the frame after it is the
+        # flag-off path's, a full one with nothing of the other stack's
+        # kept, though the renderer it names is the same and no leaf moved.
+        for deltas in (False, True):
+            for name, other in (("MANIMS_SURFACE", "grids"), ("MANIMS_PATCH_SOURCE", "records"),
+                                ("MANIMS_NET_RUNS", "0"), ("MANIMS_PROGRAMS", "gpu")):
+                with (self.subTest(switch=name, deltas=deltas), patch.dict(os.environ, MANIMS_SURFACE="nets")):
+                    lock = Lockstep(self, net_runs_scene, deltas=deltas)
+                    lock.frame("cold")
+                    self.settles(lock, "the cold frame", "triangles")
+                    before = os.environ[name]
+                    for value in (other, before):
+                        os.environ[name] = value
+                        lock.frame(f"{name}={value}")
+                        lock.expect(leaves_kept=0)
+                        self.settles(lock, f"{name}={value}", "triangles")
 
 
 if __name__ == "__main__":

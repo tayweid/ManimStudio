@@ -17,7 +17,13 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from manimcanvas.web.triangle_geometry import TessellationError, TessellationLimitError
+
+class TessellationError(RuntimeError):
+    """The renderer cannot make geometry that draws a source as asked."""
+
+
+class TessellationLimitError(TessellationError):
+    """The source exceeds a declared limit."""
 
 
 MAX_PAINT_SAMPLES = 4096

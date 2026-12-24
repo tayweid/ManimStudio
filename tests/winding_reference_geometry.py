@@ -462,9 +462,9 @@ def _serialize_triangle_scene(scene, cache):
     checkpoint graph. The selector remains temporary until A2/A3 acceptance.
     Unsupported material semantics fail explicitly rather than dropping draws.
     """
-    from manimcanvas.web.generated_geometry import serialize_generated_frame
-    from manimcanvas.web.triangle_geometry import LyonFillTessellator
-    from manimcanvas.web.triangle_scene import TriangleMeshCache, prepare_triangle_frame
+    from tests.phase_a.generated_geometry import serialize_generated_frame
+    from tests.phase_a.triangle_geometry import LyonFillTessellator
+    from tests.phase_a.triangle_scene import TriangleMeshCache, prepare_triangle_frame
 
     state = cache if cache is not None else GeometryCache()
     if state.triangle_tessellator is None:
