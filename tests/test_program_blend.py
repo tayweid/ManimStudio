@@ -5,6 +5,7 @@ MANIMS_TEST_GPU=1, pixels against the CPU path at several alphas; under
 MANIMS_PROGRAMS=strokes (docs/phase_b4_plan.md, B5.3) on Phase A too."""
 
 import copy
+import importlib.util
 import os
 import unittest
 from unittest.mock import patch
@@ -14,10 +15,11 @@ import numpy as np
 from manimcanvas.animation.transform import Transform
 from manimcanvas.constants import BLUE, GREEN, RED, YELLOW
 from manimcanvas.mobject.functions import FunctionGraph
-from manimcanvas.mobject.geometry import Circle, DashedLine, Square
+from manimcanvas.mobject.geometry import Circle, DashedLine, Dot, Square
 from manimcanvas.mobject.mobject import Mobject, copy_mode
 from manimcanvas.mobject.svg.text_mobject import Text
 from manimcanvas.mobject.three_dimensions import Sphere, Torus
+from manimcanvas.mobject.types.vectorized_mobject import VGroup
 from manimcanvas.scene.checkpoints import DERIVED_DATA_KEYS, ledger_stale_attribute
 from manimcanvas.utils import programs
 from manimcanvas.web import gpu_program_geometry as programs_geometry
@@ -365,6 +367,46 @@ class ProgramWire(unittest.TestCase):
             anim.finish()
 
 
+@unittest.skipUnless(HAVE_LYON and importlib.util.find_spec("wgpu"), "needs the Lyon helper and wgpu")
+class ProgramPasses(unittest.TestCase):
+    """What a play costs the native driver in passes, on the fake device of
+    tests.test_generated_wgpu."""
+
+    def setUp(self):
+        from tests.test_patch_fill import PatchFillCommands
+        PatchFillCommands.setUp(self)
+        self.renderer._modules["row_blend"] = self.renderer._modules["row_finalize"] = object()
+
+    def test_a_stage_is_one_pass_however_much_moves(self):
+        # Natively a pass takes command buffers of its own and Metal's queue
+        # holds 4,096: a pass an object lost the device past a thousand.
+        for count in (2, 30):
+            with self.subTest(count), patch.dict(os.environ, **PHASE_B, MANIMS_PROGRAMS="gpu"):
+                # Of its own size each, or the driver keeps the evaluation it has.
+                squares = [Square(side_length=count + .01 * i, fill_color=BLUE, fill_opacity=1, stroke_width=0,
+                                  fill_border_width=2) for i in range(count)]
+                moves = [Transform(square, square.copy().shift([1, 0, 0])) for square in squares]
+                for move in moves:
+                    move.begin()
+                    move.interpolate(.5)
+                header, payload = parse_geometry_message(
+                    serialize_scene(build_scene(*squares), GeometryCache(), renderer="triangles"))
+                self.assertEqual(sum("program" in batch for batch in header["batches"]), count)
+                before = len(self.renderer.device.events)
+                self.renderer.render(header, payload)
+                names = [event[0] for event in self.renderer.device.events[before:]]
+                passes = []
+                while "begin_compute_pass" in names:
+                    names = names[names.index("begin_compute_pass") + 1:]
+                    passes.append(names[:names.index("end")])
+                # The programs, a blend and a finalize each; then the borders.
+                self.assertEqual([stage.count("dispatch_workgroups") for stage in passes], [2 * count, count])
+                for stage in passes:
+                    self.assertEqual(set(stage), {"set_pipeline", "set_bind_group", "dispatch_workgroups"})
+                for move in moves:
+                    move.finish()
+
+
 @unittest.skipUnless(os.environ.get("MANIMS_TEST_GPU") == "1", "GPU image comparison not requested")
 class ProgramPixels(unittest.TestCase):
     """Every mode draws the same frame, at every alpha, for paths (fill,
@@ -450,6 +492,20 @@ class ProgramPixels(unittest.TestCase):
             # A sample on an edge may fall either way (the GPU blends in
             # float32), a sixteenth of a pixel; a misplaced coin is 235.
             self.assertLessEqual(np.abs(frame - expected).max(), 24, alphas)
+
+    def test_a_play_of_more_shapes_than_a_queue_holds_passes(self):
+        # 1,500 dots a program each, which is a chart of 1,500 rows fading in.
+        def build():
+            rng = np.random.default_rng(0)
+            places = np.column_stack([rng.uniform(-6, 6, 1500), rng.uniform(-3.5, 3.5, 1500), np.zeros(1500)])
+            dots = VGroup(*(Dot(place, radius=.04, color=color)
+                            for place, color in zip(places, rng.choice([BLUE, RED, YELLOW], 1500))))
+            return (dots,), (dots.copy().shift([.5, .3, 0]).set_opacity(.6),)
+        (frame,), state = self.frames("gpu", build, alphas=(.4,))
+        (expected,), reference = self.frames("off", build, alphas=(.4,))
+        self.assertEqual(state, reference)
+        self.assertLessEqual((np.abs(frame - expected).max(axis=2) > 24).mean(), .005)
+        self.assertGreater((frame.max(axis=2) > 60).mean(), .05, "the dots are drawn")
 
     def test_paths_without_fill_on_phase_a(self):
         # B5.3 (docs/phase_b4_plan.md): under strokes, at ten alphas, what

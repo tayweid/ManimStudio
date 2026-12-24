@@ -224,12 +224,12 @@ class _PassTimestamps:
     frame, not inside render(). Passes do not execute in submission order
     either: a render pass begins at its vertex stage, which on this tiling
     GPU starts before the previous pass's fragments end, and independent
-    compute passes (one border batch each) run concurrently and finish out
-    of order, so begin-to-end durations overlap and a pass can end before
-    an earlier one. ``exclusive_ms`` is each pass's end past the latest end
-    before it (zero when it ended inside earlier work): non-negative, and
-    adding up to the frame; it attributes a contiguous run of one label,
-    not a single pass among concurrent ones."""
+    compute passes run concurrently and finish out of order, so
+    begin-to-end durations overlap and a pass can end before an earlier
+    one. ``exclusive_ms`` is each pass's end past the latest end before it
+    (zero when it ended inside earlier work): non-negative, and adding up
+    to the frame; it attributes a contiguous run of one label, not a single
+    pass among concurrent ones."""
 
     def __init__(self, device, period_ns, capacity=64):
         self.device = device
@@ -580,13 +580,30 @@ class WgpuRenderer:
             self._program_sources[key] = source
         return source
 
+    def _compute_pass(self, encoder, label, dispatches):
+        """A stage's dispatches, ``(pipeline, group 0, group 1, workgroups)``,
+        in one pass. A pass takes command buffers of its own natively and
+        Metal's queue holds 4,096 of them, so a pass an object lost the
+        device once a play moved more than a thousand. They are gathered
+        first: preparing them can fail or copy, and neither may happen with
+        a pass open."""
+        if not dispatches:
+            return
+        compute = encoder.begin_compute_pass(**self._pass_timing(label))
+        for pipeline, group, buffers, workgroups in dispatches:
+            compute.set_pipeline(pipeline)
+            compute.set_bind_group(0, group)
+            compute.set_bind_group(1, buffers)
+            compute.dispatch_workgroups(workgroups)
+        compute.end()
+
     def _prepare_programs(self, header, encoder, temporary, definitions):
         """Evaluate changed programs: blend the rows, then finalize them into
         curve records and stroke instances, before any other stage."""
         limits = getattr(self.device, "limits", {})
         max_storage = limits.get("max-storage-buffer-binding-size", 128 * 1024 ** 2)
         outputs, used_sources, used_outputs, completed = {}, set(), set(), []
-        occurrences, outputs_by_state = {}, {}
+        occurrences, outputs_by_state, dispatches = {}, {}, []
         for batch in header["batches"]:
             program = batch.get("program")
             if program is None:
@@ -639,21 +656,19 @@ class WgpuRenderer:
             outputs[id(batch)] = outputs_by_state[(key, state)] = output
             if output["state"] == state:
                 continue
-            compute = encoder.begin_compute_pass(**self._pass_timing("programs"))
             if kind == "blend":
                 # One float per invocation, over two sources.
                 pipeline = self._program_pipeline("row_blend")
                 params = self.device.create_buffer_with_data(
                     data=struct.pack("<IfII", rows * channels, scalars[0], 0, 0), usage=wgpu.BufferUsage.UNIFORM)
                 temporary.append(params)
-                compute.set_pipeline(pipeline)
-                compute.set_bind_group(0, self.device.create_bind_group(layout=pipeline.get_bind_group_layout(0), entries=[
-                    {"binding": 0, "resource": {"buffer": params, "size": 16}}]))
-                compute.set_bind_group(1, self.device.create_bind_group(layout=pipeline.get_bind_group_layout(1), entries=[
+                group = self.device.create_bind_group(layout=pipeline.get_bind_group_layout(0), entries=[
+                    {"binding": 0, "resource": {"buffer": params, "size": 16}}])
+                bound = self.device.create_bind_group(layout=pipeline.get_bind_group_layout(1), entries=[
                     {"binding": 0, "resource": {"buffer": buffers[0], "size": row_bytes}},
                     {"binding": 1, "resource": {"buffer": buffers[1], "size": row_bytes}},
-                    {"binding": 2, "resource": {"buffer": output["rows"], "size": row_bytes}}]))
-                compute.dispatch_workgroups((rows * channels + 255) // 256)
+                    {"binding": 2, "resource": {"buffer": output["rows"], "size": row_bytes}}])
+                dispatches.append((pipeline, group, bound, (rows * channels + 255) // 256))
             else:
                 # One row per invocation, over one source.
                 pipeline = self._program_pipeline("row_" + kind)
@@ -667,28 +682,26 @@ class WgpuRenderer:
                                          lower_residue, upper_residue, int(full), 0)
                 params = self.device.create_buffer_with_data(data=packed, usage=wgpu.BufferUsage.UNIFORM)
                 temporary.append(params)
-                compute.set_pipeline(pipeline)
-                compute.set_bind_group(0, self.device.create_bind_group(layout=pipeline.get_bind_group_layout(0), entries=[
-                    {"binding": 0, "resource": {"buffer": params, "size": len(packed)}}]))
-                compute.set_bind_group(1, self.device.create_bind_group(layout=pipeline.get_bind_group_layout(1), entries=[
+                group = self.device.create_bind_group(layout=pipeline.get_bind_group_layout(0), entries=[
+                    {"binding": 0, "resource": {"buffer": params, "size": len(packed)}}])
+                bound = self.device.create_bind_group(layout=pipeline.get_bind_group_layout(1), entries=[
                     {"binding": 0, "resource": {"buffer": buffers[0], "size": row_bytes}},
-                    {"binding": 1, "resource": {"buffer": output["rows"], "size": row_bytes}}]))
-                compute.dispatch_workgroups((rows + 63) // 64)
+                    {"binding": 1, "resource": {"buffer": output["rows"], "size": row_bytes}}])
+                dispatches.append((pipeline, group, bound, (rows + 63) // 64))
             if finalize and curves:
                 pipeline = self._program_pipeline("row_finalize")
                 params = self.device.create_buffer_with_data(
                     data=struct.pack("<IIII", curves, channels, 0, 0), usage=wgpu.BufferUsage.UNIFORM)
                 temporary.append(params)
-                compute.set_pipeline(pipeline)
-                compute.set_bind_group(0, self.device.create_bind_group(layout=pipeline.get_bind_group_layout(0), entries=[
-                    {"binding": 0, "resource": {"buffer": params, "size": 16}}]))
-                compute.set_bind_group(1, self.device.create_bind_group(layout=pipeline.get_bind_group_layout(1), entries=[
+                group = self.device.create_bind_group(layout=pipeline.get_bind_group_layout(0), entries=[
+                    {"binding": 0, "resource": {"buffer": params, "size": 16}}])
+                bound = self.device.create_bind_group(layout=pipeline.get_bind_group_layout(1), entries=[
                     {"binding": 0, "resource": {"buffer": output["rows"], "size": row_bytes}},
                     {"binding": 1, "resource": {"buffer": output["records"], "size": curves * 176}},
-                    {"binding": 2, "resource": {"buffer": output["strokes"], "size": curves * 204}}]))
-                compute.dispatch_workgroups((curves + 63) // 64)
-            compute.end()
+                    {"binding": 2, "resource": {"buffer": output["strokes"], "size": curves * 204}}])
+                dispatches.append((pipeline, group, bound, (curves + 63) // 64))
             completed.append((output, state))
+        self._compute_pass(encoder, "programs", dispatches)
         return outputs, used_sources, used_outputs, completed
 
     def _prepare_rows(self, header, encoder, temporary, definitions):
@@ -1455,7 +1468,7 @@ class WgpuRenderer:
         max_dispatch = limits.get("max-compute-workgroups-per-dimension", 65535)
         alignment = limits.get("min-storage-buffer-offset-alignment", 256)
         outputs, used_sources, used_outputs, completed = {}, set(), set(), []
-        uniform_buffers, occurrences = {}, {}
+        uniform_buffers, occurrences, dispatches = {}, {}, []
         for batch in header["batches"]:
             if "border" not in batch:
                 continue
@@ -1616,9 +1629,6 @@ class WgpuRenderer:
                 camera = self.device.create_buffer_with_data(data=packed, usage=wgpu.BufferUsage.UNIFORM)
                 uniform_buffers[packed] = camera
                 temporary.append(camera)
-            compute = encoder.begin_compute_pass(**self._pass_timing("borders"))
-            compute.set_pipeline(pipeline)
-            compute.set_bind_group(1, output["binding"])
             for offset in range(0, count, max_dispatch):
                 chunk = min(max_dispatch, count - offset)
                 params = self.device.create_buffer_with_data(data=struct.pack("<IIIfIIII", offset, chunk,
@@ -1628,10 +1638,9 @@ class WgpuRenderer:
                 group = self.device.create_bind_group(layout=pipeline.get_bind_group_layout(0), entries=[
                     {"binding": 0, "resource": {"buffer": camera, "size": UNIFORM_BYTES}},
                     {"binding": 1, "resource": {"buffer": params, "size": 32}}])
-                compute.set_bind_group(0, group)
-                compute.dispatch_workgroups(chunk)
-            compute.end()
+                dispatches.append((pipeline, group, output["binding"], chunk))
             completed.append((output, state))
+        self._compute_pass(encoder, "borders", dispatches)
         return outputs, used_sources, used_outputs, used_tables, completed
 
     @staticmethod

@@ -75,6 +75,18 @@ def _invariants(case, timings):
                            timings["total_ms"])
 
 
+def _a_pass_each(renderer):
+    """``renderer`` with a compute pass per dispatch where a stage takes one,
+    for frames of hundreds of passes."""
+    together = renderer._compute_pass
+
+    def apart(encoder, label, dispatches):
+        for dispatch in dispatches:
+            together(encoder, label, [dispatch])
+    renderer._compute_pass = apart
+    return renderer
+
+
 @unittest.skipUnless(HAVE_WGPU, "the renderer imports wgpu")
 class DeviceRequest(unittest.TestCase):
     """The constructor asks the adapter for timestamps only under the flag,
@@ -311,7 +323,7 @@ class TimestampCommands(unittest.TestCase):
         # and each generates its border: 259 passes, past a 64-slot set and
         # the two that follow it.
         header, raw, _, _ = _border_wire(copies=256, capacity=16)
-        renderer = self.renderer(timestamps=True)
+        renderer = _a_pass_each(self.renderer(timestamps=True))
         renderer.render(header, raw)
         labels = [entry["label"] for entry in renderer.gpu_timings["passes"]]
         self.assertEqual(labels, ["borders"] * 256 + ["out/0", "out/1", "resolve"])
@@ -421,17 +433,18 @@ class TimestampFrames(unittest.TestCase):
         self.assertLess(abs(median(post["timed"]) - median(post["plain"])), 0.3, post)
 
     def test_many_concurrent_border_passes_keep_the_attribution_summable(self):
-        """One compute pass per border batch: Metal runs them concurrently
-        and finishes them out of order (a few dozen of these 256 end before
-        an earlier one on the M3), which once read as negative exclusive
-        time. The frame's attribution must still be non-negative and add up."""
+        """A compute pass per border batch, as the driver once encoded them:
+        Metal runs them concurrently and finishes them out of order (a few
+        dozen of these 256 end before an earlier one on the M3), which once
+        read as negative exclusive time. The frame's attribution must still
+        be non-negative and add up."""
         from manimcanvas.web.wgpu_renderer import WgpuRenderer
         from tests.test_generated_wgpu import _border_wire
         if self.timed._timestamps is None:
             self.skipTest("the adapter offers no timestamp queries")
         header, raw, _, _ = _border_wire(copies=256, capacity=16)
         with timestamps_on:
-            renderer = WgpuRenderer()  # fresh, so every border output is generated
+            renderer = _a_pass_each(WgpuRenderer())  # fresh, so every border output is generated
         try:
             _, wall = self.render(renderer, header, raw)
             timings = renderer.gpu_timings

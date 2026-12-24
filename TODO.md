@@ -279,7 +279,9 @@ reading has the rest):
    the inputs gathered and the outputs copied into what their slots own,
    the state keyed on exactly what the output reads). It stands in front
    of the programs flip: Phase B's plays pay 1.5-2.4 ms of program passes
-   and 1.7-1.9 ms of border passes a frame (GPU 9.4-9.7 ms against Phase
+   and 1.7-1.9 ms of border passes a frame, measured when each program and
+   border was a pass of its own, as they still are in the browser; natively
+   each stage is one pass since 2026-12-24 (GPU 9.4-9.7 ms against Phase
    A's 4.3-5.4). **Rows: done by B5.8** (the plan's "The flips"): a frame's
    rows in one dispatch of `row_finalize_table.wgsl`, and a path's rows
    sent as their geometry (keyed on it alone) and their paint, so a dim

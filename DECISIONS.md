@@ -5,6 +5,20 @@ deleted — with the reasoning, so none of it gets re-litigated by
 accident. The forward roadmap lives in `TODO.md`; the architecture as
 it stands lives in `CLAUDE.md`. Commit messages carry the finer grain.
 
+## A stage of the native driver is one compute pass (2026-12-24)
+
+A group of a thousand shapes fading in stopped a render: "4097 outstanding
+command buffers exceeds the limit of 4096", then "Parent device is lost". Each
+program and each border took a compute pass of its own, wgpu gives a pass
+command buffers of its own, and Metal's queue holds 4,096 of them. The driver
+gathers a stage's dispatches and encodes them in one pass, so the count no
+longer follows the scene. Pixels are the same, and the pass was most of a
+small program's cost: 200 dots mid-fade take the GPU 8 ms where they took 21,
+900 take 31 where they took 210. The browser keeps a pass a program: Dawn puts
+a submission's passes in one command buffer (20,000 in one frame are fine),
+and TODO.md's "One dispatch per kernel" is the change that would serve both.
+Found by the plotting work, whose charts fade in a dot a row.
+
 ## Shapes share a winding count only where it cannot cancel (2026-12-24)
 
 Three faults of the default renderer, found by drawing random scenes and

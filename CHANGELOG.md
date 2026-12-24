@@ -47,6 +47,9 @@ interfaces may still change before the first public release.
   render. The viewer always drew them right.
 - A filled shape that crosses itself no longer cuts holes in its neighbours
   of the same colour, and 128 of them on one spot no longer vanish.
+- A rendered play may move more than a thousand shapes at once, as a chart of
+  a thousand rows fading in does; it stopped the render with "Parent device
+  is lost". Plays of many shapes also render faster.
 
 ### Scenes and plots
 
