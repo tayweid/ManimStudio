@@ -421,6 +421,36 @@ class ProgramPixels(unittest.TestCase):
             return (mob, text), (target, text_target)
         self.assert_modes_agree(build, tolerance=1)
 
+    def test_copies_sent_one_after_another(self):
+        # Coins that leave one place for another in turn: copies of one
+        # object, so one program at as many scalars as there are coins on
+        # the way, which agree at the start, part, and agree again. Each
+        # must draw at its own place in every frame.
+        coins = 4
+        steps = [[min(max((step - 2 * k) / 5, 0), 1) for k in range(coins)] for step in range(13)]
+        drawn = {}
+        for mode in ("off", "gpu"):
+            with patch.dict(os.environ, **PHASE_B, MANIMS_PROGRAMS=mode):
+                dots = [Circle(radius=.4, fill_color=YELLOW, fill_opacity=1, stroke_color=RED, stroke_width=4)
+                        .shift([-4, 0, 0]) for _ in range(coins)]
+                scene, wire = build_scene(*dots, resolution=(480, 270), samples=4), GeometryCache()
+                moves = [Transform(dot, dot.copy().shift([8, 1, 0])) for dot in dots]
+                for move in moves:
+                    move.begin()
+                drawn[mode] = []
+                for alphas in steps:
+                    for move, alpha in zip(moves, alphas):
+                        move.interpolate(alpha)
+                    header, payload = parse_geometry_message(serialize_scene(scene, wire, renderer="triangles"))
+                    self.assertEqual(any("program" in batch for batch in header["batches"]), mode == "gpu")
+                    drawn[mode].append(np.asarray(self.drivers[mode].render(header, payload), dtype=int))
+                for move in moves:
+                    move.finish()
+        for alphas, frame, expected in zip(steps, drawn["gpu"], drawn["off"]):
+            # A sample on an edge may fall either way (the GPU blends in
+            # float32), a sixteenth of a pixel; a misplaced coin is 235.
+            self.assertLessEqual(np.abs(frame - expected).max(), 24, alphas)
+
     def test_paths_without_fill_on_phase_a(self):
         # B5.3 (docs/phase_b4_plan.md): under strokes, at ten alphas, what
         # the CPU path draws, and the same rows after the play.

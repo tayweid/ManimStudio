@@ -93,7 +93,11 @@ source revision from the sampled contour polygons in a canonical frame
 (the object's own normal follows its winding); the run assembly gives
 consecutive objects with the same (sign, colour, normal) one group id,
 which travels in the layout. A text paragraph is one group; anything the
-rule cannot vouch for draws alone, which is only slower.
+rule cannot vouch for draws alone, which is only slower. *2026-12-24:*
+contours were judged by their area, so one that crosses itself into lobes of
+both signs passed and cut holes in its group, and nothing bounded the sum.
+`winding_reach` reads the count itself, and a group ends before its members'
+counts could add up to more than 127.
 
 Why not the bounding rectangle the plan sketched for the cover: it needs a
 per-frame margin for the border width and the miter length, it paints
@@ -276,7 +280,8 @@ paragraph).
 2. Per-object draws cost about 1 ms of command encoding and their pipeline
    switches for 101 glyphs. Objects that can share a count (opaque, one
    colour, one plane, one winding sign) now draw as one instanced group:
-   the paragraph is four draws. The sign rule is `winding_sign`; the
+   the paragraph is four draws. The sign rule is `winding_sign`
+   (`winding_reach` since 2026-12-24); the
    probe that motivated it drew the merged paragraph pixel-identical to
    per-object draws.
 3. One shared base point for a whole run was measured too, and doubled
@@ -302,7 +307,9 @@ paragraph).
   `patch` batches since 2026-09-26 (`geometry_recording.js` carries the
   object table and curve records into every reconstructed frame), so an
   `--export` made with the switch on plays; the default flip waits on Taylor.
-- The count wraps at 128-fold winding; recorded, not defended.
+- The count wraps at 128-fold winding; recorded, not defended. Since
+  2026-12-24 a group is defended (its members' counts never add up to 128),
+  and one path wound 128 times over a spot is not.
 
 The verdict on B1-fan against these numbers is Taylor's.
 

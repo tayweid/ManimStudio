@@ -42,6 +42,11 @@ interfaces may still change before the first public release.
 - A `Transform` into something with more pieces draws the outlines of the
   pieces it adds, and a morph between different letters fills without
   slivers.
+- Copies of one object sent off one after another each draw at their own
+  place in a rendered movie. One could draw at another's, or stop the
+  render. The viewer always drew them right.
+- A filled shape that crosses itself no longer cuts holes in its neighbours
+  of the same colour, and 128 of them on one spot no longer vanish.
 
 ### Scenes and plots
 

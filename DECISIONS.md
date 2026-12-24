@@ -5,6 +5,39 @@ deleted — with the reasoning, so none of it gets re-litigated by
 accident. The forward roadmap lives in `TODO.md`; the architecture as
 it stands lives in `CLAUDE.md`. Commit messages carry the finer grain.
 
+## Shapes share a winding count only where it cannot cancel (2026-12-24)
+
+Three faults of the default renderer, found by drawing random scenes and
+every kind of play beside Phase A while the package still had it.
+
+- **The shared count.** Consecutive opaque shapes of one colour draw as one
+  group over one stencil count (docs/phase_b1_plan.md, "Groups"), which is
+  right while each shape's count keeps one sign and their sum fits seven
+  bits. The sign was judged from the area of each contour and the winding of
+  the others around it, which says nothing of a contour that crosses itself:
+  a bow-tie counts +1 in one lobe and -1 in the other, and the -1 cut a hole
+  in the square beside it. Nothing bounded the sum, so 128 dots on one spot
+  drew nothing. Now the count itself is read, exactly for the sampled
+  contours, in level strips cut at every vertex and crossing
+  (`gpu_border_geometry.winding_reach`). A shape shares a count only if its
+  own keeps one sign, and a group ends before the counts of its members
+  could add up to more than 127. A shape the reading gives up on (over 4,096
+  curves, or crossing itself very often) draws alone, which is only slower.
+  On a page of text it costs less than the old test, 144 us a glyph against
+  176. One path wound 128 times over a spot still vanishes there; only a
+  wider count would change that, and no scene has drawn one.
+- **Copies in a play.** Copies of one object that move alike are one GPU
+  program, evaluated once, and one each once a lag parts them. The native
+  driver bound a copy's border and fill to the records it saw first and kept
+  them, so in a rendered movie a copy could draw at another's place, or read
+  a buffer retired since, which stopped the render. The binding follows the
+  records now, as the browser's always did.
+- **`FadeTransform` with programs off** drew no outlines. It readied its two
+  ends only for a GPU program; it readies them for either path.
+
+Seen on the way and left alone: a flat shape with shading is lit mid-morph
+by a blend of its two ends' normals (TODO.md, "Still open, small").
+
 ## The package is manimcanvas (2026-12-20)
 
 The PyPI project, the import and the command are `manimcanvas`; the app,

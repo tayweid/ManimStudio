@@ -1586,13 +1586,21 @@ class WgpuRenderer:
             if output is None:
                 buffer = self.device.create_buffer(size=size,
                     usage=wgpu.BufferUsage.STORAGE | wgpu.BufferUsage.VERTEX | wgpu.BufferUsage.COPY_DST)
-                output = {"buffer": buffer, "state": None}
+                output = {"buffer": buffer, "state": None, "bound": None}
                 self._border_outputs[output_key] = output
-                output["binding"] = self.device.create_bind_group(layout=pipeline.get_bind_group_layout(1), entries=[
-                    {"binding": 0, "resource": {"buffer": source["buffer"], "size": len(data)}},
-                    {"binding": 1, "resource": {"buffer": buffer, "offset": storage_offset, "size": storage_size}}])
                 if fill_count:
                     encoder.copy_buffer_to_buffer(resources["buffer"], 0, buffer, 0, fill_count * 40)
+            if output["bound"] is not source["buffer"]:
+                # A program's records are its output's, and which output that
+                # is moves from frame to frame: copies of one object are one
+                # program, evaluated once while their scalars agree and once
+                # each when they part. Bound once, a copy went on drawing
+                # another's records, or a buffer retired since.
+                output["binding"] = self.device.create_bind_group(layout=pipeline.get_bind_group_layout(1), entries=[
+                    {"binding": 0, "resource": {"buffer": source["buffer"], "size": len(data)}},
+                    {"binding": 1, "resource": {"buffer": output["buffer"], "offset": storage_offset,
+                                                "size": storage_size}}])
+                output["bound"] = source["buffer"]
                 if patch:
                     # The patch vertex stage reads the curve records and the
                     # object table; the strips draw this output as vertices.

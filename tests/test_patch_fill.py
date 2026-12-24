@@ -9,12 +9,15 @@ from unittest.mock import Mock, patch
 
 import numpy as np
 
-from manimcanvas.constants import BLUE, GREEN, RED
+from manimcanvas.animation.transform import Transform
+from manimcanvas.constants import BLUE, GREEN, LEFT, RED, RIGHT
 from manimcanvas.mobject.geometry import Annulus, Circle, Square
 from manimcanvas.mobject.types.vectorized_mobject import VMobject
+from manimcanvas.utils.rate_functions import linear
 from manimcanvas.web.generated_geometry import serialize_generated_frame
 from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
 from manimcanvas.web.gpu_border_geometry import (
+    MAX_SHARED_COUNT, _winding_reach,
     OBJECT_WORDS, PATCH_VERTICES_PER_CURVE, indices_per_curve, patch_draw_count,
 )
 from manimcanvas.web.triangle_geometry import LyonFillTessellator
@@ -33,6 +36,12 @@ def _squares(opacity=1, border=4, depth=False):
     for shape in shapes:
         shape.depth_test = depth
     return build_scene(*shapes, resolution=(960, 540))
+
+
+def _bow_tie(lobe):
+    """A contour that crosses itself between two lobes, wound apart; the
+    left one ``lobe`` high, so at 1 its areas cancel."""
+    return closed_contours([(-2, -lobe), (2, 1), (2, -1), (-2, lobe)])
 
 
 def _open_ring():
@@ -209,7 +218,7 @@ class PatchFillPreparation(unittest.TestCase):
 
     def test_opaque_same_colour_objects_of_one_winding_sign_share_a_group(self):
         from manimcanvas.mobject.geometry import Annulus
-        from manimcanvas.web.gpu_border_geometry import patch_groups, winding_sign
+        from manimcanvas.web.gpu_border_geometry import patch_groups
         from tests.renderer_fixtures import get_fixture
         same = [Square(side_length=1, fill_color=RED, fill_opacity=1, stroke_width=0).shift([x, 0, 0])
                 for x in (-1.5, 0, 1.5)]
@@ -225,16 +234,70 @@ class PatchFillPreparation(unittest.TestCase):
         groups = [group for _, _, group in run.patch_layout]
         self.assertEqual(groups, [0, 0, 0, 0, 1, 2])
         self.assertEqual([g[:2] for g in patch_groups(run.patch_layout)], [(0, 4), (4, 1), (5, 1)])
-        # A count that changes sign never shares: a hole outside its outer.
+        # A count that changes sign never shares: a hole outside its outer,
+        # or one contour whose lobes wind apart.
         crossing = closed_contours([(-2, -2), (2, -2), (2, 2), (-2, 2)], [(1, -1), (1, 1), (3, 1), (3, -1)])
         apart = closed_contours([(-2, -1), (-1, -1), (-1, 1), (-2, 1)], [(1, -1), (1, 1), (2, 1), (2, -1)])
-        for path in (crossing, apart):
+        for path in (crossing, apart, _bow_tie(1), _bow_tie(1.5)):
             with self.subTest(path=path):
                 scene = build_scene(path, Square(fill_opacity=1, stroke_width=0, fill_border_width=0))
                 with no_mesh:
                     run, = _prepare(scene, TriangleMeshCache()).draws
                 self.assertEqual(int(run.fill_objects[0, 6]), 0)
                 self.assertEqual([group for _, _, group in run.patch_layout], [0, 1])
+
+    def test_winding_reach_is_the_count_furthest_from_zero(self):
+        def reach(*contours):
+            return _winding_reach([np.array(contour, dtype=float) for contour in contours])
+
+        def ring(turns, radius=1.0):
+            angles = np.linspace(0, 2 * np.pi * turns, 24 * abs(turns), endpoint=False)
+            return radius * np.column_stack((np.cos(angles), np.sin(angles)))
+
+        square, bow = [(0, 0), (2, 0), (2, 2), (0, 2)], [(-2, -1), (2, 1), (2, -1), (-2, 1)]
+        star = [(2 * np.sin(4 * np.pi * k / 5), 2 * np.cos(4 * np.pi * k / 5)) for k in range(5)]
+        self.assertEqual([reach(square), reach(square[::-1]), reach(ring(3)), reach(ring(-2))], [1, -1, 3, -2])
+        self.assertEqual([reach(ring(1, 2), ring(-1)), reach(ring(1, 2), ring(1))], [1, 2], "a hole, and an overlap")
+        self.assertEqual([reach(star), reach(bow)], [-2, 0])
+        self.assertEqual(reach([(0, 0), (1, 1), (2, 2)]), 1, "what covers nothing keeps the sign it always had")
+        # A lobe of the other sign that no vertex is level with: three long
+        # edges crossing pairwise between the vertices' two levels.
+        lobe = [(-3, -3), (1, 3), (3, 3), (-3, 2.9), (3, -2.9), (-1, 3), (-3, 3), (3, -3)]
+        rng = np.random.default_rng(7)
+        cases = [[lobe], [lobe[::-1]]]
+        for _ in range(120):
+            cases.append([(rng.uniform(-3, 3, (rng.integers(3, 14), 2)) if rng.integers(3)
+                           else np.round(rng.uniform(-3, 3, (rng.integers(3, 14), 2)))).tolist()
+                          for _ in range(rng.integers(1, 4))])
+        points = rng.uniform(-3, 3, (6000, 2))
+        for index, contours in enumerate(cases):
+            with self.subTest(case=index):
+                count = np.zeros(len(points), dtype=int)
+                for contour in contours:
+                    for (ax, ay), (bx, by) in zip(contour, contour[1:] + contour[:1]):
+                        side = (bx - ax) * (points[:, 1] - ay) - (by - ay) * (points[:, 0] - ax)
+                        count += ((ay <= points[:, 1]) & (points[:, 1] < by) & (side > 0)).astype(int)
+                        count -= ((by <= points[:, 1]) & (points[:, 1] < ay) & (side < 0)).astype(int)
+                found, low, high = reach(*contours), int(count.min()), int(count.max())
+                if low < 0 < high:
+                    self.assertEqual(found, 0)
+                elif found:   # 0 says a lobe the points missed, or a sliver: that object draws alone
+                    self.assertTrue(found >= max(high, 1) if low >= 0 else found <= low, (found, low, high))
+
+    def test_a_group_s_counts_stay_within_the_stencil_s(self):
+        # Seven bits hold a group's count: 128 coins of one colour in one
+        # pile count to 0, which is nothing. A contour wound twice spends two.
+        coins = [Circle(radius=.5, fill_color=RED, fill_opacity=1, stroke_width=0) for _ in range(300)]
+        twice = closed_contours(*[[(-1, -1), (1, -1), (1, 1), (-1, 1)]] * 2).set_fill(RED, opacity=1)
+        twice.set_stroke(width=0)
+        with no_mesh:
+            run, = _prepare(build_scene(*coins), TriangleMeshCache()).draws
+            pairs, = _prepare(build_scene(*[twice.copy() for _ in range(130)]), TriangleMeshCache()).draws
+        for layout, spent in ((run.patch_layout, 1), (pairs.patch_layout, 2)):
+            sizes = np.bincount([group for _, _, group in layout])
+            self.assertEqual(sizes.max(), MAX_SHARED_COUNT // spent)
+            self.assertEqual(len(sizes), -(-len(layout) // (MAX_SHARED_COUNT // spent)), "no more groups than it takes")
+        self.assertEqual({float(record[6]) for record in pairs.fill_objects}, {1.0}, "the wire carries the sign alone")
 
     def test_nonplanar_closed_contour_is_refused_as_before(self):
         path = closed_contours([(-1, -1, 0), (1, -1, 0), (1, 1, 1), (-1, 1, 0)])
@@ -370,6 +433,47 @@ class PatchFillCommands(unittest.TestCase):
             self.assertEqual(self.renderer._object_tables, {})
             self.assertEqual(self.renderer._border_outputs, {})
 
+    def test_copies_of_one_object_each_read_their_own_programs_records(self):
+        # Two copies of one object sent to one place, one after the other,
+        # are one program: one evaluation while their scalars agree, two when
+        # they part. The strips and the fan must follow, frame by frame, from
+        # one copy's records to the other's; bound once, the second kept
+        # drawing the first's, and then a buffer retired when the two agreed.
+        self.renderer._modules.update(row_blend=object(), row_finalize=object())
+        dots = [Circle(radius=.3, fill_opacity=1, stroke_width=0).shift(3 * LEFT) for _ in range(2)]
+        moves = [Transform(dot, dot.copy().shift(6 * RIGHT), rate_func=linear) for dot in dots]
+        scene, wire = build_scene(*dots), GeometryCache()
+        with patch.dict(os.environ, MANIMS_PROGRAMS="gpu", MANIMS_FILL="patches", MANIMS_BORDER_GENERATOR="gpu"):
+            for move in moves:
+                move.begin()
+            for alphas in ((0, 0), (.25, 0), (.5, .25), (1, .75), (1, 1), (1, 1), (.5, 1), (.5, .5)):
+                for move, alpha in zip(moves, alphas):
+                    move.interpolate(alpha)
+                header, raw = parse_geometry_message(serialize_scene(scene, wire, renderer="triangles"))
+                batches = [batch for batch in header["batches"] if batch["pipeline"] == "patch"]
+                self.assertEqual([batch["program"]["scalars"] for batch in batches], [[alpha] for alpha in alphas])
+                self.renderer.device.events.clear()
+                self.renderer.render(header, raw)
+                events = self.renderer.device.events
+                submit = next(i for i, event in enumerate(events) if event[0] == "submit")
+                retired = [event[1] for event in events[submit:] if event[0] == "destroy"]
+                # What each pass reads through its second group: the border
+                # stage's records, and the fan's, one object after another.
+                read, name = {"strips": [], "fan": []}, None
+                for event in events[:submit]:
+                    if event[0] == "set_pipeline":
+                        name = ("strips" if event[1] is self.renderer._border_compute_pipeline
+                                else "fan" if event[1].name == ("patch", "mark_fan", False) else None)
+                    elif event[0] == "set_bind_group" and event[1] == 1 and name in read:
+                        buffer = event[2]["entries"][0]["resource"]["buffer"]
+                        self.assertTrue(not buffer.destroyed or any(buffer is gone for gone in retired),
+                                        f"{name} reads a buffer already retired, at {alphas}")
+                        read[name].append(buffer)
+                records = {output["state"][1]: output["records"] for output in self.renderer._program_outputs.values()}
+                expected = [id(records[(alpha,)]) for alpha in alphas]
+                self.assertEqual([id(buffer) for buffer in read["fan"]], expected, alphas)
+                self.assertLessEqual({id(buffer) for buffer in read["strips"]}, set(expected), alphas)
+
     def test_object_table_records_are_checked_against_the_layout(self):
         header, raw = self.frame()
         span = header["object_data"][header["batches"][0]["objects"]["hash"]]
@@ -379,6 +483,45 @@ class PatchFillCommands(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.renderer.render(header, broken)
         self.assertFalse(any(event[0] == "submit" for event in self.renderer.device.events))
+
+
+@unittest.skipUnless(os.environ.get("MANIMS_TEST_GPU") == "1", "GPU image comparison not requested")
+class SharedCountPixels(unittest.TestCase):
+    """Objects that share a stencil count draw what they draw apart."""
+
+    def pictures(self, *mobjects):
+        from manimcanvas.web.wgpu_renderer import WgpuRenderer
+        scene, pictures, groups = build_scene(*mobjects, resolution=(480, 270), samples=4), [], []
+        for budget in (MAX_SHARED_COUNT, 0):   # none to spend: every object on its own
+            driver = WgpuRenderer()
+            with patch("manimcanvas.web.gpu_border_geometry.MAX_SHARED_COUNT", budget):
+                header, payload = parse_geometry_message(serialize_scene(scene, GeometryCache(), renderer="triangles"))
+            pictures.append(np.asarray(driver.render(header, payload), dtype=int))
+            groups.append(sum(len({group for _, _, group in batch["border"]["layout"]})
+                              for batch in header["batches"] if batch["pipeline"] == "patch"))
+            driver.close()
+        self.assertEqual(groups[1], len(mobjects))
+        return pictures, groups[0]
+
+    def test_sharing_a_count_changes_no_picture(self):
+        look = dict(fill_color=RED, fill_opacity=1, stroke_width=0)
+        rng = np.random.default_rng(3)
+
+        def scribbles():
+            return [closed_contours(rng.uniform(-3, 3, (rng.integers(4, 9), 2)).tolist()) for _ in range(5)]
+        cases = {"a pile of 128": [Circle(radius=1, **look) for _ in range(128)],
+                 "a bar over a bow tie": [_bow_tie(1), closed_contours([(-3, -.5), (3, -.5), (3, .5), (-3, .5)])],
+                 "over an uneven one": [closed_contours([(-3, -.5), (3, -.5), (3, .5), (-3, .5)]), _bow_tie(1.5)],
+                 **{f"scribbles {k}": scribbles() for k in range(12)},
+                 "a row of coins": [Circle(radius=.4, **look).shift([x, 0, 0]) for x in np.linspace(-3, 3, 30)]}
+        shared = {}
+        for name, mobjects in cases.items():
+            for mobject in mobjects:
+                mobject.set_fill(RED, opacity=1).set_stroke(width=0)
+            with self.subTest(case=name):
+                (together, apart), shared[name] = self.pictures(*mobjects)
+                self.assertEqual(int((np.abs(together - apart) > 1).sum()), 0)
+        self.assertEqual((shared["a pile of 128"], shared["a row of coins"]), (2, 1), "still shared where they may")
 
 
 @unittest.skipUnless(os.environ.get("MANIMS_TEST_GPU") == "1", "GPU image comparison not requested")

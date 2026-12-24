@@ -301,18 +301,26 @@ class ProgramSources(unittest.TestCase):
         self.assertIs(same[0], first)
 
     def test_fade_transform_readies_its_ends_as_sources(self):
-        # Its ghosts are stretched after Animation.begin; under gpu the
-        # blend draws from the ends' joint angles and unit normals.
-        with patch.dict(os.environ, {"MANIMS_PROGRAMS": "gpu"}):
-            animation = FadeTransform(Square(fill_opacity=1, color=BLUE).shift(3 * RIGHT),
-                                      Circle(fill_opacity=1, color=RED).scale(2))
-            animation.begin()
-        for end in (animation.starting_mobject, animation.ending_mobject):
-            for member in end.family_members_with_points():
-                self.assertFalse(member.needs_new_joint_angles)
-                self.assertFalse(member.needs_new_unit_normal)
-                np.testing.assert_array_equal(member._data["base_normal"][0::2],
-                                              np.broadcast_to(member._data["point"][0], (len(member._data[0::2]), 3)))
+        # Its ghosts are stretched after Animation.begin, and the blend, the
+        # GPU's or the CPU's, draws from the ends' joint angles and unit
+        # normals: left stale, the CPU's drew no stroke from its second frame.
+        for mode in ("off", "gpu"):
+            with self.subTest(mode=mode), patch.dict(os.environ, {"MANIMS_PROGRAMS": mode}):
+                animation = FadeTransform(Square(fill_opacity=1, color=BLUE).shift(3 * RIGHT),
+                                          Circle(fill_opacity=1, color=RED).scale(2))
+                animation.begin()
+                for end in (animation.starting_mobject, animation.ending_mobject):
+                    for member in end.family_members_with_points():
+                        self.assertFalse(member.needs_new_joint_angles)
+                        self.assertFalse(member.needs_new_unit_normal)
+                        np.testing.assert_array_equal(
+                            member._data["base_normal"][0::2],
+                            np.broadcast_to(member._data["point"][0], (len(member._data[0::2]), 3)))
+                for alpha in (.3, .6):   # each frame's read must leave the next as right
+                    animation.interpolate(alpha)
+                    for member in animation.mobject.family_members_with_points():
+                        normal = member.get_shader_data()["base_normal"][1]
+                        np.testing.assert_allclose(np.abs(normal), [0, 0, 1], atol=1e-6)
 
 
 class LibraryAnimations(unittest.TestCase):

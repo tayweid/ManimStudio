@@ -419,6 +419,11 @@ with the orbit gesture (CHANGELOG, "The viewer"; the demo is
   a z_index=10 child of group A still draws under group B added after
   A; and a top-level mobject's z_index change after add() reorders only
   on its next add. Within a family it is CE's since 2026-09-02.
+- **A lit flat shape mid-morph.** `interpolate` blends the ends' normals with
+  their points, so a shape with `set_shading` is lit by the blend and not by
+  its own plane where the two ends' normals differ (a piece growing from
+  nothing, a square turning in space): up to 31/255 off in a strong light, in
+  the default renderer and in Original 2D alike (2026-12-24).
 - **GPU geometry generation.** General changing paths still rebuild fills on
   the CPU. Phase B owns moving source evaluation and correct variable topology
   onto the GPU. Nonplanar closed contours are refused by design until B2's

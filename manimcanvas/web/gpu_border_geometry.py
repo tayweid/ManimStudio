@@ -115,20 +115,20 @@ def fill_record(curves):
         raise ValueError("a fill record needs at least one packed curve")
     record = np.zeros((1, OBJECT_WORDS), dtype="<f4")
     record[0, :3] = curves[:, 0:3].astype(float).mean(axis=0)
-    record[0, 6] = winding_sign(curves)
+    record[0, 6] = winding_reach(curves)
     return readonly(record)
 
 
 def rows_record(source, sign=True):
-    """The patch fill's object words for a RowsSource: its winding sign
-    where ``sign`` asks for it (rows_winding_sign) and 0 otherwise, which
+    """The patch fill's object words for a RowsSource: its winding reach
+    where ``sign`` asks for it (rows_winding_reach) and 0 otherwise, which
     draws it alone, and the run slots the assembly fills in. The base words
     stay zero: nothing reads them since the fan took each curve's own base
     (patch_fill.wgsl), so a path's table does not change as it moves."""
     if not sign:
         return _UNSIGNED_RECORD
     record = np.zeros((1, OBJECT_WORDS), dtype="<f4")
-    record[0, 6] = rows_winding_sign(source.rows)
+    record[0, 6] = rows_winding_reach(source.rows)
     return readonly(record)
 
 
@@ -136,9 +136,16 @@ _UNSIGNED_RECORD = readonly(np.zeros((1, OBJECT_WORDS), dtype="<f4"))
 _NO_RGBA = readonly(np.zeros(0, dtype="<f4"))
 
 
-# Beyond this many curves the sign test is skipped and the object draws on
-# its own; the test is quadratic in a contour's samples.
+# Beyond this many curves the count's sign is not looked for and the object
+# draws on its own, as it does where its contours cross so often that
+# looking takes this many steps (an edge in one strip is a step) or passes.
 MAX_SIGN_TEST_CURVES = 4096
+MAX_SIGN_TEST_STEPS = 1 << 18
+MAX_SIGN_TEST_PASSES = 16
+
+# The most the winding counts of objects sharing a stencil count may add up
+# to: its low seven bits, past which a count wraps, and at 128 is nothing.
+MAX_SHARED_COUNT = 127
 
 
 def canonical_normal(normal):
@@ -184,71 +191,88 @@ def _contour_polygons(p0, p1, p2, normal):
     return polygons
 
 
-def _winding_numbers(points, polygon):
-    """Winding number of each point with respect to one closed polygon."""
-    a = polygon
-    b = np.roll(polygon, -1, axis=0)
-    px, py = points[:, 0][:, None], points[:, 1][:, None]
-    ay, by = a[:, 1][None, :], b[:, 1][None, :]
-    cross = (b[:, 0] - a[:, 0])[None, :] * (py - ay) - (b[:, 1] - a[:, 1])[None, :] * (px - a[:, 0][None, :])
-    upward = (ay <= py) & (py < by) & (cross > 0)
-    downward = (by <= py) & (py < ay) & (cross < 0)
-    return upward.sum(axis=1) - downward.sum(axis=1)
-
-
-def winding_sign(curves):
-    """+1 when the object's winding count is nonnegative everywhere, -1 when
-    it is nonpositive everywhere, 0 when it changes sign or cannot be told.
+def winding_reach(curves):
+    """The winding count of the object that is furthest from 0, with its
+    sign, where the count keeps one sign everywhere; 0 where it takes both
+    or cannot be told. An object that covers nothing counts as +1.
 
     Objects whose counts share a sign can share a stencil count: the sum is
     nonzero exactly on their union, so an opaque same-colour run of them
     draws as one instanced group. A count that changes sign (a hole outside
     its outer contour, a lone clockwise contour beside a counterclockwise
-    one) could cancel another object's, so such an object draws alone.
-    Checked on the sampled polygons: at every sample of every contour, the
-    other contours' winding must keep both sides of that contour on the
-    sign's side.
+    one, a contour that crosses itself into lobes that wind apart) could
+    cancel another object's, so such an object draws alone. How far the
+    count reaches is what the group's share of the stencil is spent on
+    (MAX_SHARED_COUNT).
     """
     curves = np.asarray(curves)
     if len(curves) > MAX_SIGN_TEST_CURVES:
         return 0
     # Record 1's normal; record 0 holds the base point.
-    return _winding_sign(curves[:, 0:3].astype(float), curves[:, 12:15].astype(float),
-                         curves[:, 24:27].astype(float), curves[0, 21:24])
+    return _winding_reach(_contour_polygons(curves[:, 0:3].astype(float), curves[:, 12:15].astype(float),
+                                            curves[:, 24:27].astype(float), curves[0, 21:24]))
 
 
-def rows_winding_sign(rows):
-    """winding_sign of the curve records row_finalize.wgsl makes of a
+def rows_winding_reach(rows):
+    """winding_reach of the curve records row_finalize.wgsl makes of a
     path's ``rows``, read from the rows themselves: the same control
     points, and the unit normal on the first odd row, record 1's."""
     curves = (len(rows) - 1) // 2
     if curves > MAX_SIGN_TEST_CURVES:
         return 0
     points = np.asarray(rows)[:2 * curves + 1, :3].astype(float)
-    return _winding_sign(points[0:-2:2], points[1:-1:2], points[2::2], rows[1, 13:16])
+    return _winding_reach(_contour_polygons(points[0:-2:2], points[1:-1:2], points[2::2], rows[1, 13:16]))
 
 
-def _winding_sign(p0, p1, p2, normal):
-    polygons = _contour_polygons(p0, p1, p2, normal)
+def _winding_reach(polygons):
+    """winding_reach of an object's sampled contours, exact for them: the
+    plane is cut into level strips at every vertex and at every crossing, so
+    that no two edges cross inside a strip, and the count is read from left
+    to right across each one, up one at an edge going down and down one at
+    an edge going up. Lengths are in millionths of the object, about its
+    points' own float32 noise: a gap under one is no region, and vertices
+    are level with each other to the nearest one, so that an edge meant to
+    be level is."""
     if polygons is None:
         return 0
-    areas = [0.5 * float(np.sum(p[:, 0] * np.roll(p[:, 1], -1) - np.roll(p[:, 0], -1) * p[:, 1]))
-             for p in polygons]
-    for sign in (1, -1):
-        ok = True
-        for index, (polygon, area) in enumerate(zip(polygons, areas)):
-            if area == 0:
-                continue
-            others = sum((_winding_numbers(polygon, other) for other_index, other in enumerate(polygons)
-                          if other_index != index), np.zeros(len(polygon), dtype=int))
-            # A contour oriented with the sign needs the outside to stay on
-            # the sign's side; one against it needs the inside to.
-            needed = 0 if sign * area > 0 else 1
-            if np.any(sign * others < needed):
-                ok = False
-                break
-        if ok:
-            return sign
+    points = np.concatenate(polygons)
+    points = points - points.min(axis=0)
+    x, y = 1e6 / max(float(points.max()), 1e-300) * points.T
+    y = np.round(y)
+    lasts = np.cumsum([len(polygon) for polygon in polygons])
+    following = np.arange(1, len(x) + 1)
+    following[lasts - 1] = [0, *lasts[:-1]]
+    rise = y[following] - y
+    slope = (x[following] - x) / np.where(rise, rise, 1)
+    intercept = x - slope * y
+    levels = np.unique(y)
+    for _ in range(MAX_SIGN_TEST_PASSES):
+        # Every edge once in each strip it crosses (a level one in none):
+        # its x at the strip's bottom and top, ordered by its x halfway.
+        here = np.searchsorted(levels, y)
+        there = here[following]
+        spans = np.abs(there - here)
+        total = int(spans.sum())
+        if total > MAX_SIGN_TEST_STEPS:
+            return 0
+        edge = np.repeat(np.arange(len(x)), spans)
+        strip = np.arange(total) + np.repeat(np.minimum(here, there) - np.cumsum(spans) + spans, spans)
+        at, along = intercept[edge], slope[edge]
+        bottom, top = at + along * levels[strip], at + along * levels[strip + 1]
+        order = np.argsort(4e6 * strip + bottom + top)   # x ends at 1e6
+        edge, strip, below, above = edge[order], strip[order], np.diff(bottom[order]), np.diff(top[order])
+        beside = strip[1:] == strip[:-1]
+        # The contours are closed, so the count is 0 again after each strip
+        # and one running sum serves them all.
+        counts = np.cumsum(np.sign(here - there)[edge])[:-1][beside & (below + above > 2)]
+        low, high = (int(counts.min()), int(counts.max())) if len(counts) else (0, 0)
+        if low < 0 < high:
+            return 0
+        crossed = beside & ((below < -1) | (above < -1))
+        if not crossed.any():
+            return max(high, 1) if low >= 0 else low
+        at, below, above = strip[1:][crossed], below[crossed], above[crossed]
+        levels = np.union1d(levels, levels[at] + below / (below - above) * (levels[at + 1] - levels[at]))
     return 0
 
 
@@ -974,7 +998,7 @@ class BorderRecipeCache:
         sources = [c for c, _, _, _, _ in parts]
         curves = tuple(sources) if rows else readonly(np.concatenate(sources))
         objects = np.zeros((len(parts), OBJECT_WORDS), dtype="<f4")
-        layout, offset, group, previous = [], 0, -1, None
+        layout, offset, group, held, previous = [], 0, -1, 0, None
         for index, ((source, _, record, _, _), (bordered, shareable)) in enumerate(zip(parts, flags)):
             # A record's colour and plane: the first row's fill and the
             # first odd row's normal are its first curve's words 40-43 and
@@ -984,15 +1008,19 @@ class BorderRecipeCache:
             objects[index] = record[0]
             objects[index, 3:6] = (offset, count, int(bordered))
             # Consecutive shareable objects of one winding sign and one
-            # colour share a group; anything else is a group of its own.
-            sign = int(record[0, 6])
+            # colour share a group, while the counts they can reach together
+            # stay within the stencil's; anything else is a group of its
+            # own. The record's reach goes to the driver as its sign.
+            reach = int(record[0, 6])
+            sign = objects[index, 6] = (reach > 0) - (reach < 0)
             # The normal is compared to three decimals: coplanar objects'
             # normals differ in the last bits (a -0.0 differs from 0.0 in
             # bytes, hence the + 0.0).
             identity = ((sign, colour.tobytes(), (np.round(canonical_normal(normal), 3) + 0.0).tobytes())
                         if shareable and sign else None)
-            if identity is None or identity != previous:
-                group += 1
+            held += abs(reach)
+            if identity is None or identity != previous or held > MAX_SHARED_COUNT:
+                group, held = group + 1, abs(reach)
             previous = identity
             layout.append((count, int(bordered), group))
             offset += count
