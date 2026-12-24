@@ -59,6 +59,10 @@ interfaces may still change before the first public release.
   updater say, lasts. It showed for one frame.
 - `Write` finishes its last letter. For 2, 9 or 18 letters, among others, the
   last one kept a hairline outline.
+- In a `ThreeDScene` the outline of a filled shape follows a pan, a zoom or
+  an orbit of the camera. It stayed where the shape was first drawn.
+- One path of hundreds of thousands of curves draws. It stopped the render
+  with "no patch fill source for this mobject".
 
 ### Scenes and plots
 

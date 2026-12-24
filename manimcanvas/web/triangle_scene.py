@@ -1440,6 +1440,7 @@ class LeafContext:
     border_cache: BorderRecipeCache | None = None
     net_cache: NetRecipeCache | None = None
     program_cache: dict = field(default_factory=dict)
+    programmed: bool = False  # whether a leaf of this frame is under a program
     # The CPU border reference's expansions, prepared for the whole frame
     # at once: id(leaf) -> (source, vertices).
     borders: dict = field(default_factory=dict)
@@ -1497,6 +1498,7 @@ def prepare_leaf(sm, uniforms, ctx, into=None):
     mesh_cache, border_cache, net_cache = ctx.mesh_cache, ctx.border_cache, ctx.net_cache
     depth_suffix = "_depth" if sm.depth_test else ""
     pending = getattr(sm, "_program", None) if ctx.programs else None
+    ctx.programmed = ctx.programmed or pending is not None
     if isinstance(sm, (DotCloud, Surface, ImageMobject)):
         pipeline = ("dot" if isinstance(sm, DotCloud) else
                     "image" if isinstance(sm, ImageMobject) else
@@ -1804,6 +1806,10 @@ def finish_triangle_frame(frame, context, *, coalesce=True, kind=run_kind, combi
     draws across frames), the caches' statistics on the frame. Returns the
     frame."""
     mesh_cache, border_cache, net_cache = context.mesh_cache, context.border_cache, context.net_cache
+    if not context.programmed:
+        # The plays are over, and the endpoints whose rows these are with
+        # them: the next play begins from copies of its own.
+        context.program_cache.clear()
     if mesh_cache is not None:
         frame.mesh_cache_stats = mesh_cache.finish_frame(context.stats_before)
     if net_cache is not None:

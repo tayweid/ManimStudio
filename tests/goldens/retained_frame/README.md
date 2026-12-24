@@ -55,6 +55,10 @@ differs from the recording's is skipped with the reason, not failed.
   restored as a navigation restores them, the gate's checkpoint ticked
   once, ten frames spread over the play that arrives there and the landing
   after it. These cases skip where the econ-0100 checkout is absent.
+  PriceDiscovery's `phase_b` digests at pausepoints 68, 86, 98, 109, 115 and
+  123 hold a fault fixed since: outlines left at the camera of the pausepoint
+  before (DECISIONS.md, "A kept frame follows its camera"). Every other digest
+  stands. They move when the machine that recorded them records again.
 
 Record with `python -m tests.test_retained_frame --record` (or
 `MANIMS_RECORD_GOLDENS=1` under any unittest invocation); only the cases

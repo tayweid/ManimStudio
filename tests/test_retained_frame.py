@@ -2893,6 +2893,68 @@ class RowSourcesNavigation(RetainedFrameNavigation):
         self.enterContext(patch.dict(os.environ, MANIMS_PATCH_SOURCE="rows"))
 
 
+class KeptDrawsOfTheDefault(unittest.TestCase):
+    """The default stack's messages over one history: the frame that keeps
+    its leaves, with and without verification, and the whole-frame path."""
+
+    def check(self, history, name):
+        """``history(serialize)`` drawn three ways, byte for byte the same;
+        returns the retained frame's counts after each message."""
+        def drawn(**env):
+            counts, cache = [], GeometryCache()
+
+            def serialize(scene):
+                message = serialize_scene(scene, cache, renderer="triangles")
+                counts.append(dict(cache.retained_frame.stats) if cache.retained_frame is not None else None)
+                return message
+            with patch.dict(os.environ, **{"MANIMS_VERIFY_LEDGER": "0", **env}):
+                return history(serialize), counts
+        whole, _ = drawn(MANIMS_RETAINED_FRAME="0")
+        kept, counts = drawn(MANIMS_RETAINED_FRAME="1")
+        verified, _ = drawn(MANIMS_RETAINED_FRAME="1", MANIMS_VERIFY_LEDGER="1")
+        self.assertEqual([message == other for message, other in zip(kept, whole)], [True] * len(whole), name)
+        self.assertEqual(verified, whole, name)
+        return counts
+
+    def test_an_outline_over_its_own_fill_follows_the_camera(self):
+        # What a ThreeDScene adds is depth tested, and an outline over its
+        # own fill is then drawn with uniforms of its own (stroke_on_fill),
+        # which a camera move has to reach as it does the shared ones.
+        moves = {"pan": lambda frame: frame.shift(.5 * RIGHT), "zoom": lambda frame: frame.scale(.99),
+                 "orbit": lambda frame: frame.increment_theta(.3), "tilt": lambda frame: frame.increment_phi(.6)}
+        for source in ("records", "rows"):
+            for name, move in moves.items():
+                def history(serialize):
+                    disc = Circle(fill_color=BLUE, fill_opacity=1, stroke_color=RED, stroke_width=8).apply_depth_test()
+                    scene = build_scene(disc, Square(stroke_width=4), resolution=(480, 270), samples=4)
+                    messages = [serialize(scene)]
+                    for _ in range(3):
+                        move(scene.camera.frame)
+                        messages.append(serialize(scene))
+                    return messages
+                with patch.dict(os.environ, MANIMS_PATCH_SOURCE=source):
+                    counts = self.check(history, (source, name))
+                self.assertEqual([frame["leaves_kept"] for frame in counts[1:]], [2] * 3, (source, name))
+
+    def test_a_path_dimmed_on_screen_is_put_back_as_it_is_read(self):
+        # Its object record keeps the winding sign it was given while it
+        # was opaque, which the read of an equal path made dim never asks
+        # for: the draws parked with it are not that read's.
+        for source in ("records", "rows"):
+            def history(serialize):
+                square, other = Square(fill_opacity=1, stroke_width=0), Square(stroke_width=4).shift(RIGHT)
+                scene = build_scene(square, other, resolution=(480, 270), samples=4)
+                camera, messages = scene.camera, [serialize(scene)]
+                square.set_opacity(.3)
+                for shown in ((square, other), (other,), (square, other)):
+                    scene = build_scene(*shown, resolution=(480, 270), samples=4)
+                    scene.camera = camera
+                    messages.append(serialize(scene))
+                return messages
+            with patch.dict(os.environ, MANIMS_PATCH_SOURCE=source):
+                self.check(history, source)
+
+
 if __name__ == "__main__":
     if "--record" in sys.argv:
         sys.argv.remove("--record")

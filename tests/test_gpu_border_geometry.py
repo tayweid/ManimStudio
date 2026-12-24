@@ -454,5 +454,51 @@ class GpuBorderPreparation(unittest.TestCase):
             np.testing.assert_array_equal(before.border_sources, after.border_sources)
 
 
+class SourceOfThisFrame(unittest.TestCase):
+    """What a frame draws of a path is its source as it stands, whatever
+    the recipe cache may keep of it."""
+
+    def messages(self, scene, count=2):
+        cache = GeometryCache()
+        return [serialize_scene(scene, cache, renderer="triangles") for _ in range(count)]
+
+    def test_a_path_larger_than_the_whole_budget_is_drawn(self):
+        # One of 340,000 curves is past the default 64 MiB.
+        scene = build_scene(Square(fill_color=RED, fill_opacity=1, stroke_width=0, fill_border_width=2),
+                            Circle(fill_color=[BLUE, RED], fill_opacity=.5, stroke_width=3))
+        for source in ("records", "rows"):
+            for retained in ("0", "1"):
+                with patch.dict(os.environ, MANIMS_PATCH_SOURCE=source, MANIMS_RETAINED_FRAME=retained):
+                    whole = self.messages(scene)
+                    for budget in (0, 1, 2000):
+                        # A frame sets the budget from what its caches leave.
+                        limit = property(lambda cache: budget, lambda cache, value: None)
+                        with self.subTest(source=source, retained=retained, budget=budget), \
+                                patch.object(BorderRecipeCache, "max_bytes", limit, create=True):
+                            self.assertEqual(self.messages(scene), whole)
+
+    def test_a_path_with_a_getter_of_its_own_is_read_every_frame(self):
+        # No revision covers what a getter of the scene's own hands back:
+        # its fill is read again as its outline is.
+        class Shifted(Square):
+            offset = 0.
+
+            def get_shader_data(self):
+                data = super().get_shader_data().copy()
+                data["point"][:, 0] += self.offset
+                return data
+        for source in ("records", "rows"):
+            for retained in ("0", "1"):
+                with self.subTest(source=source, retained=retained), \
+                        patch.dict(os.environ, MANIMS_PATCH_SOURCE=source, MANIMS_RETAINED_FRAME=retained):
+                    path, cache = Shifted(fill_opacity=1), GeometryCache()
+                    scene = build_scene(path)
+                    serialize_scene(scene, cache, renderer="triangles")
+                    path.offset = 1.
+                    batches = [parse_geometry_message(serialize_scene(scene, held, renderer="triangles"))[0]["batches"]
+                               for held in (cache, GeometryCache())]
+                    self.assertEqual(*batches)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -623,6 +623,9 @@ class BorderRecipeCache:
         # object, kept while the object is drawn, so a zoom step that fits
         # the headroom regenerates nothing even with retention disabled.
         self.capacities = {}
+        # The entry read last, which its leaf is drawn from in this frame
+        # even where it is larger than the whole budget (_entry).
+        self._read = None
         self.frame = 0
         self._bytes = 0
         self.source_updates = 0
@@ -655,6 +658,7 @@ class BorderRecipeCache:
         self.sources.clear()
         self.runs.clear()
         self.capacities.clear()
+        self._read = None
         self._bytes = 0
 
     def _remove_source(self, key):
@@ -686,6 +690,7 @@ class BorderRecipeCache:
         for key, value in list(self.runs.items()):
             if value[2] != self.frame:
                 self._remove_run(key)
+        self._read = None
         self._bound()
 
     def source(self, mobject, uniforms, *, revision=None, every_curve=False):
@@ -700,7 +705,7 @@ class BorderRecipeCache:
             previous = None
         trusted = (self.policy == "revision" and revision is not None
                    and previous is not None and previous.revision == revision)
-        if trusted and not self.verify and id(mobject) in self.capacities:
+        if trusted and not self.verify and id(mobject) in self.capacities and standard_source_methods(mobject):
             # Nothing in the packed curves depends on the camera; a zoom only
             # changes how many steps each curve gets, which the compute stage
             # decides for itself. All the CPU must know is whether the
@@ -735,7 +740,7 @@ class BorderRecipeCache:
                              self.frame, revision, every_curve, record, paint, checked)
         if id(mobject) in self.sources:
             self._remove_source(id(mobject))
-        self.sources[id(mobject)] = entry
+        self.sources[id(mobject)] = self._read = entry
         self._bytes += entry.nbytes
         self.sources.move_to_end(id(mobject))
         self._bound()
@@ -780,7 +785,7 @@ class BorderRecipeCache:
         self.source_updates += 1
         if key in self.sources:
             self._remove_source(key)
-        self.sources[key] = entry
+        self.sources[key] = self._read = entry
         self._bytes += entry.nbytes
         self.sources.move_to_end(key)
         self._bound()
@@ -802,7 +807,7 @@ class BorderRecipeCache:
         return capacity
 
     def _entry(self, mobject):
-        entry = self.sources.get(id(mobject))
+        entry = self.sources.get(id(mobject), self._read)
         if entry is None or entry.owner() is not mobject or not entry.every_curve:
             raise KeyError("no patch fill source for this mobject")
         return entry
@@ -933,7 +938,7 @@ class BorderRecipeCache:
                             entry.from_rows, entry.signed)
         if key in self.sources:
             self._remove_source(key)
-        self.sources[key] = held
+        self.sources[key] = self._read = held
         self._bytes += held.nbytes
         self.sources.move_to_end(key)
         self._bound()

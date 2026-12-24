@@ -5,9 +5,11 @@ MANIMS_TEST_GPU=1, pixels against the CPU path at several alphas; under
 MANIMS_PROGRAMS=strokes (docs/phase_b4_plan.md, B5.3) on Phase A too."""
 
 import copy
+import gc
 import importlib.util
 import os
 import unittest
+import weakref
 from unittest.mock import patch
 
 import numpy as np
@@ -405,6 +407,32 @@ class ProgramPasses(unittest.TestCase):
                     self.assertEqual(set(stage), {"set_pipeline", "set_bind_group", "dispatch_workgroups"})
                 for move in moves:
                     move.finish()
+
+
+class ProgramRows(unittest.TestCase):
+    def test_a_play_that_is_over_leaves_no_packed_rows(self):
+        packed, pack = [], programs_geometry.pack_rows
+
+        def noted(mobject):
+            rows = pack(mobject)
+            packed.append(weakref.ref(rows))
+            return rows
+        square = Square(fill_color=BLUE, fill_opacity=1)
+        scene, cache = build_scene(square), GeometryCache()
+        with patch.dict(os.environ, MANIMS_PROGRAMS="gpu"), patch.object(programs_geometry, "pack_rows", noted):
+            for _ in range(3):
+                move = Transform(square, square.copy().shift([1, 0, 0]))
+                move.begin()
+                for alpha in (.3, .6, 1):
+                    move.interpolate(alpha)
+                    serialize_scene(scene, cache, renderer="triangles")
+                self.assertTrue(any(rows() is not None for rows in packed), "read once for the play")
+                move.finish()
+                del move
+                for _ in range(2):   # the rest it lands on, and one after
+                    serialize_scene(scene, cache, renderer="triangles")
+                gc.collect()
+                self.assertEqual([rows() is None for rows in packed], [True] * len(packed))
 
 
 @unittest.skipUnless(os.environ.get("MANIMS_TEST_GPU") == "1", "GPU image comparison not requested")

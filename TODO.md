@@ -426,6 +426,11 @@ with the orbit gesture (CHANGELOG, "The viewer"; the demo is
   its own plane where the two ends' normals differ (a piece growing from
   nothing, a square turning in space): up to 31/255 off in a strong light, in
   the default renderer and in Original 2D alike (2026-12-24).
+- **A fill's border under its outline, tilted.** In a `ThreeDScene` a tilted
+  filled shape with a `fill_border_width` of its own shows a thin line of its
+  fill colour inside its outline. Depth testing is what lets the border
+  through: the same shape in a `Scene` has none, nor has one with no border.
+  Phase A shows it too (2026-12-24).
 - **GPU geometry generation.** General changing paths still rebuild fills on
   the CPU. Phase B owns moving source evaluation and correct variable topology
   onto the GPU. Nonplanar closed contours are refused by design until B2's

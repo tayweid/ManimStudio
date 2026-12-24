@@ -5,6 +5,29 @@ deleted — with the reasoning, so none of it gets re-litigated by
 accident. The forward roadmap lives in `TODO.md`; the architecture as
 it stands lives in `CLAUDE.md`. Commit messages carry the finer grain.
 
+## A kept frame follows its camera (2026-12-24)
+
+Found the same way, in the frame retained between draws and its caches:
+
+- **An outline at the old camera.** What a `ThreeDScene` adds is depth
+  tested, and a depth-tested outline over its own fill is drawn with a copy
+  of the leaf's uniforms, which says that it lies on the fill. A camera move
+  wrote the shared set and not the copy, so under a pan or an orbit the fill
+  moved and its outline did not, until the shape itself changed.
+  `LeafEntry.follow_camera` writes both. The course's PriceDiscovery showed
+  it: stepping to six of the thirteen pausepoints compared left outlines at
+  the camera of the one before, up to 4,382 pixels of a frame.
+- **A path larger than the budget** is read, drawn and dropped, as Phase A
+  did. The recipe cache dropped it before the draw had asked for it, a
+  KeyError at 200,000 curves as records and 340,000 as rows.
+- **A path with a getter of its own** has its fill read every frame, as its
+  outline was: no revision covers what the getter returns.
+- **A false alarm.** Under `MANIMS_VERIFY_LEDGER=1` a path dimmed on screen,
+  taken off and put back raised `RenderCacheStale` over a winding sign that
+  nothing reads. Its draws are made again instead.
+- The packed rows of a play's two ends go when the play does. They stayed
+  until their ids were used again.
+
 ## A play leaves room for what else happens to its shape (2026-12-24)
 
 Moving Phase A's comparisons into the tests meant reading what every test of

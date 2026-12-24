@@ -626,6 +626,15 @@ class LeafEntry:
         self.frame_scale = frame_scale
         return True
 
+    def follow_camera(self):
+        """Write the shared set, which holds the moved camera, into the
+        uniforms a draw has of its own: a depth-tested stroke over its fill
+        is drawn with a copy of the set that says so (``stroke_on_fill``,
+        prepare_leaf), which no camera change reaches."""
+        for draw in self.leaf.draws:
+            if draw.uniforms is not self.uniforms:
+                draw.uniforms.update(self.uniforms)
+
 
 class UniformSets:
     """The leaves' merged uniforms, one dict per distinct set of a leaf's
@@ -1111,8 +1120,10 @@ class RetainedFrame:
                 # than its budget is drawn and not retained): mesh() makes
                 # it again at every camera, and so does prepare_leaf.
                 return False
-            if moved and not entry.stroke_holds():
-                return False
+            if moved:
+                if not entry.stroke_holds():
+                    return False
+                entry.follow_camera()
         elif kind is NET:
             if compared or moved:
                 # The read itself: the net cache compares the rows with the
@@ -1258,7 +1269,14 @@ class RetainedFrame:
         verdict = self._verdict(sm, entry, text)
         if verdict is None:
             return None
-        if entry.camera_key is not camera_key and not entry.stroke_holds():
+        if entry.camera_key is not camera_key:
+            if not entry.stroke_holds():
+                return None
+            entry.follow_camera()
+        if (entry.source_entry is not None and entry.source_entry.signed
+                and not any(draw.patch_layout[0][2] for draw in entry.leaf.draws if draw.patch_layout is not None)):
+            # Its record carries the winding sign it was given while the
+            # path was opaque; the read of a path dimmed since asks for none.
             return None
         if entry.mesh_entry is not None:
             key = made_under.get(id(entry.uniforms), made_under)
