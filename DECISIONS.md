@@ -25,8 +25,9 @@ Found the same way, in the frame retained between draws and its caches:
 - **A false alarm.** Under `MANIMS_VERIFY_LEDGER=1` a path dimmed on screen,
   taken off and put back raised `RenderCacheStale` over a winding sign that
   nothing reads. Its draws are made again instead.
-- The packed rows of a play's two ends go when the play does. They stayed
-  until their ids were used again.
+- The packed rows of a play's two ends go when the play does, one that
+  another follows at once included. They stayed until their ids were used
+  again.
 
 ## A play leaves room for what else happens to its shape (2026-12-24)
 
@@ -39,7 +40,7 @@ faults in plays, all older than the move.
   not say that the path's box had changed, as the CPU path's `set_points`
   does. A label kept beside a shape as it is drawn stopped at the first place
   it was given, and `get_right()` was still wrong after the play. A `Surface`
-  created on the CPU path had the same fault.
+  and a cloud of points created on the CPU path had the same fault.
 - **A turn that drifts.** On the CPU path `Rotating` puts the start's points
   back and turns them about the box. It did not say that the points had moved,
   so a box read since the last frame was the turned shape's, and turning about
@@ -87,10 +88,13 @@ every kind of play beside Phase A while the package still had it.
   (`gpu_border_geometry.winding_reach`). A shape shares a count only if its
   own keeps one sign, and a group ends before the counts of its members
   could add up to more than 127. A shape the reading gives up on (over 4,096
-  curves, or crossing itself very often) draws alone, which is only slower.
-  On a page of text it costs less than the old test, 144 us a glyph against
-  176. One path wound 128 times over a spot still vanishes there; only a
-  wider count would change that, and no scene has drawn one.
+  curves, or crossing itself so often that the reading would take more than
+  16,384 steps, one an edge in a strip) draws alone, which is only slower.
+  The first limit, 262,144 a pass, let a rose of 629 curves take 80 ms of
+  every frame it moved in; the course's shapes take 828 at most. On a page of
+  text it costs less than the old test, 144 us a glyph against 176. One path
+  wound 128 times over a spot still vanishes there; only a wider count would
+  change that, and no scene has drawn one.
 - **Copies in a play.** Copies of one object that move alike are one GPU
   program, evaluated once, and one each once a lag parts them. The native
   driver bound a copy's border and fill to the records it saw first and kept

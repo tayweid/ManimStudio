@@ -23,6 +23,7 @@ from manimcanvas.mobject.geometry import Annulus, Circle, DashedLine, Dot, Line,
 from manimcanvas.mobject.mobject import Mobject
 from manimcanvas.mobject.svg.text_mobject import Text
 from manimcanvas.mobject.three_dimensions import Cone
+from manimcanvas.mobject.types.point_cloud_mobject import PMobject
 from manimcanvas.mobject.types.vectorized_mobject import VGroup, partial_points
 from manimcanvas.scene.checkpoints import DERIVED_DATA_KEYS
 from manimcanvas.utils import programs
@@ -717,17 +718,20 @@ class PlaysAmongOthers(unittest.TestCase):
                 anim.finish()
                 self.assertAlmostEqual(line.get_right()[0], 3, places=5)
 
-    def test_a_surface_being_drawn_has_the_box_of_what_is_drawn(self):
-        cone = Cone(resolution=(9, 5))
-        anim = ShowCreation(cone)
-        anim.begin()
-        cone.get_bounding_box()
-        for alpha in (.3, .6, 1.0):
-            anim.interpolate(alpha)
-            points = cone.data["point"]
-            np.testing.assert_allclose(cone.get_bounding_box()[[0, 2]], [points.min(axis=0), points.max(axis=0)],
-                                       atol=1e-6)
-        anim.finish()
+    def test_a_surface_or_a_cloud_being_drawn_has_the_box_of_what_is_drawn(self):
+        dots = PMobject()
+        dots.set_points([[x, x * x, 0] for x in np.linspace(-2, 2, 40)])
+        for shape in (Cone(resolution=(9, 5)), dots):
+            with self.subTest(type(shape).__name__):
+                anim = ShowCreation(shape)
+                anim.begin()
+                shape.get_bounding_box()
+                for alpha in (.3, .6, 1.0):
+                    anim.interpolate(alpha)
+                    points = shape.data["point"]
+                    np.testing.assert_allclose(shape.get_bounding_box()[[0, 2]],
+                                               [points.min(axis=0), points.max(axis=0)], atol=1e-6)
+                anim.finish()
 
     def test_a_turn_does_not_drift_when_its_box_is_read(self):
         # A label that follows the shape reads its box after every frame,

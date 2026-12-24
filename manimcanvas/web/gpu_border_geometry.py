@@ -138,9 +138,12 @@ _NO_RGBA = readonly(np.zeros(0, dtype="<f4"))
 
 # Beyond this many curves the count's sign is not looked for and the object
 # draws on its own, as it does where its contours cross so often that
-# looking takes this many steps (an edge in one strip is a step) or passes.
+# looking takes this many steps in all (an edge in one strip is a step) or
+# passes. The course's shapes take under a thousand, and an area under 4,000
+# points of a noisy line 16,000; a line that keeps crossing itself would take
+# a frame's time, in every frame it moves in, and gain one draw.
 MAX_SIGN_TEST_CURVES = 4096
-MAX_SIGN_TEST_STEPS = 1 << 18
+MAX_SIGN_TEST_STEPS = 1 << 14
 MAX_SIGN_TEST_PASSES = 16
 
 # The most the winding counts of objects sharing a stencil count may add up
@@ -245,7 +248,7 @@ def _winding_reach(polygons):
     rise = y[following] - y
     slope = (x[following] - x) / np.where(rise, rise, 1)
     intercept = x - slope * y
-    levels = np.unique(y)
+    levels, steps = np.unique(y), 0
     for _ in range(MAX_SIGN_TEST_PASSES):
         # Every edge once in each strip it crosses (a level one in none):
         # its x at the strip's bottom and top, ordered by its x halfway.
@@ -253,7 +256,8 @@ def _winding_reach(polygons):
         there = here[following]
         spans = np.abs(there - here)
         total = int(spans.sum())
-        if total > MAX_SIGN_TEST_STEPS:
+        steps += total
+        if steps > MAX_SIGN_TEST_STEPS:
             return 0
         edge = np.repeat(np.arange(len(x)), spans)
         strip = np.arange(total) + np.repeat(np.minimum(here, there) - np.cumsum(spans) + spans, spans)

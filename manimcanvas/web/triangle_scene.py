@@ -1327,9 +1327,10 @@ def _generate_mesh(source, tessellator, uniforms, resolution, pixel_tolerance,
                          float(mesh.tolerance), residual, error_hull, error_basis)
 
 
-def _program_rows(cache, mobject):
+def _program_rows(ctx, mobject):
     """A program endpoint's rows, packed once per (mobject, revision)."""
-    key = id(mobject)
+    cache, key = ctx.program_cache, id(mobject)
+    ctx.program_used.add(key)
     held = cache.get(key)
     if held is not None and held[0]() is mobject and held[1] == mobject.revision:
         return held[2]
@@ -1338,10 +1339,11 @@ def _program_rows(cache, mobject):
     return rows
 
 
-def _blend_sources(cache, sm, sources):
+def _blend_sources(ctx, sm, sources):
     """A blend's endpoints based on the blend's own subpaths
     (gpu_program_geometry.blend_sources), made once per pair of arrays."""
-    key = ("blend", id(sm))
+    cache, key = ctx.program_cache, ("blend", id(sm))
+    ctx.program_used.add(key)
     held = cache.get(key)
     if held is not None and held[0]() is sm and all(a is b for a, b in zip(held[1], sources)):
         return held[2]
@@ -1350,10 +1352,11 @@ def _blend_sources(cache, sm, sources):
     return based
 
 
-def _program_recipe(cache, sm, sources):
+def _program_recipe(ctx, sm, sources):
     """The recipe of a program over ``sm``'s rows, summarized once per
     set of source arrays (which are held per endpoint revision)."""
-    key = ("recipe", id(sm))
+    cache, key = ctx.program_cache, ("recipe", id(sm))
+    ctx.program_used.add(key)
     held = cache.get(key)
     if held is not None and held[0]() is sm and len(held[1].sources) == len(sources) and all(
             a is b for a, b in zip(held[1].sources, sources)):
@@ -1368,13 +1371,12 @@ def _program_draws(into, sm, pending, uniforms, depth_suffix, ctx):
     ``into`` (prepare_leaf's), or return False when the program does not
     apply (rows not aligned, or the path needs what a program cannot
     supply), so the caller draws its rows."""
-    cache = ctx.program_cache
-    sources = [_program_rows(cache, endpoint) for endpoint in pending["sources"]]
+    sources = [_program_rows(ctx, endpoint) for endpoint in pending["sources"]]
     if pending["kind"] == "blend":
-        sources = _blend_sources(cache, sm, sources)
+        sources = _blend_sources(ctx, sm, sources)
     # Counts and dtypes only: reading the rows would materialize the program.
     rows, dtype = sm.get_num_points(), sm._data.dtype
-    recipe = _program_recipe(cache, sm, sources)
+    recipe = _program_recipe(ctx, sm, sources)
     if dtype.itemsize // 4 != gpu_program_geometry.ROW_FLOATS or recipe.rows != rows or not recipe.aligned:
         return False
     if (recipe.has_fill and not recipe.uniform_fill) or bool(np.any(uniforms.get("shading", (0, 0, 0)))):
@@ -1440,7 +1442,7 @@ class LeafContext:
     border_cache: BorderRecipeCache | None = None
     net_cache: NetRecipeCache | None = None
     program_cache: dict = field(default_factory=dict)
-    programmed: bool = False  # whether a leaf of this frame is under a program
+    program_used: set = field(default_factory=set)  # the entries of program_cache this frame drew from
     # The CPU border reference's expansions, prepared for the whole frame
     # at once: id(leaf) -> (source, vertices).
     borders: dict = field(default_factory=dict)
@@ -1498,14 +1500,13 @@ def prepare_leaf(sm, uniforms, ctx, into=None):
     mesh_cache, border_cache, net_cache = ctx.mesh_cache, ctx.border_cache, ctx.net_cache
     depth_suffix = "_depth" if sm.depth_test else ""
     pending = getattr(sm, "_program", None) if ctx.programs else None
-    ctx.programmed = ctx.programmed or pending is not None
     if isinstance(sm, (DotCloud, Surface, ImageMobject)):
         pipeline = ("dot" if isinstance(sm, DotCloud) else
                     "image" if isinstance(sm, ImageMobject) else
                     "texsurface" if isinstance(sm, TexturedSurface) else "surface")
         if (pending is not None and pending["kind"] == "blend" and net_cache is not None
                 and pipeline in ("surface", "texsurface") and getattr(sm, "net", False) and sm.has_points()):
-            sources = [_program_rows(ctx.program_cache, endpoint) for endpoint in pending["sources"]]
+            sources = [_program_rows(ctx, endpoint) for endpoint in pending["sources"]]
             entry = net_cache.program_entry(sm, sources,
                                             pixels_per_unit=pixels_per_unit(ctx.camera_uniforms, ctx.resolution),
                                             frame_scale=uniforms["frame_scale"])
@@ -1806,10 +1807,10 @@ def finish_triangle_frame(frame, context, *, coalesce=True, kind=run_kind, combi
     draws across frames), the caches' statistics on the frame. Returns the
     frame."""
     mesh_cache, border_cache, net_cache = context.mesh_cache, context.border_cache, context.net_cache
-    if not context.programmed:
-        # The plays are over, and the endpoints whose rows these are with
-        # them: the next play begins from copies of its own.
-        context.program_cache.clear()
+    # A play's endpoints are copies of its own, so what no program of this
+    # frame drew from belongs to a play that is over.
+    for key in context.program_cache.keys() - context.program_used:
+        del context.program_cache[key]
     if mesh_cache is not None:
         frame.mesh_cache_stats = mesh_cache.finish_frame(context.stats_before)
     if net_cache is not None:

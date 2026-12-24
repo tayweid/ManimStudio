@@ -284,6 +284,27 @@ class PatchFillPreparation(unittest.TestCase):
                 elif found:   # 0 says a lobe the points missed, or a sliver: that object draws alone
                     self.assertTrue(found >= max(high, 1) if low >= 0 else found <= low, (found, low, high))
 
+    def test_the_sign_of_a_count_is_not_looked_for_at_any_price(self):
+        # A line that crosses itself thousands of times takes a pass of many
+        # thousand steps and more passes after it, in every frame it moves in.
+        rng, steps, sort = np.random.default_rng(3), [], np.argsort
+
+        def counted(values, *args, **kwargs):
+            steps.append(len(values))
+            return sort(values, *args, **kwargs)
+        turns = np.linspace(0, 2 * np.pi, 1200, endpoint=False)
+        rose = np.column_stack([part(turns) + .8 * part(31 * turns) for part in (np.cos, np.sin)])
+        walk = np.cumsum(rng.normal(size=(3000, 2)), axis=0)
+        x = np.linspace(-5, 5, 7800)
+        area = np.column_stack([np.sin(3 * x) + rng.normal(scale=.05, size=len(x)), -x])
+        area = np.concatenate([area, [(-2, -5), (-2, 5)]])
+        with patch.object(np, "argsort", counted):
+            for name, contour, alone in (("rose", rose, True), ("walk", walk, True), ("area", area, False)):
+                with self.subTest(name):
+                    steps.clear()
+                    self.assertEqual(_winding_reach([contour]) == 0, alone)
+                    self.assertLessEqual(sum(steps), 1 << 14)
+
     def test_a_group_s_counts_stay_within_the_stencil_s(self):
         # Seven bits hold a group's count: 128 coins of one colour in one
         # pile count to 0, which is nothing. A contour wound twice spends two.

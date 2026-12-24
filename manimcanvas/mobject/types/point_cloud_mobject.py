@@ -103,6 +103,7 @@ class PMobject(Mobject):
         lower_index = int(a * pmobject.get_num_points())
         upper_index = int(b * pmobject.get_num_points())
         self.data = pmobject.data[lower_index:upper_index].copy()
+        self.refresh_bounding_box()
         return self
 
 

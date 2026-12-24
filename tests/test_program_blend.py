@@ -450,29 +450,53 @@ class ProgramPasses(unittest.TestCase):
 
 
 class ProgramRows(unittest.TestCase):
-    def test_a_play_that_is_over_leaves_no_packed_rows(self):
-        packed, pack = [], programs_geometry.pack_rows
+    """The rows a play's programs draw from are packed once for the play, and
+    held no longer than it."""
+
+    def setUp(self):
+        self.packed, pack = [], programs_geometry.pack_rows
 
         def noted(mobject):
             rows = pack(mobject)
-            packed.append(weakref.ref(rows))
+            self.packed.append(weakref.ref(rows))
             return rows
-        square = Square(fill_color=BLUE, fill_opacity=1)
-        scene, cache = build_scene(square), GeometryCache()
-        with patch.dict(os.environ, MANIMS_PROGRAMS="gpu"), patch.object(programs_geometry, "pack_rows", noted):
-            for _ in range(3):
-                move = Transform(square, square.copy().shift([1, 0, 0]))
-                move.begin()
-                for alpha in (.3, .6, 1):
-                    move.interpolate(alpha)
-                    serialize_scene(scene, cache, renderer="triangles")
-                self.assertTrue(any(rows() is not None for rows in packed), "read once for the play")
-                move.finish()
-                del move
-                for _ in range(2):   # the rest it lands on, and one after
-                    serialize_scene(scene, cache, renderer="triangles")
-                gc.collect()
-                self.assertEqual([rows() is None for rows in packed], [True] * len(packed))
+        for patched in (patch.dict(os.environ, MANIMS_PROGRAMS="gpu"),
+                        patch.object(programs_geometry, "pack_rows", noted)):
+            patched.start()
+            self.addCleanup(patched.stop)
+        self.square = Square(fill_color=BLUE, fill_opacity=1)
+        self.scene, self.cache = build_scene(self.square), GeometryCache()
+
+    def draw(self):
+        serialize_scene(self.scene, self.cache, renderer="triangles")
+
+    def held(self):
+        gc.collect()
+        return sum(rows() is not None for rows in self.packed)
+
+    def play(self):
+        """One play of the square; how many packed rows its last frame left."""
+        move = Transform(self.square, self.square.copy().shift([1, 0, 0]))
+        move.begin()
+        for alpha in (.3, .6, 1):
+            move.interpolate(alpha)
+            self.draw()
+        held = self.held()
+        move.finish()
+        return held
+
+    def test_a_play_that_is_over_leaves_no_packed_rows(self):
+        for _ in range(3):
+            self.assertTrue(self.play(), "read once for the play")
+            for _ in range(2):   # the rest it lands on, and one after
+                self.draw()
+            self.assertEqual(self.held(), 0)
+
+    def test_a_play_that_another_follows_at_once_leaves_none_either(self):
+        # No frame between them is without a program.
+        first = self.play()
+        self.assertEqual([self.play() for _ in range(4)], [first] * 4)
+        self.assertEqual(len(self.packed), 5 * 2, "each play packed its two ends once")
 
 
 @unittest.skipUnless(os.environ.get("MANIMS_TEST_GPU") == "1", "GPU image comparison not requested")
