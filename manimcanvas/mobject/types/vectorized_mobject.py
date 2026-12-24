@@ -1088,6 +1088,9 @@ class VMobject(Mobject):
             data["joint_angle"][i4:] = 0
             data["point"] = new_points
         self.record_program("partial", (source,), [a, b], evaluate, defer=defer)
+        # As set_points does on the CPU path: the box is the cut path's,
+        # for whatever is placed by it (next_to, get_right) mid-play.
+        self.refresh_bounding_box()
         return True
 
     def paint_program(self, source: VMobject, stroke_opacity: float, fill_opacity: float, *, defer: bool) -> bool:

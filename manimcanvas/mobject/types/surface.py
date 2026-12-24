@@ -270,6 +270,8 @@ class Surface(Mobject):
             (nu, nv, 3),
             axis=axis
         )
+        # Written through a view, which no box hears of.
+        self.refresh_bounding_box()
         return self
 
     def get_partial_points_array(

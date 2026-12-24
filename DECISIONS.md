@@ -5,6 +5,34 @@ deleted — with the reasoning, so none of it gets re-litigated by
 accident. The forward roadmap lives in `TODO.md`; the architecture as
 it stands lives in `CLAUDE.md`. Commit messages carry the finer grain.
 
+## A play leaves room for what else happens to its shape (2026-12-24)
+
+Moving Phase A's comparisons into the tests meant reading what every test of
+the renderer holds, and running each beside the CPU path. That turned up four
+faults in plays, all older than the move.
+
+- **A box left behind.** A GPU program that draws part of a path
+  (`ShowCreation`, `Uncreate`, `ShowPassingFlash`, a `Write`'s outlines) did
+  not say that the path's box had changed, as the CPU path's `set_points`
+  does. A label kept beside a shape as it is drawn stopped at the first place
+  it was given, and `get_right()` was still wrong after the play. A `Surface`
+  created on the CPU path had the same fault.
+- **A turn that drifts.** On the CPU path `Rotating` puts the start's points
+  back and turns them about the box. It did not say that the points had moved,
+  so a box read since the last frame was the turned shape's, and turning about
+  that walked the shape away. A label placed by the shape was enough, and in
+  Original 2D the drawing itself, which reads boxes.
+- **Another writer.** A program draws from its play's two ends, so it must not
+  stand where something else has written the shape since. `programs.admits`
+  refused that one frame, `stamp` then noted the shape as the animation left
+  it, and the next frame's program hid the write. A member whose rows another
+  writer has written now keeps the CPU path to the end of the play. A change
+  of state alone (depth testing, a uniform) still costs one frame.
+- **The last of a lag.** `get_sub_alpha` rounded the last member's last alpha
+  just short of 1 for some counts, and a finished `Write` of nine letters drew
+  the ninth's outline 9e-16 wide, which is a hairline. At 1 every member has
+  arrived.
+
 ## A stage of the native driver is one compute pass (2026-12-24)
 
 A group of a thousand shapes fading in stopped a render: "4097 outstanding

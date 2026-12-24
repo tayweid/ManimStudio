@@ -50,6 +50,15 @@ interfaces may still change before the first public release.
 - A rendered play may move more than a thousand shapes at once, as a chart of
   a thousand rows fading in does; it stopped the render with "Parent device
   is lost". Plays of many shapes also render faster.
+- A label that follows a shape while `ShowCreation`, `Write` or `Uncreate`
+  draws it stays with the part drawn so far. It stopped at the first place
+  it was given.
+- `Rotating` turns a shape in place while something else is placed by it.
+  The shape drifted away.
+- A change made to a shape in the middle of its play, a colour set by an
+  updater say, lasts. It showed for one frame.
+- `Write` finishes its last letter. For 2, 9 or 18 letters, among others, the
+  last one kept a hairline outline.
 
 ### Scenes and plots
 

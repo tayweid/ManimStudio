@@ -13,8 +13,8 @@ it needs no patch fill; a filled member's animation keeps the CPU path,
 exactly as with programs off. In every mode a program is recorded only
 over rows its own animation left there (``admits``, ``stamp``), so a
 member that another writer changes in the same play keeps the CPU path,
-which composes the two. The play's end is exact in every mode:
-``Transform.finish`` writes the final rows.
+which composes the two, from that write to the play's end. The play's end
+is exact in every mode: ``Transform.finish`` writes the final rows.
 """
 
 from __future__ import annotations
@@ -81,27 +81,41 @@ def admits(mode: str, animation, member, start) -> bool:
     ``stamp``; None before the first note): a program is drawn from its
     sources' rows, so over a member that another writer has changed since,
     a second animation of the mobject in the same play or an updater, it
-    would hide what that writer put there, which the CPU path keeps."""
-    if mode == "off":
+    would hide what that writer put there, which the CPU path keeps. A
+    member whose rows another writer has written stays refused until the
+    next begin (``animation.program_refused``): the CPU path keeps that
+    write for the rest of the play, and the sources never hold it. A
+    change that leaves the rows alone (a depth test, a uniform) drops no
+    program and refuses the one frame."""
+    if mode == "off" or id(member) in animation.program_refused:
         return False
     if mode == "strokes":
         sources = animation.program_sources
         if sources is None or id(start) not in sources:
             return False
-    revisions = animation.program_revisions
-    return revisions is None or revisions.get(id(member)) == member.revision
+    if animation.program_revisions is None:
+        return True
+    revision, program = animation.program_revisions.get(id(member), (None, None))
+    if revision == member.revision:
+        return True
+    if member.has_points() and (program is None or member._program is not program):
+        # The write dropped the program this animation left pending; where
+        # it had left none, nothing says what changed.
+        animation.program_refused.add(id(member))
+    return False
 
 
 def stamp(animation) -> None:
-    """Note the revisions of ``animation``'s family as it leaves them: at
-    the end of the begin of an animation that records programs, and after
-    each of its frames (``Animation.interpolate``), for ``admits`` to
-    compare on the next. Under ``off`` nothing is noted, so nothing is
-    compared or kept."""
+    """Note the revisions of ``animation``'s family, and the programs
+    pending on it, as it leaves them: at the end of the begin of an
+    animation that records programs, and after each of its frames
+    (``Animation.interpolate``), for ``admits`` to compare on the next.
+    Under ``off`` nothing is noted, so nothing is compared or kept."""
     if mode() == "off":
         animation.program_revisions = None
         return
-    animation.program_revisions = {id(member): member.revision for member in animation.mobject.get_family()}
+    animation.program_revisions = {id(member): (member.revision, member._program)
+                                   for member in animation.mobject.get_family()}
 
 
 def begin(*mobjects):

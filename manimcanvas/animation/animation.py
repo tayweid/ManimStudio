@@ -26,11 +26,14 @@ class Animation(object):
     # records GPU programs: the places one may be recorded at under
     # strokes, as programs.begin decided them at its begin (the ids of its
     # starting members; None where no begin decided, which under strokes
-    # admits nothing), and its family's revisions as it last left them
-    # (programs.stamp; None where nothing was noted), which programs.admits
-    # compares so a program never hides another writer's work.
+    # admits nothing), its family's revisions and pending programs as it
+    # last left them (programs.stamp; None where nothing was noted), which
+    # programs.admits compares so a program never hides another writer's
+    # work, and the members whose rows another has written since the begin,
+    # which the CPU path draws until the play ends.
     program_sources: set[int] | None = None
-    program_revisions: dict[int, int] | None = None
+    program_revisions: dict[int, tuple[int, dict | None]] | None = None
+    program_refused: set[int] | frozenset[int] = frozenset()
 
     def __init__(
         self,
@@ -90,6 +93,7 @@ class Animation(object):
         # copy since collected.
         self.program_sources = None
         self.program_revisions = None
+        self.program_refused = set()
         self.starting_mobject = self.create_starting_mobject()
         if self.suspend_mobject_updating:
             self.mobject_was_updating = not self.mobject.updating_suspended
@@ -103,6 +107,7 @@ class Animation(object):
         # state after the play is the same in every MANIMS_PROGRAMS mode.
         for submob in self.mobject.get_family():
             submob.finish_program()
+        self.program_revisions = None
         self.mobject.set_animating_status(False)
         if self.suspend_mobject_updating and self.mobject_was_updating:
             self.mobject.resume_updating()
@@ -206,6 +211,11 @@ class Animation(object):
         value = alpha * full_length
         lower = index * lag_ratio
         raw_sub_alpha = clip((value - lower), 0, 1)
+        if alpha == 1:
+            # Every member has arrived, but for some counts the sum rounds
+            # the last one just short of it: a Write of nine letters left
+            # the ninth its outline, 9e-16 wide and drawn as a hairline.
+            raw_sub_alpha = max(raw_sub_alpha, 1)
         return self.rate_func(raw_sub_alpha)
 
     # Getters and setters

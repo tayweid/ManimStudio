@@ -68,6 +68,12 @@ class Rotating(Animation):
         for sm1, sm2 in pairs:
             for key in sm1.pointlike_data_keys:
                 sm1.data[key][:] = sm2.data[key]
+        if not first:
+            # Written through a view, which no box hears of: a box read
+            # since the last frame (a label placed beside the shape) is the
+            # turned shape's, and turning about it walks the shape away. On
+            # the first frame the box is the mobject's own.
+            self.mobject.refresh_bounding_box(recurse_down=True)
         self.mobject.rotate(
             angle,
             axis=self.axis,
@@ -98,11 +104,6 @@ class Rotating(Animation):
         for sm, start in pairs:
             sm.affine_program(start, rot_matrix_T, about_point, defer=programs.deferred(mode))
         self.mobject.refresh_bounding_box(recurse_down=True)
-        # As VMobject.rotate flags the whole family's normals.
-        for member in self.mobject.get_family():
-            refresh = getattr(member, "refresh_unit_normal", None)
-            if refresh is not None:
-                refresh()
         return True
 
 

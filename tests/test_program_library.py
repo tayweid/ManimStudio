@@ -10,17 +10,19 @@ from unittest.mock import patch
 
 import numpy as np
 
+from manimcanvas.animation.animation import Animation
 from manimcanvas.animation.composition import LaggedStart
 from manimcanvas.animation.creation import DrawBorderThenFill, ShowCreation, Uncreate, Write
 from manimcanvas.animation.fading import FadeIn, FadeOut, FadeTransform, VFadeIn, VFadeOut
 from manimcanvas.animation.indication import ShowPassingFlash
 from manimcanvas.animation.rotation import Rotate, Rotating
 from manimcanvas.animation.transform import Transform
-from manimcanvas.constants import BLUE, DOWN, GREEN, GREY, PINK, RED, RIGHT, UP, YELLOW
+from manimcanvas.constants import BLUE, DOWN, GREEN, GREY, LEFT, ORIGIN, PI, PINK, RED, RIGHT, UP, YELLOW
 from manimcanvas.mobject.functions import FunctionGraph
-from manimcanvas.mobject.geometry import Annulus, Circle, DashedLine, Dot, Line, Square
+from manimcanvas.mobject.geometry import Annulus, Circle, DashedLine, Dot, Line, Polygon, Square
 from manimcanvas.mobject.mobject import Mobject
 from manimcanvas.mobject.svg.text_mobject import Text
+from manimcanvas.mobject.three_dimensions import Cone
 from manimcanvas.mobject.types.vectorized_mobject import VGroup, partial_points
 from manimcanvas.scene.checkpoints import DERIVED_DATA_KEYS
 from manimcanvas.utils import programs
@@ -633,6 +635,136 @@ class LibraryPixels(unittest.TestCase):
         for alpha, frame, expected in zip(SURVEY_ALPHAS, frames, reference):
             diff = np.abs(frame - expected)
             self.assertLessEqual((diff.max(axis=2) > 24).mean(), .005, alpha)
+
+
+class PlaysAmongOthers(unittest.TestCase):
+    """A play whose shape something else reads or writes while it plays: a
+    label placed beside it, a colour set by another mobject's updater. The
+    stack is the default one: a program must read, and end, as the CPU path
+    does with programs off."""
+
+    WRITTEN = {"transform": lambda m: Transform(m, m.copy().shift(UP)), "rotate": lambda m: Rotate(m, angle=1.0),
+               "create": ShowCreation, "fade": VFadeIn}
+
+    @staticmethod
+    def frames(play, mode, between=lambda shape, alpha: None, alphas=(.2, .6, .8, .9, 1.0)):
+        """What each frame draws and leaves: whether it is a program, the
+        shape's rows, and its box; then the shape as the play leaves it."""
+        with patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+            shape = Square(fill_opacity=1, fill_color=BLUE, stroke_color=YELLOW, stroke_width=4)
+            group = VGroup(shape)
+            anim = play(shape)
+            anim.begin()
+            drawn, rows, boxes = [], [], [group.get_bounding_box().tolist()]
+            for alpha in alphas:
+                between(shape, alpha)
+                anim.interpolate(alpha)
+                drawn.append(shape._program is not None)
+                boxes.append([mob.get_bounding_box().tolist() for mob in (shape, group)])
+                rows.append([shape.data[key].tolist() for key in ("point", "stroke_rgba", "stroke_width", "fill_rgba")])
+            anim.finish()
+            return drawn, rows, boxes, _state(shape), shape
+
+    def test_a_write_in_the_middle_of_a_play_stays(self):
+        def redden(shape, alpha):
+            if alpha == .8:
+                shape.set_fill(RED, 1)
+
+        for name, play in self.WRITTEN.items():
+            for mode in ("shadow", "gpu"):
+                with self.subTest(play=name, mode=mode):
+                    _, *off, plain = self.frames(play, "off", redden)
+                    drawn, *seen, shape = self.frames(play, mode, redden)
+                    self.assertEqual(seen, off)
+                    # The programs' sources never hold the write, so from it
+                    # on the frames are the CPU path's.
+                    self.assertEqual(drawn, [True, True, False, False, False])
+                    for mob in (plain, shape):
+                        self.assertGreater(mob.data["fill_rgba"][0, 0], .9, "the red it was given")
+
+    def test_a_change_that_writes_no_row_costs_one_frame(self):
+        # What a ThreeDScene does to a shape it adds, between the begin of
+        # the play that brings it and its first frame.
+        def add(shape, alpha):
+            if alpha == .2:
+                shape.apply_depth_test()
+                shape.set_flat_stroke(False)
+
+        for name, play in self.WRITTEN.items():
+            with self.subTest(play=name):
+                drawn, *seen, _ = self.frames(play, "gpu", add)
+                self.assertEqual(seen, list(self.frames(play, "off", add)[1:-1]))
+                self.assertEqual(drawn, [False, True, True, True, True])
+
+    def test_a_path_being_drawn_has_the_box_of_what_is_drawn(self):
+        plays = dict(self.WRITTEN, uncreate=Uncreate, draw=DrawBorderThenFill,
+                     flash=lambda m: ShowPassingFlash(m, time_width=.5))
+        for name, play in plays.items():
+            off = self.frames(play, "off")
+            for mode in ("shadow", "gpu"):
+                with self.subTest(play=name, mode=mode):
+                    drawn, rows, boxes, state, shape = self.frames(play, mode)
+                    self.assertTrue(any(drawn))
+                    self.assertEqual((boxes, state), (off[2], off[3]))
+        for mode in ("off", "gpu"):
+            with self.subTest(mode=mode), patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+                line = Line(3 * LEFT, 3 * RIGHT)
+                anim = ShowCreation(line, rate_func=lambda t: t)
+                anim.begin()
+                for alpha in (.25, .5, .75, 1):
+                    anim.interpolate(alpha)
+                    self.assertAlmostEqual(line.get_right()[0], -3 + 6 * alpha, places=5)
+                anim.finish()
+                self.assertAlmostEqual(line.get_right()[0], 3, places=5)
+
+    def test_a_surface_being_drawn_has_the_box_of_what_is_drawn(self):
+        cone = Cone(resolution=(9, 5))
+        anim = ShowCreation(cone)
+        anim.begin()
+        cone.get_bounding_box()
+        for alpha in (.3, .6, 1.0):
+            anim.interpolate(alpha)
+            points = cone.data["point"]
+            np.testing.assert_allclose(cone.get_bounding_box()[[0, 2]], [points.min(axis=0), points.max(axis=0)],
+                                       atol=1e-6)
+        anim.finish()
+
+    def test_a_turn_does_not_drift_when_its_box_is_read(self):
+        # A label that follows the shape reads its box after every frame,
+        # and the box it reads is the turned shape's.
+        shapes = {"path": lambda: Polygon([0, 0, 0], [3, 0, 0], [0, 1, 0]), "surface": lambda: Cone(resolution=(9, 5)),
+                  "dashes": lambda: DashedLine(ORIGIN, 2 * RIGHT)}
+        for name, make in shapes.items():
+            left = []
+            for mode in ("off", "gpu"):
+                for read in (False, True):
+                    with patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+                        shape = make()
+                        anim = Rotate(shape, angle=PI, axis=UP)
+                        anim.begin()
+                        for alpha in (.1, .3, .5, .7, .9, 1):
+                            anim.interpolate(alpha)
+                            if read:
+                                shape.get_center()
+                        anim.finish()
+                        # A dashed line's own group has no points and no
+                        # normal, and is flagged for none in either mode.
+                        left.append([(sm.data["point"].tobytes(), getattr(sm, "needs_new_unit_normal", None))
+                                     for sm in shape.get_family()])
+            self.assertEqual(left[1:], left[:1] * 3, name)
+
+    def test_the_last_of_a_lagged_family_arrives(self):
+        for lag_ratio in (0, .01, .05, .1, .2, 1 / 3, 1, 4 / 19):
+            anim = Animation(Mobject(), lag_ratio=lag_ratio, rate_func=lambda t: t)
+            for count in range(1, 60):
+                self.assertEqual({anim.get_sub_alpha(1, index, count) for index in range(count)}, {1}, (lag_ratio, count))
+        for count in (2, 9, 18):   # the last glyph kept its outline, 4e-16 to 2e-15 wide
+            letters = VGroup(*(Square(fill_opacity=1, stroke_width=0) for _ in range(count)))
+            anim = Write(letters)
+            anim.begin()
+            anim.interpolate(.5)
+            anim.finish()
+            self.assertEqual([float(letter.data["stroke_width"].max()) for letter in letters], [0] * count)
 
 
 if __name__ == "__main__":
