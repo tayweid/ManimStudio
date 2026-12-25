@@ -12,7 +12,7 @@ from manimcanvas import (
     BLUE, DOWN, GREEN, LEFT, ORIGIN, OUT, PI, RED, RIGHT, TAU, UP, Animation,
     AnimationGroup, Annulus, ApplyMethod, Arrow, Axes, Circle, DecimalNumber,
     Dot, DotCloud, FadeIn, FadeOut, FlickerIn, Group, GrowFromCenter,
-    PhaseFlow, Polygon, ReplacementTransform, Rotate, Rotating, Scene,
+    PhaseFlow, Polygon, ReplacementTransform, Restore, Rotate, Rotating, Scene,
     ShowCreation, ShowCreationThenFadeOut, ShowIncreasingSubsets,
     ShowSubmobjectsOneByOne, Sphere, Square, Succession, Swap, Text,
     ThreeDScene, Transform, TransformMatchingShapes, Triangle, TurnInsideOut,
@@ -853,6 +853,33 @@ class DepthOfAShapeDrawnAgain(unittest.TestCase):
                               lambda scene, shape: scene.play(Transform(shape, VGroup(Circle(), Dot(), Square())))),
         "a word": (lambda: Text("ab"), lambda scene, shape: scene.play(Transform(shape, Text("abcd")))),
     }
+
+    def test_a_label_beside_a_solid_has_the_depth_test_it_was_given(self):
+        """A solid has one of its own. The label got it from the ball as their group
+        landed, and was gone behind the ball."""
+        pair = lambda text: Group(Sphere(radius=1.2, resolution=(9, 9)), Text(text))
+        off = lambda group: group[1].deactivate_depth_test()
+        changes = {
+            "a morph": lambda group, new: [Transform(group, new("longer")), Transform(group, new("a")), group.animate.become(new("abc"))],
+            "a return": lambda group, new: [group.save_state().animate.become(new("longer")), Restore(group)],
+        }
+        for (name, change), (kind, told, expected) in itertools.product(changes.items(), (
+                (Scene, None, False), (ThreeDScene, None, True), (ThreeDScene, off, False))):
+            with self.subTest(name, scene=kind.__name__, told_not_to=told is off):
+                group, scene = pair("ab"), still_scene(kind=kind)
+                scene.add(group)
+                if told:
+                    told(group)
+                for play in change(group, pair):
+                    scene.play(play)
+                    self.assertEqual({shape.depth_test for shape in group[1].family_members_with_points()}, {expected})
+                    self.assertTrue(group[0].depth_test)
+        # And one that is redrawn as a label that was told so
+        scene = still_scene(kind=ThreeDScene)
+        label = always_redraw(lambda: Text("abc"[:1 + int(2 * scene.time)]).deactivate_depth_test())
+        scene.add(label)
+        scene.play(Wait(1))
+        self.assertEqual({shape.depth_test for shape in label.family_members_with_points()}, {False})
 
     def test_it_keeps_its_depth_test(self):
         for name, (make, change) in self.CHANGES.items():

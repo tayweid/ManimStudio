@@ -356,6 +356,8 @@ class VGroup3D(VGroup):
         self.set_joint_type(joint_type)
         if depth_test:
             self.apply_depth_test()
+            for mob in self.get_family():
+                mob._told_depth = None   # it is so by its kind
 
 
 class VCube(VGroup3D):

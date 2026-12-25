@@ -142,6 +142,7 @@ class Mobject(object):
 
         if self.depth_test:
             self.apply_depth_test()
+            self._told_depth = None
         if is_fixed_in_frame:
             self.fix_in_frame()
 
@@ -1026,15 +1027,21 @@ class Mobject(object):
             and all(sm1._pairs_with(sm2) for sm1, sm2 in zip(self.submobjects, mobject.submobjects))
         )
 
+    # What apply_depth_test (a ThreeDScene calls it) or deactivate_depth_test said last. None if neither
+    # did: a solid has a depth test of its own, and a flat shape has none.
+    _told_depth: bool | None = None
+
     def _match_drawing(self, mobject: Mobject) -> None:
         """Draw the rows as the other's are, unless it is a group with none:
         its flags say nothing, and these would draw the shape it was wrong
-        when that returns. A depth test stays: a ThreeDScene gave it to the
-        shape it was told to add, and what that is redrawn as knows of none."""
+        when that returns. A depth test that it was told to have stays: what it
+        is redrawn as was not added to the ThreeDScene, and knows of none."""
         if mobject.has_points():
             self.shader_folder = mobject.shader_folder
             self.texture_paths = mobject.texture_paths
-            self.depth_test = self.depth_test or mobject.depth_test
+            if mobject._told_depth is not None:
+                self._told_depth = mobject._told_depth
+            self.depth_test = mobject.depth_test or bool(self._told_depth)
             self.render_primitive = mobject.render_primitive
 
     def looks_identical(self, mobject: Mobject) -> bool:
@@ -2457,14 +2464,14 @@ class Mobject(object):
     @affects_shader_info_id
     def apply_depth_test(self, recurse: bool = True) -> Self:
         for mob in self.get_family(recurse):
-            mob.depth_test = True
+            mob.depth_test = mob._told_depth = True
             mob.note_changed_state()
         return self
 
     @affects_shader_info_id
     def deactivate_depth_test(self, recurse: bool = True) -> Self:
         for mob in self.get_family(recurse):
-            mob.depth_test = False
+            mob.depth_test = mob._told_depth = False
             mob.note_changed_state()
         return self
 

@@ -26,11 +26,13 @@ what they had named as still wrong put right.
   and a play that was skipped turned it by 0.2 however long it was. The four
   scenes of the course that use it (`Part_B/Bx_Market_Animation`) ask for 0.08, 0.1
   and 1, which are rates by the second, and are not shown to anyone yet.
-- **A shape keeps a depth test it has.** `ThreeDScene.add` gives it one, and what
-  it is redrawn as was never added. So `become` takes a depth test on and never
-  off, and members that come from a target or a new number get their shape's.
-  `deactivate_depth_test` takes it off. In the course one play shows it: in B4 a
-  number was drawn over the bars that hid the word beside it.
+- **A shape keeps the depth test it was told to have.** `ThreeDScene.add` gives
+  it one, and what it is redrawn as was never added. So a shape remembers what
+  `apply_depth_test` or `deactivate_depth_test` said last (`_told_depth`), and
+  members that come from a target or a new number get their shape's. A solid has
+  a depth test by its kind and tells nobody: a label beside a ball had got one
+  from it in a flat scene, and was gone behind the ball. In the course one play
+  shows it: in B4 a number was drawn over the bars that hid the word beside it.
 - **An edit outside `construct()` starts from the new class**, with the clock,
   the camera and the random numbers as at launch and `setup()` run again
   (`_start_over`). Only the module's names were new: `self` was still of the old
