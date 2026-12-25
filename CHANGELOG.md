@@ -84,6 +84,13 @@ interfaces may still change before the first public release.
   the middle.
 - `Rotating` turns a shape in place while something else is placed by it.
   The shape drifted away.
+- A 3D surface can become a shape made of several, as a `Cube` is, or a flat
+  3D one, and back: `Transform(Sphere(), Cube())`, `Transform(Circle3D(),
+  Sphere())`, 3D `Text`, with `become`, `restore` and `Restore` too. One
+  shrinks away while the other grows. A cube and a sphere stopped the scene; a
+  disc and a sphere showed a sliver, or nothing, until the play landed. A
+  `Circle3D` that becomes one of another resolution is whole on the way; part
+  of it was missing.
 - A 3D surface can become one of another size, by `Transform(Sphere(),
   Cylinder())`, `become`, `restore` or `Restore`, textured surfaces and
   surfaces inside a group included. It stopped the scene with "a surface's

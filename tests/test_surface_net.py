@@ -14,14 +14,16 @@ from PIL import Image
 from manimcanvas.animation.creation import ShowCreation
 from manimcanvas.animation.fading import FadeIn
 from manimcanvas.animation.transform import Restore, Transform
-from manimcanvas.constants import RED, RIGHT
+from manimcanvas.constants import BLUE, PI, RED, RIGHT
 from manimcanvas.mobject.mobject import Group
 from manimcanvas.mobject.mobject_update_utils import always_redraw
-from manimcanvas.mobject.three_dimensions import Cone, Cylinder, Sphere, Square3D, SurfaceMesh, Torus
-from manimcanvas.mobject.types.surface import ParametricSurface, Surface, TexturedSurface
+from manimcanvas.mobject.three_dimensions import (
+    Cone, Cube, Cylinder, Sphere, Square3D, SurfaceMesh, Torus)
+from manimcanvas.mobject.types.surface import ParametricSurface, SGroup, Surface, TexturedSurface
 from manimcanvas.mobject.types.vectorized_mobject import VMobject
-from manimcanvas.mobject.types.vmobject_3d import Circle3D, VMobject3D
+from manimcanvas.mobject.types.vmobject_3d import Circle3D, Text, VMobject3D
 from manimcanvas.utils import bezier_net
+from manimcanvas.utils.rate_functions import there_and_back
 from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
 from tests.renderer_fixtures import build_scene
 
@@ -143,6 +145,23 @@ UNLIKE_SIZES = {
     "a net and a mesh": lambda: (Sphere(resolution=(9, 9)), Circle3D(color=RED)),
     "two meshes": lambda: (Circle3D(resolution=20), Circle3D(resolution=90, radius=2, color=RED)),
 }
+# Two with no rows to match: on the way from either to the other, one shrinks
+# to the other's centre and the other grows out of its.
+UNLIKE_SHAPES = {
+    # One has members, the other none.
+    "sphere and cube": lambda: (Sphere(), Cube(color=RED)),
+    "sphere and a group in a group": lambda: (
+        Sphere(resolution=(9, 9)), SGroup(Cube(color=RED).shift(RIGHT), Circle3D(color=RED))),
+    # A net and an explicit mesh, of more rows and of fewer.
+    "sphere and disc": lambda: (Sphere(color=RED), Circle3D(radius=1.5)),
+    "coarse sphere and disc": lambda: (Sphere(resolution=(9, 5)), Circle3D(radius=1.5, color=RED)),
+    "cube and disc": lambda: (Cube(), Circle3D(color=RED).shift(RIGHT)),
+    # Two meshes: other holes, and outlines that run opposite ways round.
+    "two letters": lambda: (Text("A", font_size=200), Text("S", font_size=200, color=RED)),
+    "disc and its other side": lambda: (Circle3D(), Circle3D(resolution=90, radius=2, color=RED).rotate(PI, RIGHT)),
+    "in a group": lambda: (Group(Sphere(resolution=(21, 11), shading=(0, 0, 1)), Group(Circle3D())).set_color(BLUE),
+                           Group(Cube(), Group(Sphere(resolution=(9, 9)).shift(RIGHT))).set_color(RED)),
+}
 SURFACE_SWITCHES = [dict(MANIMS_SURFACE=surface, MANIMS_PROGRAMS=programs)
                     for surface in ("nets", "grids") for programs in ("off", "gpu")]
 
@@ -158,6 +177,16 @@ def play(animation):
     animation.finish()
     serialize_scene(scene, wire)
     return animation.mobject
+
+
+def corners(mobject, field):
+    """Of every triangle that is drawn of it."""
+    return np.concatenate([surface.get_shader_data()[field] for surface in mobject.family_members_with_points()])
+
+
+def area(mobject):
+    a, b, c = corners(mobject, "point").astype(float).reshape(-1, 3, 3).swapaxes(0, 1)
+    return np.linalg.norm(np.cross(b - a, c - a), axis=1).sum() / 2
 
 
 def saved_and_changed(state, other):
@@ -184,32 +213,37 @@ class SizeGoesWithTheRows(unittest.TestCase):
     next frame."""
 
     def drawn(self, *mobjects):
-        """What the message for a scene of ``mobjects`` draws: each batch's
-        pipeline, uniforms and textures, and the shape and numbers of its
-        nets' control points or of its grid's vertices."""
+        """What the message for a scene of ``mobjects`` draws: the control
+        points of its nets, or the corners of its grids' triangles, joined
+        while the pipeline, uniforms, textures and shape are one. Not what is
+        all at one point, as the faces are of a cube that became a sphere."""
         header, payload = parse_geometry_message(serialize_scene(build_scene(*mobjects), GeometryCache()))
-        batches = []
+        drawn = []
         for batch in header["batches"]:
             nets = batch.get("net", [])
             nets = nets if isinstance(nets, list) else [nets]
             parts = [((net["nu"], net["nv"], net["channels"]), header["net_data"][net["hash"]]) for net in nets]
-            parts = parts or [(batch["count"], dict(offset=batch["offset"], nbytes=batch["num_verts"] * batch["stride"]))]
-            batches.append((batch["pipeline"], batch["uniforms"], batch.get("textures"),
-                            [(shape, np.frombuffer(payload, "<f4", data["nbytes"] // 4, data["offset"]))
-                             for shape, data in parts]))
-        return batches
+            parts = parts or [((3, 1, batch["stride"] // 4),
+                               dict(offset=batch["offset"], nbytes=batch["num_verts"] * batch["stride"]))]
+            for (nu, nv, fields), data in parts:
+                rows = np.frombuffer(payload, "<f4", data["nbytes"] // 4, data["offset"]).reshape(-1, nu * nv, fields)
+                rows = rows[np.ptp(rows[..., :3], axis=1).any(axis=1)]
+                look = batch["pipeline"], batch["uniforms"], batch.get("textures"), (nu, nv, fields)
+                if drawn and drawn[-1][0] == look:
+                    drawn[-1][1].append(rows)
+                elif len(rows):
+                    drawn.append((look, [rows]))
+        return [(look, np.concatenate(rows)) for look, rows in drawn]
 
     def assert_draws_as(self, landed, target):
         landed, target = self.drawn(landed), self.drawn(target)
-        self.assertEqual([batch[:3] for batch in landed], [batch[:3] for batch in target])
-        for (*_, ours), (*_, theirs) in zip(landed, target):
-            self.assertEqual([shape for shape, _ in ours], [shape for shape, _ in theirs])
-            for (_, mine), (_, wanted) in zip(ours, theirs):
-                # Numbers, not bytes: a blend at its end can turn -0 to 0.
-                np.testing.assert_array_equal(mine, wanted)
+        self.assertEqual([look for look, _ in landed], [look for look, _ in target])
+        for (_, mine), (_, wanted) in zip(landed, target):
+            # Numbers, not bytes: a blend at its end can turn -0 to 0.
+            np.testing.assert_array_equal(mine, wanted)
 
     def test_a_surface_made_into_another_draws_as_it(self):
-        for name, pair in UNLIKE_SIZES.items():
+        for name, pair in {**UNLIKE_SIZES, **UNLIKE_SHAPES}.items():
             pair = pair()
             for (first, second), (way, take_over), switches in itertools.product(
                     (pair, pair[::-1]), TAKING_OVER.items(), SURFACE_SWITCHES):
@@ -221,7 +255,7 @@ class SizeGoesWithTheRows(unittest.TestCase):
 
     def test_one_surface_is_made_into_others_in_turn(self):
         shapes = [Cylinder(resolution=(21, 5)), Torus(resolution=(21, 21)), Circle3D(), Sphere(resolution=(21, 11)),
-                  Cone(resolution=(5, 21))]
+                  Cube(), Cone(resolution=(5, 21))]
         for switches in SURFACE_SWITCHES:
             for way in ("Transform", "become"):
                 surface = Sphere(resolution=(9, 5))
@@ -230,6 +264,65 @@ class SizeGoesWithTheRows(unittest.TestCase):
                         TAKING_OVER[way](surface, shape)
                         self.assert_draws_as(surface, shape)
                         self.assert_draws_as(surface.copy(), shape)
+
+    def test_unlike_shapes_are_themselves_all_the_way(self):
+        """The first frame draws as the one and the last as the other. Half
+        way there are both, whole, at half their size, in one place and one
+        colour: a net read at a mesh's rows left a sliver of either, or
+        nothing."""
+        for name, pair in UNLIKE_SHAPES.items():
+            pair = pair()
+            for (first, second), switches in itertools.product((pair, pair[::-1]), SURFACE_SWITCHES):
+                with self.subTest(name, first=str(first), **switches), patch.dict(os.environ, switches):
+                    animation = Transform(first.copy(), second)
+                    animation.begin()
+                    for alpha, expected in ((0, first), (1, second)):
+                        animation.interpolate(alpha)
+                        self.assert_draws_as(animation.mobject.copy(), expected)
+                    animation.interpolate(.5)
+                    both = animation.mobject
+                    self.assertAlmostEqual(area(both) / (area(first) + area(second)), 1 / 4, places=4)
+                    for middle, one, other in (
+                            (both.get_center(), first.get_center(), second.get_center()),
+                            (corners(both, "rgba"), corners(first, "rgba")[0], corners(second, "rgba")[0])):
+                        self.assertLess(np.abs(middle - (one + other) / 2).max(), .02)
+
+    def test_a_disc_becomes_a_finer_one_whole(self):
+        # At the other's triangles from the first frame on. At its own twenty
+        # corners' it was the part of the finer one those reach.
+        pair = Circle3D(resolution=20), Circle3D(resolution=90, radius=2)
+        for (first, second), switches in itertools.product((pair, pair[::-1]), SURFACE_SWITCHES):
+            with self.subTest(first=str(first), **switches), patch.dict(os.environ, switches):
+                animation = Transform(first.copy(), second)
+                animation.begin()
+                for alpha in (0, .25, .5, .75, 1):
+                    animation.interpolate(alpha)
+                    width = np.interp(animation.rate_func(alpha), (0, 1), (first.get_width(), second.get_width()))
+                    self.assertAlmostEqual(area(animation.mobject) / (PI * width**2 / 4), 1, delta=.03)
+
+    def test_a_shape_that_kept_anothers_members_still_plays(self):
+        # become() does not take a cube's faces off the sphere it makes.
+        for switches in SURFACE_SWITCHES:
+            with self.subTest(**switches), patch.dict(os.environ, switches):
+                sphere = Cube().become(Sphere(resolution=(9, 5)))
+                self.assertEqual(len(sphere.submobjects), 6)
+                for animate in (ShowCreation, FadeIn, lambda mob: Transform(mob, Cube(), rate_func=there_and_back)):
+                    self.assert_draws_as(play(animate(sphere)), Sphere(resolution=(9, 5)))
+
+    def test_an_updater_of_the_target_moves_it_once(self):
+        # The target's rows are a member of their own there, a copy of it.
+        def drift(mob, dt):
+            mob.shift(dt * RIGHT)
+
+        animation = Transform(Circle3D(), Sphere(resolution=(9, 5)).add_updater(drift))
+        animation.begin()
+        animation.update_mobjects(1)
+        animation.interpolate(1)
+        self.assert_draws_as(animation.mobject.copy(), Sphere(resolution=(9, 5)).shift(RIGHT))
+        # Nor does a face made for another shape take one: become() leaves them.
+        target = Cube()
+        target[0].add_updater(drift)
+        self.assertFalse(Sphere().become(target).has_updaters())
 
     def test_the_size_is_a_copy(self):
         # Sorting a surface's faces reorders its triangles in place.
@@ -916,6 +1009,34 @@ class NetEvaluationOnTheGpu(unittest.TestCase):
             for driver in drivers.values():
                 driver.close()
 
+    def test_a_morph_between_unlike_shapes_has_their_pictures(self):
+        """The first frame is the one's own and the last the other's, lit as
+        they are, and half way there is no less to see than of either at
+        half its size."""
+        def pictures(mobject, step=lambda alpha: None, alphas=(0,)):
+            scene, wire = build_scene(mobject, resolution=(480, 270), samples=4), GeometryCache()
+            for alpha in alphas:
+                step(alpha)
+                header, payload = parse_geometry_message(serialize_scene(scene, wire))
+                yield np.asarray(self.driver.render(header, payload), dtype=int)
+
+        def seen(picture):
+            return (np.abs(picture - picture[0, 0]).max(axis=2) > 24).sum()
+
+        for (name, pair), switches in itertools.product(UNLIKE_SHAPES.items(), SURFACE_SWITCHES):
+            pair = pair()
+            with patch.dict(os.environ, switches):
+                own = [next(pictures(shape)) for shape in pair]
+                for way in (1, -1):
+                    with self.subTest(name, first=str(pair[::way][0]), **switches):
+                        first, second = pair[::way]
+                        animation = Transform(first.copy(), second)
+                        animation.begin()
+                        start, middle, end = pictures(animation.mobject, animation.interpolate, (0, .5, 1))
+                        for frame, wanted in zip((start, end), own[::way]):
+                            self.assertLessEqual(np.abs(frame - wanted).max(), 1)
+                        self.assertGreater(seen(middle), max(map(seen, own)) / 4.5)
+
     def test_a_surface_made_into_another_has_its_picture(self):
         """Every way and both ways round (SizeGoesWithTheRows), the frame
         after is the second surface's own, to a level of a channel."""
@@ -924,7 +1045,8 @@ class NetEvaluationOnTheGpu(unittest.TestCase):
                 build_scene(mobject, resolution=(480, 270), samples=4), GeometryCache()))
             return np.asarray(self.driver.render(header, payload), dtype=int)
 
-        for (name, pair), switches in itertools.product(UNLIKE_SIZES.items(), SURFACE_SWITCHES[::2]):
+        for (name, pair), switches in itertools.product(
+                {**UNLIKE_SIZES, **UNLIKE_SHAPES}.items(), SURFACE_SWITCHES[::2]):
             pair = pair()
             with patch.dict(os.environ, switches):
                 pictures = [picture(surface) for surface in pair]

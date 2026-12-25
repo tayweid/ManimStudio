@@ -12,6 +12,7 @@ from manimcanvas.utils.bezier import interpolate
 from manimcanvas.utils.bezier import inverse_interpolate
 from manimcanvas.utils.images import get_full_raster_image_path
 from manimcanvas.utils.iterables import listify
+from manimcanvas.utils.iterables import resize_preserving_order
 from manimcanvas.utils.iterables import resize_with_interpolation
 from manimcanvas.utils.simple_functions import clip
 from manimcanvas.utils.space_ops import normalize_along_axis
@@ -246,20 +247,67 @@ class Surface(Mobject):
         nu, nv = self.resolution
         return bezier_net.evaluate_at(self.get_points().reshape(nu, nv, self.dim), alpha1, alpha2)
 
+    def align_family(self, mobject: Mobject) -> Self:
+        """A member that only one of two surfaces has, as a cube has faces
+        and a sphere none, grows out of the other's centre."""
+        if isinstance(mobject, Surface):
+            for mob, other in ((self, mobject), (mobject, self)):
+                if other.submobjects and not mob.submobjects:
+                    mob.add(*(_shrunk(member, mob) for member in other.submobjects))
+        return super().align_family(mobject)
+
     def align_points(self, mobject: Mobject) -> Self:
         """Two nets are aligned by exact subdivision until their patch
-        counts agree, as curves are; neither surface moves. Anything else
-        falls back to resizing by index."""
-        if (isinstance(mobject, Surface) and self.net and mobject.net
-                and self.has_points() and mobject.has_points()
-                and self.data.dtype == mobject.data.dtype):
-            if self.resolution != mobject.resolution:
-                mine, theirs = bezier_net.align(self.get_net(), mobject.get_net())
-                for mob, net in ((self, mine), (mobject, theirs)):
-                    mob._set_net(net)
-                    mob.note_changed_data()
+        counts agree, as curves are, and two meshes by the finer one's
+        triangles where they fit the other; neither surface moves. The rows
+        of any other two have nothing to do with each other: one surface
+        shrinks to the other's centre while the other grows out of its."""
+        if not isinstance(mobject, Surface) or self.data.dtype != mobject.data.dtype:
+            return super().align_points(mobject)
+        if self._has_size_of(mobject):
             return self
-        return super().align_points(mobject)
+        if not self.has_points():
+            self._take_shrunk(mobject)
+        elif not mobject.has_points():
+            mobject._take_shrunk(self)
+        elif self.net and mobject.net:
+            mine, theirs = bezier_net.align(self.get_net(), mobject.get_net())
+            for mob, net in ((self, mine), (mobject, theirs)):
+                mob._set_net(net)
+                mob.note_changed_data()
+        elif self.net or mobject.net or not self._fit_triangles(mobject):
+            grown = mobject.copy().clear_updaters().set_submobjects([])
+            self.add(_shrunk(grown, self))
+            mobject._take_shrunk(self)
+            mobject.add(grown)
+        return self
+
+    def _take_shrunk(self, surface: Surface) -> None:
+        shrunk = _shrunk(surface, self)
+        self.match_data(shrunk)
+        self.set_uniforms(shrunk.uniforms)
+
+    def _fit_triangles(self, mesh: Surface) -> bool:
+        """Read the coarser of two meshes at the finer one's triangles, its
+        rows repeated to as many. Not where they cover another shape than its
+        own did, as from one letter to another, nor where less is seen half
+        way than of the two at half their size, as between outlines that run
+        opposite ways round."""
+        def area(points, triangles):
+            a, b, c = points[triangles].astype(float).reshape(-1, 3, 3).swapaxes(0, 1)
+            return np.linalg.norm(cross(b - a, c - a), axis=1).sum()
+
+        coarse, fine = sorted((self, mesh), key=Mobject.get_num_points)
+        rows = resize_preserving_order(coarse.data, len(fine.data))
+        ends = rows['point'], fine.data['point']
+        first, last, half_way = (area(points, fine.triangle_indices) for points in (*ends, sum(ends) / 2))
+        if (not np.isclose(first, area(coarse.data['point'], coarse.triangle_indices), rtol=1e-3)
+                or half_way < (first + last) / 4):
+            return False
+        coarse.set_data(rows)
+        coarse._take_size(fine)
+        coarse.note_changed_data()
+        return True
 
     def apply_points_function(self, *args, **kwargs) -> Self:
         super().apply_points_function(*args, **kwargs)
@@ -384,6 +432,16 @@ class Surface(Mobject):
         if not self.net:
             return super().get_shader_data()
         return self.get_grid_data()[self.get_triangle_indices()]
+
+
+def _shrunk(mobject: Mobject, place: Mobject) -> Mobject:
+    """A copy with every point at ``place``'s centre, in ``place``'s colour."""
+    center, drawn = place.get_center(), place.family_members_with_points()
+    copy = mobject.copy().clear_updaters()
+    copy.apply_points_function(lambda points: np.broadcast_to(center, points.shape), about_edge=None)
+    if drawn and "rgba" in drawn[0].data.dtype.names:
+        copy.set_color(drawn[0].get_color())
+    return copy
 
 
 class ParametricSurface(Surface):
