@@ -49,6 +49,9 @@ what they had named as still wrong put right.
   so no normal, and a ball that swells was lit up to 43° off. The function is
   now asked at the points of the surface, not at a net's control points, which
   lie beside it. The point off the surface only says which side the normal is on.
+- **A mesh is revealed along its longest side**, each triangle cut where the
+  edge of the reveal crosses it. A net is revealed row by row, and the
+  triangles of a mesh are in no order that could be followed.
 
 ## The watcher looks away while uv works (2026-12-25)
 

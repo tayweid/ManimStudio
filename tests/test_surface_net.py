@@ -659,6 +659,45 @@ GROUPS = {
 }
 
 
+class RevealOfAMesh(unittest.TestCase):
+    """A net is revealed row by row. The triangles of an explicit mesh are in
+    no order, so the shape comes along its longest side."""
+
+    def test_part_of_it_is_cut_at_both_ends(self):
+        disc = Circle3D()
+        x = disc.get_points()[:, 0]
+        disc.data["rgba"][:, 0] = (x + 1) / 2
+        whole = disc.copy()
+        covered = lambda x: (x * math.sqrt(1 - x * x) + math.asin(x)) / PI   # of a disc, up to there
+        for start, end in ((0, 0), (0, .25), (0, .5), (.25, .5), (.4, .6), (0, .9)):
+            with self.subTest(start=start, end=end):
+                disc.pointwise_become_partial(whole, start, end)
+                self.assertAlmostEqual(area(disc) / area(whole), covered(2 * end - 1) - covered(2 * start - 1), delta=.003)
+                x = corners(disc, "point")[:, 0]
+                self.assertGreater(x.min(), 2 * start - 1 - .02)
+                self.assertLess(x.max(), 2 * end - 1 + .02)
+                np.testing.assert_allclose(corners(disc, "rgba")[:, 0], (x + 1) / 2, atol=1e-6)
+        disc.pointwise_become_partial(whole, 0, 1)
+        self.assertEqual(disc.data.tobytes(), whole.data.tobytes())
+        np.testing.assert_array_equal(disc.get_triangle_indices(), whole.get_triangle_indices())
+
+    def test_between_two_letters_it_still_has_a_place(self):
+        text = Text("R a g")
+        whole, (left, _, right) = text.copy(), text.get_bounding_box()
+        for start in np.linspace(0, .97, 30):
+            text.pointwise_become_partial(whole, start, start + .01)
+            self.assertTrue(np.all((text.get_center() > left - .01) & (text.get_center() < right + .01)))
+
+    def test_in_plays(self):
+        for name, build in (("a disc", Circle3D), ("text", lambda: Text("Rag")), ("a group", lambda: Group(Sphere(), Circle3D()))):
+            with self.subTest(name):
+                shape = build()
+                before = [part.data.tobytes() for part in shape.get_family()]
+                play(ShowCreation(shape))
+                self.assertEqual([part.data.tobytes() for part in shape.get_family()], before)
+                self.assertAlmostEqual(area(play(ShowCreation(shape, rate_func=lambda alpha: 1 - alpha))), 0)
+
+
 class GroupsAndShapes(unittest.TestCase):
     """A plain Group has no rows, nor could it hold a shape's: a Transform
     between the two stopped the scene, and become() raised. The shape is a

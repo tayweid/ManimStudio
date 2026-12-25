@@ -155,6 +155,9 @@ interfaces may still change before the first public release.
 - A 3D surface that is bent by a function goes exactly where the function puts
   it, and is lit by the shape it takes: by `apply_function`,
   `apply_complex_function` or a `Homotopy`. A plane bent into waves was white.
+- `Create`, `Write`, `Uncreate` and `ShowPassingFlash` work on `Circle3D`, 3D
+  `Text` and other flat 3D shapes, which come along their longest side. They
+  stopped the scene.
 - `Circle3D`, 3D `Text` and other flat 3D shapes are lit evenly, as a `Disk3D`
   is. One side was darker than the other.
 - A surface whose function goes no further than its range draws, as a dome

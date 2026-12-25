@@ -459,7 +459,14 @@ class Surface(Mobject):
         assert isinstance(smobject, Surface)
         if axis is None:
             axis = self.prefered_creation_axis
-        if a <= 0 and b >= 1:
+        whole = a <= 0 and b >= 1
+        if not smobject.net and not (whole and self._has_size_of(smobject)):
+            self.match_data(smobject)
+            if not whole and self.has_points():
+                self._cut_to_band(a, b)
+                self.refresh_bounding_box()
+            return self
+        if whole:
             self.match_points(smobject)
             return self
         if not self._has_size_of(smobject):
@@ -475,6 +482,36 @@ class Surface(Mobject):
         # Written through a view, which no box hears of.
         self.refresh_bounding_box()
         return self
+
+    def _cut_to_band(self, a: float, b: float) -> None:
+        """Keep the part of a mesh from ``a`` to ``b`` of the way along its
+        longest side: the triangles have no order of their own to come in."""
+        corners = self.triangle_indices.reshape(-1, 3)
+        points = self.data['point'].astype(float)
+        # A hair off that side, so that a face straight across has its turn too.
+        ways = points @ np.roll([1, 1e-2, 3e-3], np.ptp(points, axis=0).argmax())
+        corners = np.take_along_axis(corners, ways[corners].argsort(axis=1), axis=1)
+        start, end = interpolate(ways.min(), ways.max(), np.array([a, b]))
+        outside = np.maximum(start - ways[corners[:, 2]], ways[corners[:, 0]] - end)
+        corners = corners[outside <= max(0, outside.min())]   # the nearest, between two letters
+        low, middle, high = ways[corners].T
+        one, two, three = self.data.view(np.float32).reshape(len(points), -1).astype(float)[corners].swapaxes(0, 1)
+
+        def share(way, low, high):
+            part = np.divide(way - low, high - low, out=np.zeros(len(way)), where=high > low)
+            return np.clip(part, 0, 1)[:, np.newaxis]
+
+        # Three lines across each triangle, at its corners or at the band's
+        # ends, each from its long edge to the other two: a strip of four.
+        strips = np.empty((len(corners), 6, one.shape[1]))
+        for line, way in enumerate(np.clip((low, middle, high), start, end)):
+            past = np.where((way < middle)[:, np.newaxis], share(way, low, middle), 1)
+            strips[:, 2 * line] = one + (three - one) * share(way, low, high)
+            strips[:, 2 * line + 1] = one + (two - one) * past + (three - two) * share(way, middle, high)
+        self.resize_points(6 * len(corners))
+        self.data.view(np.float32).reshape(len(self.data), -1)[:] = strips.reshape(len(self.data), -1)
+        self.triangle_indices = (6 * np.arange(len(corners))[:, np.newaxis, np.newaxis]
+                                 + np.arange(4)[:, np.newaxis] + np.arange(3)).reshape(-1)
 
     def get_partial_points_array(
         self,
