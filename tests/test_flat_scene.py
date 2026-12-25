@@ -7,11 +7,9 @@ body is run by the checkpoint engine as a function scene's is, so the
 headless runs here hold a flat file to that engine, unit for unit.
 """
 
-import json
 import os
 import tempfile
 import textwrap
-import time
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -349,48 +347,30 @@ class FlatViewerE2E(_ViewerHarness, unittest.TestCase):
     SCENE = "flat_viewer_scene"
     FILENAME = "flat_viewer_scene.py"
 
-    @staticmethod
-    def _press(ws, key):
-        ws.send(json.dumps({"type": "key", "action": "down", "key": key}))
-        ws.send(json.dumps({"type": "key", "action": "up", "key": key}))
-
-    def _last_state(self, ws, seconds):
-        _, messages = self._collect(ws, seconds)
-        states = [m for m in messages if m.get("type") == "state"]
-        return states[-1] if states else None
-
     def _save(self, source):
         with open(os.path.join(self.tmpdir.name, self.FILENAME), "w") as f:
             f.write(source)
 
     def test_cells_step_and_saves_follow_the_code(self):
         with self._connect() as ws:
-            state = self._last_state(ws, 1.0)
+            state = self._state(ws)
             self.assertEqual((state["current"], state["count"]), (0, 1))
-            stops = []
-            for _ in range(3):
+            for stop in (1, 4, 6):
                 self._press(ws, "ArrowRight")
-                state = self._last_state(ws, 1.5) or state
-                stops.append(state["current"])
-            self.assertEqual(stops, [1, 4, 6])
+                _, _, messages = self._land(ws, stop, f"RIGHT did not stop at {stop}")
+                self.assertEqual(messages[-1]["current"], stop)
 
             # A run number, a title and a stored output: nothing replays
             marked = FLAT.replace("# %%\ncircle", "# %% Circle [1]\ncircle")
             marked = marked.replace("add(circle)\n", "add(circle)\n#-> drawn\n")
             self._save(marked)
-            quiet = self._last_state(ws, 2.5)
-            if quiet is not None:
-                self.assertEqual((quiet["current"], quiet["count"]), (6, 7))
+            quiet = self._settle(ws, 2.5)[1][-1]
+            self.assertEqual((quiet["current"], quiet["count"]), (6, 7))
 
             # An edit to the second play of the third cell replays from it
             self._save(marked.replace("shift(UP * step)", "shift(UP * step * 2)"))
-            deadline = time.time() + 6
-            state = None
-            while time.time() < deadline:
-                state = self._last_state(ws, 0.5) or state
-                if state is not None and state["count"] == 4:
-                    break
-            self.assertIsNotNone(state, "no state after the edit")
+            self._state(ws, lambda s: s["count"] == 4, "no state after the edit")
+            state = self._settle(ws, 1)[1][-1]
             self.assertEqual((state["current"], state["count"]), (3, 4))
 
 

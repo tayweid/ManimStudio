@@ -10,6 +10,7 @@ page and socket together.
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import threading
@@ -32,6 +33,7 @@ class AppDemo(Scene):
 """
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+STARTUP_TIMEOUT = 60
 
 
 class AppShellE2E(unittest.TestCase):
@@ -39,7 +41,9 @@ class AppShellE2E(unittest.TestCase):
     def setUpClass(cls):
         import tempfile
         cls.tmpdir = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.tmpdir.cleanup)
         cls.outside_tmpdir = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.outside_tmpdir.cleanup)
         with open(os.path.join(cls.tmpdir.name, "app_scene.py"), "w") as f:
             f.write(SCENE_SOURCE)
 
@@ -56,13 +60,16 @@ class AppShellE2E(unittest.TestCase):
                  "MANIMS_RECENTS_PATH": os.path.join(
                      cls.tmpdir.name, "recents.json")},
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        # Now, not in a tearDownClass: unittest skips that when setUpClass
+        # raises, and an app that was slow to start stayed running.
+        cls.addClassCleanup(cls._stop_app)
         cls.lines = []
         cls._reader = threading.Thread(
             target=lambda: [cls.lines.append(l) for l in cls.proc.stdout],
             daemon=True)
         cls._reader.start()
 
-        deadline = time.time() + 15
+        deadline = time.time() + STARTUP_TIMEOUT
         cls.url = None
         while time.time() < deadline and cls.url is None:
             if cls.proc.poll() is not None:
@@ -78,17 +85,24 @@ class AppShellE2E(unittest.TestCase):
         assert cls.url, "no app URL:\n" + "".join(cls.lines)
 
     @classmethod
-    def tearDownClass(cls):
+    def _stop_app(cls):
         cls.proc.terminate()
         try:
-            cls.proc.wait(timeout=5)
+            # It stops its scenes first: time for a busy machine.
+            cls.proc.wait(timeout=60)
         except subprocess.TimeoutExpired:
+            # Each scene is a process group of its own, which outlives it.
+            scenes = subprocess.run(["pgrep", "-P", str(cls.proc.pid)],
+                                    capture_output=True, text=True).stdout.split()
             cls.proc.kill()
             cls.proc.wait(timeout=5)
+            for pid in scenes:
+                try:
+                    os.killpg(int(pid), signal.SIGKILL)
+                except (ProcessLookupError, PermissionError):
+                    pass
         cls._reader.join(timeout=5)
         cls.proc.stdout.close()
-        cls.tmpdir.cleanup()
-        cls.outside_tmpdir.cleanup()
 
     @classmethod
     def _control_url(cls):
@@ -102,11 +116,11 @@ class AppShellE2E(unittest.TestCase):
         with ws_connect(
                 cls._control_url(),
                 origin=origin or cls.url.rstrip("/"),
-                open_timeout=5) as ws:
+                open_timeout=STARTUP_TIMEOUT) as ws:
             yield ws
 
     @classmethod
-    def _request(cls, ws, op, timeout=40, **extra):
+    def _request(cls, ws, op, timeout=STARTUP_TIMEOUT, **extra):
         ws.send(json.dumps({"op": op, "id": 1, **extra}))
         deadline = time.time() + timeout
         while time.time() < deadline:
@@ -118,7 +132,7 @@ class AppShellE2E(unittest.TestCase):
 
     def test_open_scene_from_landing(self):
         # The landing page comes off the same port the socket listens on.
-        page = urllib.request.urlopen(self.url, timeout=5).read().decode()
+        page = urllib.request.urlopen(self.url, timeout=STARTUP_TIMEOUT).read().decode()
         self.assertIn("manimcanvas", page)
 
         scene_path = os.path.join(self.tmpdir.name, "app_scene.py")
@@ -138,16 +152,14 @@ class AppShellE2E(unittest.TestCase):
         # Everything the browser touches is this one origin: the viewer page,
         # and a socket the app relays to the process running the scene.
         viewer = urllib.request.urlopen(
-            self.url + opened["viewer_url"], timeout=5).read().decode()
+            self.url + opened["viewer_url"], timeout=STARTUP_TIMEOUT).read().decode()
         self.assertIn("<canvas", viewer)
-        with ws_connect(
-                f"{self._control_url()}scene/{opened['scene_id']}",
-                max_size=2**24, origin=self.url.rstrip("/")) as ws:
-            ready = json.loads(ws.recv(timeout=10))
+        with self._page(f"{self._control_url()}scene/{opened['scene_id']}") as ws:
+            ready = json.loads(ws.recv(timeout=STARTUP_TIMEOUT))
             self.assertEqual(ready["type"], "ready")
             # Geometry is sent only after the browser announces a renderer.
             ws.send(json.dumps({"type": "mode", "geometry": True, "renderer": "triangles"}))
-            deadline = time.time() + 10
+            deadline = time.time() + STARTUP_TIMEOUT
             got_frame = False
             while time.time() < deadline and not got_frame:
                 try:
@@ -160,7 +172,7 @@ class AppShellE2E(unittest.TestCase):
             # the child's stdout is a pipe into the app, so this is the only
             # place its output can be seen at all.
             ws.send(json.dumps({"type": "key", "action": "down", "key": "ArrowRight"}))
-            deadline = time.time() + 20
+            deadline = time.time() + STARTUP_TIMEOUT
             logged = []
             while time.time() < deadline and not logged:
                 try:
@@ -186,9 +198,8 @@ class AppShellE2E(unittest.TestCase):
             opened = self._request(control, "open", path=scene_path, scene="AppDemo")
             self.assertIn("url", opened, opened.get("error"))
         relay_url = f"{self._control_url()}scene/{opened['scene_id']}"
-        origin = self.url.rstrip("/")
 
-        with ws_connect(relay_url, max_size=2**24, origin=origin) as ws:
+        with self._page(relay_url) as ws:
             first_ready, _ = self._ready_and_first_state(ws)
             # Move off the start, so the restart has history to drop.
             self._advance(ws)
@@ -197,8 +208,7 @@ class AppShellE2E(unittest.TestCase):
 
         # The same id answers again, from a fresh process: a new boot id,
         # parked at checkpoint 0 with nothing run.
-        with ws_connect(relay_url, max_size=2**24, origin=origin,
-                        open_timeout=30) as ws:
+        with self._page(relay_url) as ws:
             second_ready, state = self._ready_and_first_state(ws)
         self.assertNotEqual(second_ready["boot"], first_ready["boot"],
                             "the restarted scene is the old process")
@@ -222,24 +232,22 @@ class AppShellE2E(unittest.TestCase):
             opened = self._request(control, "open", path=scene_path, scene="AppDemo")
             self.assertIn("url", opened, opened.get("error"))
         relay_url = f"{self._control_url()}scene/{opened['scene_id']}"
-        origin = self.url.rstrip("/")
-        with ws_connect(relay_url, max_size=2**24, origin=origin) as ws:
+        with self._page(relay_url) as ws:
             self._ready_and_first_state(ws)
             self._advance(ws)
-        deadline = time.time() + 10
+        deadline = time.time() + STARTUP_TIMEOUT
         while time.time() < deadline and not any(
                 "closed, scene stopped" in line for line in self.lines):
             time.sleep(0.1)
         self.assertTrue(any("closed, scene stopped" in line for line in self.lines),
                         "the scene outlived its window:\n" + "".join(self.lines)[-600:])
-        with ws_connect(relay_url, max_size=2**24, origin=origin) as ws:
+        with self._page(relay_url) as ws:
             with self.assertRaises(ConnectionClosed):
-                ws.recv(timeout=5)
+                ws.recv(timeout=STARTUP_TIMEOUT)
         with self._control() as control:
             reopened = self._request(control, "open", path=scene_path, scene="AppDemo")
         self.assertNotEqual(reopened["scene_id"], opened["scene_id"])
-        with ws_connect(f"{self._control_url()}scene/{reopened['scene_id']}",
-                        max_size=2**24, origin=origin, open_timeout=30) as ws:
+        with self._page(f"{self._control_url()}scene/{reopened['scene_id']}") as ws:
             _ready, state = self._ready_and_first_state(ws)
         self.assertEqual((state["current"], state["count"]), (0, 1))
 
@@ -252,11 +260,10 @@ class AppShellE2E(unittest.TestCase):
             opened = self._request(control, "open", path=scene_path, scene="AppDemo")
             self.assertIn("url", opened, opened.get("error"))
         relay_url = f"{self._control_url()}scene/{opened['scene_id']}"
-        origin = self.url.rstrip("/")
-        with ws_connect(relay_url, max_size=2**24, origin=origin) as ws:
+        with self._page(relay_url) as ws:
             first_ready, _ = self._ready_and_first_state(ws)
             self._advance(ws)
-        with ws_connect(relay_url, max_size=2**24, origin=origin) as ws:
+        with self._page(relay_url) as ws:
             again_ready, state = self._ready_and_first_state(ws)
         self.assertEqual(again_ready["boot"], first_ready["boot"])
         self.assertEqual(state["current"], 1, "the reconnect lost the scene's position")
@@ -274,10 +281,8 @@ class AppShellE2E(unittest.TestCase):
             opened = self._request(control, "open", path=scene_path, scene="AppDemo")
             self.assertIn("url", opened, opened.get("error"))
         relay_url = f"{self._control_url()}scene/{opened['scene_id']}"
-        origin = self.url.rstrip("/")
 
-        with ws_connect(relay_url, max_size=2**24, origin=origin,
-                        open_timeout=30) as ws:
+        with self._page(relay_url) as ws:
             first_ready, _ = self._ready_and_first_state(ws)
             self._advance(ws)
             try:
@@ -298,22 +303,28 @@ class AppShellE2E(unittest.TestCase):
             ws.send(json.dumps({"type": "restart"}))
             self._assert_closed(ws)
 
-        with ws_connect(relay_url, max_size=2**24, origin=origin,
-                        open_timeout=30) as ws:
+        with self._page(relay_url) as ws:
             second_ready, state = self._ready_and_first_state(ws)
         self.assertNotEqual(second_ready["boot"], first_ready["boot"],
                             "the fixed file did not restart as a new process")
         self.assertEqual((state["current"], state["count"]), (0, 1))
         self.assertTrue(state["future"], "the restarted scene lost its units")
 
+    def _page(self, address):
+        """The socket a page holds to its scene. Without the client's pings:
+        it would hang up on an app that is stuck, and that would pass for
+        the app's own refusal."""
+        return ws_connect(address, max_size=2**24, origin=self.url.rstrip("/"),
+                          open_timeout=STARTUP_TIMEOUT, ping_interval=None)
+
     def _ready_and_first_state(self, ws):
         """A relay socket's opening: the scene's ready, then its first
         state."""
-        ready = json.loads(ws.recv(timeout=30))
+        ready = json.loads(ws.recv(timeout=STARTUP_TIMEOUT))
         self.assertEqual(ready["type"], "ready")
         return ready, self._state_where(ws, lambda data: True)
 
-    def _state_where(self, ws, condition, timeout=30):
+    def _state_where(self, ws, condition, timeout=STARTUP_TIMEOUT):
         """The next state message satisfying `condition`; frames and other
         messages in between are skipped."""
         deadline = time.time() + timeout
@@ -339,12 +350,12 @@ class AppShellE2E(unittest.TestCase):
         wait."""
         with self.assertRaises(ConnectionClosed):
             while True:
-                ws.recv(timeout=20)
+                ws.recv(timeout=STARTUP_TIMEOUT)
 
     def test_relay_refuses_a_scene_it_is_not_running(self):
         with ws_connect(
                 f"{self._control_url()}scene/not-a-scene",
-                origin=self.url.rstrip("/")) as ws:
+                origin=self.url.rstrip("/"), open_timeout=STARTUP_TIMEOUT) as ws:
             with self.assertRaises(Exception):
                 ws.recv(timeout=5)
 
@@ -352,11 +363,11 @@ class AppShellE2E(unittest.TestCase):
         # The app serves the whole static directory, so a viewer opened from
         # a bookmark on this origin still finds its assets.
         page = urllib.request.urlopen(
-            self.url + "viewer.html", timeout=5).read().decode()
+            self.url + "viewer.html", timeout=STARTUP_TIMEOUT).read().decode()
         self.assertIn("<canvas", page)
 
     def test_served_pages_restrict_themselves_to_this_origin(self):
-        with urllib.request.urlopen(self.url, timeout=5) as response:
+        with urllib.request.urlopen(self.url, timeout=STARTUP_TIMEOUT) as response:
             policy = response.headers["Content-Security-Policy"]
         self.assertIn("connect-src 'self'", policy)
         self.assertIn("default-src 'self'", policy)
@@ -450,9 +461,8 @@ class AppShellE2E(unittest.TestCase):
             opened = self._request(control, "open", path=path, scene="AppDemo")
             self.assertIn("url", opened, opened.get("error"))
         relay_url = f"{self._control_url()}scene/{opened['scene_id']}"
-        origin = self.url.rstrip("/")
         edited = "import colorama\n" + SCENE_SOURCE
-        with ws_connect(relay_url, max_size=2**24, origin=origin) as ws:
+        with self._page(relay_url) as ws:
             _ready, state = self._ready_and_first_state(ws)
             self.assertIsNone(state.get("load_error"))
             # Off the start, so the rebuild has a checkpoint with a line.
@@ -461,7 +471,7 @@ class AppShellE2E(unittest.TestCase):
             Path(path).write_text(edited)  # the watcher polls once a second
             self._state_where(
                 ws, lambda data: data.get("lines") != before
-                and data.get("load_error") is None, timeout=60)
+                and data.get("load_error") is None)
         text = Path(path).read_text()
         self.assertRegex(pinned_version(text, "colorama") or "", r"^\d")
         self.assertTrue(text.endswith(edited), text[-300:])
@@ -479,14 +489,12 @@ class AppShellE2E(unittest.TestCase):
             opened = self._request(control, "open", path=path, scene="AppDemo")
             self.assertIn("url", opened, opened.get("error"))
         relay_url = f"{self._control_url()}scene/{opened['scene_id']}"
-        origin = self.url.rstrip("/")
         broken = "import not_a_real_module_xyz\n" + SCENE_SOURCE
-        with ws_connect(relay_url, max_size=2**24, origin=origin) as ws:
+        with self._page(relay_url) as ws:
             self._ready_and_first_state(ws)
             Path(path).write_text(broken)
             offered = self._state_where(
-                ws, lambda data: bool((data.get("load_error") or {}).get("download")),
-                timeout=60)["load_error"]
+                ws, lambda data: bool((data.get("load_error") or {}).get("download")))["load_error"]
             self.assertEqual(offered["distribution"], "not_a_real_module_xyz")
             self.assertIn("not_a_real_module_xyz", offered["hint"])
             self.assertEqual(Path(path).read_text(), broken)
@@ -536,11 +544,10 @@ class AppShellE2E(unittest.TestCase):
 
         with self._control() as ws:
             outside = self._request(
-                ws, "open", path=outside_scene, scene="Outside", timeout=10)
+                ws, "open", path=outside_scene, scene="Outside")
             self.assertIn("error", outside)
             unknown = self._request(
-                ws, "open", path=inside_scene, scene="NotDiscovered",
-                timeout=10)
+                ws, "open", path=inside_scene, scene="NotDiscovered")
             self.assertIn("error", unknown)
 
         self.assertFalse(os.path.exists(outside_marker))
@@ -559,6 +566,21 @@ class AppShellE2E(unittest.TestCase):
         with self.assertRaises(Exception):
             with ws_connect(self._control_url(), open_timeout=3):
                 pass
+
+
+class StartUpTests(unittest.TestCase):
+    def test_a_start_up_that_times_out_leaves_no_app_running(self):
+        from unittest.mock import patch
+
+        class NeverServes(AppShellE2E):
+            pass
+
+        result = unittest.TestResult()
+        with patch(f"{__name__}.STARTUP_TIMEOUT", 0):
+            unittest.TestSuite([NeverServes("test_viewer_page_is_served_by_the_app_too")]).run(result)
+        self.assertEqual((len(result.errors), result.testsRun), (1, 0))
+        self.assertIn("no app URL", result.errors[0][1])
+        self.assertIsNotNone(NeverServes.proc.poll(), "the app outlived its start-up")
 
 
 class SearchPathTests(unittest.TestCase):
@@ -614,7 +636,7 @@ class IdleExitTests(unittest.TestCase):
     idle_exit the server stops once no window has held a socket to it for that
     long, while a window that stays open keeps it up however long it idles."""
 
-    def _serving(self, idle_exit):
+    def _serving(self, idle_exit, first_window=0):
         import tempfile
         from manimcanvas.web.app import AppServer
 
@@ -622,23 +644,25 @@ class IdleExitTests(unittest.TestCase):
         self.addCleanup(tmpdir.cleanup)
         server = AppServer(tmpdir.name, port=0, idle_exit=idle_exit)
         self.addCleanup(server.shutdown)
+        server._idle_since += first_window   # the time a busy machine may take to open one
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         return server, thread
 
     def test_an_engine_no_window_opens_stops_itself(self):
         _, thread = self._serving(0.3)
-        thread.join(timeout=5)
+        thread.join(timeout=STARTUP_TIMEOUT)
         self.assertFalse(thread.is_alive(), "an engine nobody opened kept serving")
 
     def test_an_open_window_keeps_it_serving_until_it_closes(self):
-        server, thread = self._serving(0.3)
+        server, thread = self._serving(0.3, first_window=STARTUP_TIMEOUT)
         with ws_connect(f"ws://localhost:{server.port}/", origin=server.origin,
-                        open_timeout=3) as ws:
+                        open_timeout=STARTUP_TIMEOUT) as ws:
             self.assertEqual(json.loads(ws.recv())["type"], "ready")
+            server._idle_since = time.monotonic()
             thread.join(timeout=1.5)
             self.assertTrue(thread.is_alive(), "stopped with a window open")
-        thread.join(timeout=5)
+        thread.join(timeout=STARTUP_TIMEOUT)
         self.assertFalse(thread.is_alive(), "kept serving after the last window closed")
 
     def test_without_idle_exit_it_serves_until_stopped(self):
@@ -655,7 +679,7 @@ class IdleExitTests(unittest.TestCase):
             thread = threading.Thread(target=run_app, daemon=True, kwargs=dict(
                 root=tmpdir, open_browser=False, port=0, idle_exit=0.3))
             thread.start()
-            thread.join(timeout=10)
+            thread.join(timeout=STARTUP_TIMEOUT)
             self.assertFalse(thread.is_alive(), "run_app outlived its idle exit")
 
 
@@ -670,7 +694,7 @@ class BusySceneTests(unittest.TestCase):
         import tempfile
         from unittest import mock
         from websockets.utils import accept_key
-        from manimcanvas.web import app
+        from manimcanvas.web import app, library
 
         tmpdir = tempfile.TemporaryDirectory()
         self.addCleanup(tmpdir.cleanup)
@@ -708,7 +732,7 @@ class BusySceneTests(unittest.TestCase):
 
         for patch in (
                 mock.patch.object(app, "SceneProcess", BusyScene),
-                mock.patch.dict(os.environ, MANIMS_RECENTS_PATH=os.path.join(tmpdir.name, "recents.json"))):
+                mock.patch.object(library, "RECENTS_PATH", os.path.join(tmpdir.name, "recents.json"))):
             patch.start()
             self.addCleanup(patch.stop)
         server = app.AppServer(tmpdir.name, port=0)
@@ -717,13 +741,14 @@ class BusySceneTests(unittest.TestCase):
         address = f"ws://localhost:{server.port}/"
 
         def opened():
-            with ws_connect(address, origin=server.origin) as control:
+            with ws_connect(address, origin=server.origin, open_timeout=STARTUP_TIMEOUT) as control:
                 return AppShellE2E._request(control, "open", path=path, scene="AppDemo")["scene_id"]
 
         first = opened()
         self.assertEqual(opened(), first)   # no page has reached it yet
-        with ws_connect(f"{address}scene/{first}", origin=server.origin) as page:
-            self.assertEqual(page.recv(timeout=5), "hello")
+        with ws_connect(f"{address}scene/{first}", origin=server.origin,
+                        open_timeout=STARTUP_TIMEOUT) as page:
+            self.assertEqual(page.recv(timeout=STARTUP_TIMEOUT), "hello")
         self.assertNotEqual(opened(), first, "a closed window's scene was reused")
 
 
@@ -734,20 +759,18 @@ class NativeDialogGrantTests(unittest.TestCase):
 
     def setUp(self):
         import tempfile
+        from unittest import mock
+        from manimcanvas.web import library
         from manimcanvas.web.app import AppServer
 
         self.tmpdir = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmpdir.cleanup)
         self.outside = tempfile.TemporaryDirectory()
         self.addCleanup(self.outside.cleanup)
-        recents = os.path.join(self.tmpdir.name, "recents.json")
-        previous = os.environ.get("MANIMS_RECENTS_PATH")
-        os.environ["MANIMS_RECENTS_PATH"] = recents
-        self.addCleanup(
-            lambda: os.environ.__setitem__("MANIMS_RECENTS_PATH", previous)
-            if previous is not None
-            else os.environ.pop("MANIMS_RECENTS_PATH", None)
-        )
+        recents = mock.patch.object(
+            library, "RECENTS_PATH", os.path.join(self.tmpdir.name, "recents.json"))
+        recents.start()
+        self.addCleanup(recents.stop)
         # grant_file resolves; macOS hands out /var paths that resolve to
         # /private/var, so compare against the resolved form.
         self.multi = str(

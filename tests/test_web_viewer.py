@@ -12,6 +12,7 @@ integration suites.
 """
 
 import inspect
+import itertools
 import json
 import os
 import signal
@@ -63,8 +64,14 @@ class UnsupportedDemo(Scene):
 """
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-STARTUP_TIMEOUT = 25
-MESSAGE_TIMEOUT = 10
+# How long a wait may take, not how long one does: each ends when what it
+# waits for arrives, so these are reached only where it never does.
+STARTUP_TIMEOUT = 60
+MESSAGE_TIMEOUT = 60
+
+
+def is_state(arrived) -> bool:
+    return isinstance(arrived, dict) and arrived.get("type") == "state"
 
 
 class _ViewerHarness:
@@ -83,6 +90,7 @@ class _ViewerHarness:
     def setUpClass(cls):
         import tempfile
         cls.tmpdir = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.tmpdir.cleanup)
         scene_path = os.path.join(cls.tmpdir.name, cls.FILENAME)
         with open(scene_path, "w") as f:
             f.write(cls.SOURCE)
@@ -104,6 +112,9 @@ class _ViewerHarness:
             # suite for the CPU.
             start_new_session=True,
         )
+        # Now, not in a tearDownClass: unittest skips that when setUpClass
+        # raises, and a start-up that timed out left the scene running.
+        cls.addClassCleanup(cls._stop_scene)
         cls.stdout_lines = []
         cls._reader = threading.Thread(target=cls._read_stdout, daemon=True)
         cls._reader.start()
@@ -123,7 +134,7 @@ class _ViewerHarness:
         cls.ws_url = f"ws://localhost:{parsed.port}/"
 
     @classmethod
-    def tearDownClass(cls):
+    def _stop_scene(cls):
         cls.proc.terminate()
         try:
             cls.proc.wait(timeout=5)
@@ -137,7 +148,6 @@ class _ViewerHarness:
             pass
         cls._reader.join(timeout=5)
         cls.proc.stdout.close()
-        cls.tmpdir.cleanup()
 
     @classmethod
     def _read_stdout(cls):
@@ -158,38 +168,129 @@ class _ViewerHarness:
         raise AssertionError("timed out waiting for %s:\n%s" % (
             what, "".join(cls.stdout_lines)))
 
-    @staticmethod
-    def _collect(ws, seconds, logs=None):
-        """Gather (binary_frames, states) arriving within `seconds`.
+    def _until(self, ws, wanted, missing, logs=None, seconds=MESSAGE_TIMEOUT):
+        """Gather (binary_frames, messages) up to the first thing that
+        `wanted` accepts, a frame (bytes) or a message. `missing` is what
+        the test says if none comes; None only listens, for `seconds`.
 
         Console output shares this socket, so log messages are separated out
         rather than left to masquerade as the last state.
         """
-        frames, states = [], []
-        deadline = time.time() + seconds
-        while time.time() < deadline:
+        frames, messages = [], []
+        deadline = time.monotonic() + seconds
+        while (left := deadline - time.monotonic()) > 0:
             try:
-                msg = ws.recv(timeout=max(0.05, deadline - time.time()))
+                arrived = ws.recv(timeout=left)
             except TimeoutError:
                 break
-            if isinstance(msg, bytes):
-                frames.append(msg)
-                continue
-            message = json.loads(msg)
-            if message.get("type") == "log":
-                if logs is not None:
-                    logs.extend(message["lines"])
+            if isinstance(arrived, bytes):
+                frames.append(arrived)
             else:
-                states.append(message)
-        return frames, states
+                arrived = json.loads(arrived)
+                if arrived.get("type") != "log":
+                    messages.append(arrived)
+                elif logs is not None:
+                    logs.extend(arrived["lines"])
+            if wanted(arrived):
+                return frames, messages
+        if missing is None:
+            return frames, messages
+        self.fail(f"{missing}. In {seconds} s: {len(frames)} frames, "
+                  f"{len(messages)} messages, the last of them {messages[-3:]}\n"
+                  + "".join(self.stdout_lines[-20:]))
+
+    def _state(self, ws, wanted=lambda state: True,
+               missing="no state message after connect"):
+        """The next state that `wanted` accepts."""
+        return self._until(
+            ws, lambda arrived: is_state(arrived) and wanted(arrived), missing)[1][-1]
+
+    def _frames(self, ws, count, missing, logs=None):
+        """`_until` `count` frames have come."""
+        frames, messages = [], []
+        while len(frames) < count:
+            more, said = self._until(
+                ws, lambda arrived: isinstance(arrived, bytes), missing, logs)
+            frames += more
+            messages += said
+        return frames, messages
+
+    def _listen(self, ws, seconds, logs=None):
+        """What comes in the next `seconds`, nothing being asked."""
+        return self._until(ws, lambda arrived: False, None, logs, seconds)
+
+    _questions = itertools.count()
+
+    def _settle(self, ws, seconds=0, logs=None):
+        """Everything the viewer sends for what it was told so far, however
+        long it takes over it: what is not here was not sent. The last
+        message is a state.
+
+        The viewer takes its messages in order, each to its end, a whole
+        play included. So it is asked for something, and read as far as
+        the answer: a package nobody offered to install, which it answers
+        by name, installs nothing, and says its state again (and draws it
+        again, in format 7). Twice, because the frame that answers may
+        end by closing a move.
+
+        The state comes because it was asked for, so a test of whether
+        the viewer says it unasked waits for that first (`_until`).
+        The answer comes at once, so what the viewer would send later by
+        itself is not in it: a test that something stays as it is, or
+        silent, listens for `seconds` first.
+        """
+        frames, messages = self._listen(ws, seconds, logs)
+        for _ in range(2):
+            name = f"not-offered-{next(self._questions)}"
+            ws.send(json.dumps({"type": "install", "distribution": name}))
+            for wanted in (lambda arrived: isinstance(arrived, dict)
+                           and arrived.get("step") == f"Downloading {name}", is_state):
+                more, said = self._until(ws, wanted, "the viewer stopped answering", logs)
+                frames += more
+                messages += [m for m in said if m.get("type") != "install_progress"]
+        return frames, messages
+
+    def _land(self, ws, current, missing, logs=None, seconds=0):
+        """A move to its end: the frames up to the state that stands at
+        checkpoint `current`, the frames after it, and every message, the
+        viewer settled after `seconds` more."""
+        frames, messages = self._until(
+            ws, lambda arrived: is_state(arrived) and arrived["current"] == current,
+            missing, logs)
+        later, more = self._settle(ws, seconds, logs)
+        return frames, later, messages + more
+
+    @staticmethod
+    def _press(ws, key):
+        ws.send(json.dumps({"type": "key", "action": "down", "key": key}))
+        ws.send(json.dumps({"type": "key", "action": "up", "key": key}))
 
     def _connect(self):
-        ws = ws_connect(
-            self.ws_url, max_size=2**24, origin=self.origin)
-        response = json.loads(ws.recv(timeout=5))
+        # No pings: the library hangs up when an answer to one is 20 s late.
+        ws = ws_connect(self.ws_url, max_size=2**24, origin=self.origin,
+                        open_timeout=MESSAGE_TIMEOUT, ping_interval=None)
+        response = json.loads(ws.recv(timeout=MESSAGE_TIMEOUT))
         self.assertEqual(response["type"], "ready")
         self.assertEqual(set(response["capabilities"]), {"export", "restart", "install"})
         return ws
+
+
+class StartUpTests(unittest.TestCase):
+    def test_a_start_up_that_times_out_leaves_no_scene_running(self):
+        from unittest.mock import patch
+
+        class NeverServes(_ViewerHarness, unittest.TestCase):
+            SOURCE = "import time\ntime.sleep(60)\n"
+
+            def test_nothing(self):
+                pass
+
+        result = unittest.TestResult()
+        with patch(f"{__name__}.STARTUP_TIMEOUT", 0.2):
+            unittest.TestSuite([NeverServes("test_nothing")]).run(result)
+        self.assertEqual((len(result.errors), result.testsRun), (1, 0))
+        self.assertIn("timed out waiting for server URL", result.errors[0][1])
+        self.assertIsNotNone(NeverServes.proc.poll(), "the scene outlived its start-up")
 
 
 class RailAnchorTests(unittest.TestCase):
@@ -335,30 +436,19 @@ class WebViewerE2E(_ViewerHarness, unittest.TestCase):
         """The Present button flips the running scene into present mode:
         every unit pre-run, rewound to the start, watcher off — and back."""
         with self._connect() as ws:
-            self._collect(ws, 2)
+            self._state(ws)
             ws.send(json.dumps({"type": "present"}))
-            deadline = time.time() + 20
-            on_state = None
-            while time.time() < deadline and on_state is None:
-                _, states = self._collect(ws, 2)
-                for s in states:
-                    if (s.get("type") == "state" and s.get("present")
-                            and s.get("presentation_ready")):
-                        on_state = s
-            self.assertIsNotNone(on_state, "present mode never engaged")
+            on_state = self._state(
+                ws, lambda s: s.get("present") and s.get("presentation_ready"),
+                "present mode never engaged")
             self.assertEqual(on_state["current"], 0, "did not rewind to start")
+            on_state = self._settle(ws, 1)[1][-1]
+            self.assertEqual(on_state["current"], 0, "did not stay at the start")
             self.assertGreaterEqual(on_state["count"], 4,
                                     "checkpoints were not all pre-built")
             ws.send(json.dumps({"type": "present"}))   # toggle back off
-            deadline = time.time() + 10
-            off_state = None
-            while time.time() < deadline and off_state is None:
-                _, states = self._collect(ws, 2)
-                off_state = next((
-                    s for s in states
-                    if s.get("type") == "state" and not s.get("present")
-                ), None)
-            self.assertIsNotNone(off_state, "present mode never disengaged")
+            off_state = self._state(ws, lambda s: not s.get("present"),
+                                    "present mode never disengaged")
             self.assertFalse(off_state.get("presentation_ready"))
 
     def test_present_bundle_serving_freshness_and_ranges(self):
@@ -380,20 +470,16 @@ class WebViewerE2E(_ViewerHarness, unittest.TestCase):
         with open(table, "w") as f:
             json.dump(meta, f)
 
-        def latest(states, field):
-            values = [s.get(field) for s in states if s.get("type") == "state"]
-            return values[-1] if values else None
-
         with self._connect() as ws:
-            _, states = self._collect(ws, 3)
-            self.assertTrue(latest(states, "present_bundle"),
-                            "state never advertised the bundle")
-            self.assertTrue(latest(states, "present_fresh"),
-                            "matching hash reported stale")
+            self._state(ws, lambda s: s.get("present_bundle") and s.get("present_fresh"),
+                        "state never advertised the bundle, or a matching hash was stale")
+            state = self._settle(ws, 1)[1][-1]
+            self.assertTrue(state["present_bundle"] and state["present_fresh"],
+                            "a matching hash went stale")
 
             request = Request(self.url + "present/scene.mp4",
                               headers={"Range": "bytes=4-7"})
-            with urlopen(request, timeout=5) as response:
+            with urlopen(request, timeout=MESSAGE_TIMEOUT) as response:
                 self.assertEqual(response.status, 206)
                 self.assertEqual(response.read(), b"4567")
                 self.assertEqual(response.headers["Content-Range"],
@@ -403,14 +489,8 @@ class WebViewerE2E(_ViewerHarness, unittest.TestCase):
             meta["source"]["hash"] = "0" * 32
             with open(table, "w") as f:
                 json.dump(meta, f)
-            deadline = time.time() + 10
-            stale = None
-            while time.time() < deadline and stale is not False:
-                _, states = self._collect(ws, 2)
-                value = latest(states, "present_fresh")
-                if value is not None:
-                    stale = value
-            self.assertFalse(stale, "hash mismatch still reported fresh")
+            self._state(ws, lambda s: s.get("present_bundle") and s.get("present_fresh") is False,
+                        "hash mismatch still reported fresh")
 
     def test_app_relay_answers_scene_output_folders(self):
         """Through the app, the page lives on the app's origin and fetches
@@ -427,7 +507,7 @@ class WebViewerE2E(_ViewerHarness, unittest.TestCase):
         with open(os.path.join(media, f"{self.SCENE}.mp4"), "wb") as f:
             f.write(b"0123456789")
         with self._connect() as ws:
-            self._collect(ws, 3)   # a state broadcast mounts present_dir
+            self._state(ws)   # a state broadcast mounts present_dir
 
         from websockets.datastructures import Headers
         stub = SimpleNamespace(
@@ -466,36 +546,35 @@ class WebViewerE2E(_ViewerHarness, unittest.TestCase):
             f.write("<title>baked</title>")
         with self._connect() as ws:
             # a state broadcast sets server.baked_dir and carries the flag
-            _, states = self._collect(ws, 3)
-            with urlopen(self.url + "baked/", timeout=5) as response:
+            self._state(ws, lambda s: s.get("baked"),
+                        "state never advertised the baked export")
+            with urlopen(self.url + "baked/", timeout=MESSAGE_TIMEOUT) as response:
                 self.assertIn(b"baked", response.read())
             with self.assertRaises(HTTPError) as caught:
-                urlopen(self.url + "baked/../" + self.FILENAME, timeout=5)
+                urlopen(self.url + "baked/../" + self.FILENAME, timeout=MESSAGE_TIMEOUT)
             self.assertEqual(caught.exception.code, 404)
-            self.assertTrue(
-                any(s.get("baked") for s in states if s.get("type") == "state"),
-                "state never advertised the baked export")
 
     def test_full_loop(self):
         # The client page is served
-        page = urllib.request.urlopen(self.url, timeout=5).read().decode()
+        page = urllib.request.urlopen(self.url, timeout=MESSAGE_TIMEOUT).read().decode()
         self.assertIn("<canvas", page)
 
         with self._connect() as ws:
             # On connect: checkpoint state, and nothing to look at until the
             # client says it has a renderer
-            frames, states = self._collect(ws, 2)
+            frames, _ = self._until(ws, is_state, "no state message after connect")
+            frames += self._settle(ws, 2)[0]
             self.assertEqual(frames, [], "a picture was sent before any "
                              "client renderer existed to draw it")
-            self.assertTrue(states, "no state message after connect")
             # The browser's WebGPU is up: one full geometry payload follows
             ws.send(json.dumps({"type": "mode", "geometry": True}))
-            frames, more = self._collect(ws, 2)
-            states += more
+            frames, states = self._until(ws, is_state, "no state once the renderer came up")
             self.assertTrue(frames, "no payload after the renderer came up")
             self.assertEqual(frames[0][0], 0x03, "first frame should be geometry")
             start_state = states[-1]
             # Nothing has run: the scene waits at checkpoint 0 until asked.
+            resting = self._settle(ws, 2)[1][-1]
+            self.assertEqual((resting["current"], resting["count"]), (0, 1))
             self.assertEqual(start_state["count"], 1)
             self.assertEqual(start_state["current"], 0)
             self.assertTrue(start_state["future"], "no units left to run")
@@ -511,7 +590,8 @@ class WebViewerE2E(_ViewerHarness, unittest.TestCase):
             ws.send(json.dumps(
                 {"type": "key", "action": "down", "key": "ArrowRight"}))
             printed = []
-            frames, states = self._collect(ws, 4, logs=printed)
+            frames, later, states = self._land(
+                ws, start_state["current"] + 1, "no state update after RIGHT", printed, seconds=2)
             # Whatever the scene said on the way reaches the console. In app
             # mode this socket is the only place it can be seen at all: the
             # child's stdout is a pipe into the app process.
@@ -521,12 +601,11 @@ class WebViewerE2E(_ViewerHarness, unittest.TestCase):
                 printed)
             geometry = [f for f in frames if f[0] == 0x03]
             self.assertGreater(len(geometry), 3, "expected streamed geometry")
-            self.assertEqual(set(f[0] for f in frames), {0x03},
+            self.assertEqual(set(f[0] for f in frames + later), {0x03},
                              "only geometry payloads travel this socket")
             # The move-close trails the landing state on the wire, so take
             # the last STATE message, not the last JSON message.
-            landed = [s for s in states if s.get("type") == "state"]
-            self.assertTrue(landed, "no state update after RIGHT")
+            landed = [s for s in states if is_state(s)]
             self.assertEqual(
                 landed[-1]["current"], start_state["current"] + 1)
 
@@ -542,9 +621,9 @@ class WebViewerE2E(_ViewerHarness, unittest.TestCase):
             # DOWN arrow: jump back; state should retreat
             ws.send(json.dumps(
                 {"type": "key", "action": "down", "key": "ArrowDown"}))
-            frames, states = self._collect(ws, 3)
-            retreated = [s for s in states if s.get("type") == "state"]
-            self.assertTrue(retreated, "no state update after DOWN")
+            _, _, states = self._land(
+                ws, start_state["current"], "no state update after DOWN", seconds=2)
+            retreated = [s for s in states if is_state(s)]
             self.assertEqual(
                 retreated[-1]["current"], start_state["current"])
 
@@ -553,12 +632,13 @@ class WebViewerE2E(_ViewerHarness, unittest.TestCase):
         reloads is a new client with no renderer yet, so it gets state and
         no picture until it says otherwise."""
         with self._connect() as ws:
+            self._state(ws)
             ws.send(json.dumps({"type": "mode", "geometry": True}))
-            frames, _ = self._collect(ws, 2)
+            frames, _ = self._until(ws, is_state, "no state once the renderer came up")
             self.assertTrue(frames, "no payload after the renderer came up")
         with self._connect() as ws:
-            frames, states = self._collect(ws, 2)
-            self.assertTrue(states, "no state message after connect")
+            frames, _ = self._until(ws, is_state, "no state message after connect")
+            frames += self._settle(ws, 2)[0]
             self.assertEqual(frames, [], "the last client's renderer was "
                              "taken for this one's")
 
@@ -566,27 +646,19 @@ class WebViewerE2E(_ViewerHarness, unittest.TestCase):
         import numpy as np
         from manimcanvas.web.geometry import FULL_FRAME_FORMAT_VERSION, parse_geometry_message
         with self._connect() as ws:
-            self._collect(ws, 2)  # drain connect frame/state
             # Make the test self-contained: when run alone this executes the
             # first frontier unit; after test_full_loop it replays that
             # already-visited animation.
             ws.send(json.dumps(
                 {"type": "key", "action": "down", "key": "ArrowRight"}))
-            self._collect(ws, 3)
+            self._settle(ws)
             ws.send(json.dumps(
                 {"type": "mode", "geometry": True}))
             ws.send(json.dumps({"type": "geometry_request"}))
-            deadline = time.time() + 8
-            message = None
-            while time.time() < deadline and message is None:
-                try:
-                    msg = ws.recv(timeout=1)
-                except TimeoutError:
-                    continue
-                if isinstance(msg, bytes) and msg[0] == 0x03:
-                    message = msg
-            self.assertIsNotNone(message, "no geometry message")
-            header, vertex_bytes = parse_geometry_message(message)
+            frames, _ = self._until(
+                ws, lambda arrived: isinstance(arrived, bytes) and arrived[0] == 0x03,
+                "no geometry message")
+            header, vertex_bytes = parse_geometry_message(frames[-1])
             self.assertGreater(len(header["batches"]), 0)
             self.assertEqual(header["unsupported"], [])
             self.assertEqual(header["renderer"], "triangles")
@@ -664,25 +736,7 @@ class WebViewerE2E(_ViewerHarness, unittest.TestCase):
 
     def test_future_chips(self):
         with self._connect() as ws:
-            def wait_for_state(predicate, description):
-                deadline = time.monotonic() + MESSAGE_TIMEOUT
-                observed = []
-                while time.monotonic() < deadline:
-                    try:
-                        message = ws.recv(timeout=max(0.05, deadline - time.monotonic()))
-                    except TimeoutError:
-                        break
-                    if isinstance(message, bytes):
-                        continue
-                    update = json.loads(message)
-                    if update.get("type") != "state":
-                        continue
-                    observed.append(update)
-                    if predicate(update):
-                        return update
-                self.fail(f"no {description}; observed states: {observed}")
-
-            state = wait_for_state(lambda update: True, "state after connect")
+            state = self._state(ws)
             # Un-run play-units appear as future chips with source lines
             if not state["future"]:
                 self.skipTest("scene already fully run by test ordering")
@@ -692,10 +746,10 @@ class WebViewerE2E(_ViewerHarness, unittest.TestCase):
 
             # Clicking a future chip runs the scene forward to that unit
             ws.send(json.dumps({"type": "chip_future", "unit": target["unit"]}))
-            landed = wait_for_state(
-                lambda update: update["count"] > state["count"]
+            landed = self._state(
+                ws, lambda update: update["count"] > state["count"]
                 and update["current"] > state["current"] and not update["future"],
-                "completed navigation after future-chip click")
+                "no completed navigation after future-chip click")
             self.assertGreater(landed["count"], state["count"])
             self.assertGreater(landed["current"], state["current"])
             self.assertEqual(landed["future"], [])
@@ -725,29 +779,28 @@ class GeometryStreamingE2E(_ViewerHarness, unittest.TestCase):
 
     def test_frontier_animations_stream_geometry(self):
         with self._connect() as ws:
-            self._collect(ws, 2)
+            self._state(ws)
 
             ws.send(json.dumps({"type": "mode", "geometry": True}))
             ws.send(json.dumps(
                 {"type": "key", "action": "down", "key": "ArrowRight"}))
-            frames, _ = self._collect(ws, 4)
+            frames, later, _ = self._land(ws, 1, "no state after RIGHT", seconds=2)
             geometry_frames = [f for f in frames if f[0] == 0x03]
             self.assertGreater(
                 len(geometry_frames), 3,
                 f"expected streamed geometry, got {len(geometry_frames)}")
-            self.assertEqual(len(frames), len(geometry_frames),
+            self.assertEqual(set(f[0] for f in frames + later), {0x03},
                              "nothing but geometry travels this socket")
 
             # A client without a renderer (or one asleep behind recorded
             # playback) gets state, not pictures.
             ws.send(json.dumps({"type": "mode", "geometry": False}))
-            self._collect(ws, 1)
+            self._settle(ws)
             ws.send(json.dumps(
                 {"type": "key", "action": "down", "key": "ArrowRight"}))
-            frames, states = self._collect(ws, 4)
-            self.assertEqual(frames, [], "frames sent with no renderer")
-            self.assertTrue(any(s.get("type") == "state" for s in states),
-                            "state must still flow without a renderer")
+            frames, later, _ = self._land(
+                ws, 2, "state must still flow without a renderer", seconds=2)
+            self.assertEqual(frames + later, [], "frames sent with no renderer")
 
 
 class RightReplayE2E(_ViewerHarness, unittest.TestCase):
@@ -770,12 +823,11 @@ class RightReplayDemo(Scene):
     def test_visited_right_streams_but_up_and_down_jump(self):
         logs = []
 
-        def press(ws, key, current, count, seconds, animated=False):
-            ws.send(json.dumps({"type": "key", "action": "down", "key": key}))
-            ws.send(json.dumps({"type": "key", "action": "up", "key": key}))
-            frames, messages = self._collect(ws, seconds, logs=logs)
-            states = [m for m in messages if m.get("type") == "state"]
-            self.assertTrue(states, f"no checkpoint state after {key}")
+        def press(ws, key, current, count, animated=False):
+            self._press(ws, key)
+            frames, _, messages = self._land(
+                ws, current, f"no checkpoint {current} after {key}", logs, seconds=.5)
+            states = [m for m in messages if is_state(m)]
             self.assertEqual(states[-1]["current"], current)
             self.assertEqual(states[-1]["count"], count)
             starts = [m for m in messages
@@ -793,24 +845,23 @@ class RightReplayDemo(Scene):
             return starts
 
         with self._connect() as ws:
-            self._collect(ws, 0.5, logs=logs)
             ws.send(json.dumps({"type": "mode", "geometry": True}))
-            self._collect(ws, 0.2, logs=logs)
+            self._settle(ws, logs=logs)
 
-            press(ws, "ArrowRight", 1, 2, 1, animated=True)
-            press(ws, "ArrowLeft", 0, 2, 0.3)
-            replay = press(ws, "ArrowRight", 1, 2, 1, animated=True)
+            press(ws, "ArrowRight", 1, 2, animated=True)
+            press(ws, "ArrowLeft", 0, 2)
+            replay = press(ws, "ArrowRight", 1, 2, animated=True)
             self.assertEqual([(m["from"], m["to"]) for m in replay], [(0, 1)])
 
             # First execution reaches both checkpoints within the loop.
-            press(ws, "ArrowRight", 3, 4, 1.4, animated=True)
-            press(ws, "ArrowLeft", 2, 4, 0.3)
-            replay = press(ws, "ArrowRight", 3, 4, 1, animated=True)
+            press(ws, "ArrowRight", 3, 4, animated=True)
+            press(ws, "ArrowLeft", 2, 4)
+            replay = press(ws, "ArrowRight", 3, 4, animated=True)
             self.assertEqual([(m["from"], m["to"]) for m in replay], [(2, 3)],
                              "replaying inside a loop animated an earlier play")
 
-            press(ws, "ArrowDown", 2, 4, 0.3)
-            press(ws, "ArrowUp", 3, 4, 0.3)
+            press(ws, "ArrowDown", 2, 4)
+            press(ws, "ArrowUp", 3, 4)
             self.assertNotRegex(
                 "\n".join(line["text"] for line in logs),
                 r"(?i)\b(?:traceback|error|exception|ledgerstale)\b",
@@ -851,31 +902,27 @@ class CurveRedrawDemo(Scene):
 
         with self._connect() as ws:
             logs = []
-            _, messages = self._collect(ws, 0.5, logs=logs)
-            initial = [m for m in messages if m.get("type") == "state"]
-            self.assertTrue(initial, "no initial checkpoint state")
+            _, initial = self._until(ws, is_state, "no initial checkpoint state", logs=logs)
             self.assertEqual(initial[-1]["current"], 0)
 
             ws.send(json.dumps({"type": "mode", "geometry": True}))
+            self._settle(ws, logs=logs)
             for checkpoint in (1, 2):
-                ws.send(json.dumps(
-                    {"type": "key", "action": "down", "key": "ArrowRight"}))
-                ws.send(json.dumps(
-                    {"type": "key", "action": "up", "key": "ArrowRight"}))
-                frames, messages = self._collect(ws, 2, logs=logs)
+                self._press(ws, "ArrowRight")
+                frames, later, messages = self._land(
+                    ws, checkpoint, "redraw animation did not publish its checkpoint", logs)
                 geometry = [frame for frame in frames if frame[0] == 0x03]
                 self.assertGreater(
                     len(geometry), 3,
                     f"redraw animation {checkpoint} did not stream geometry")
-                self.assertEqual(len(frames), len(geometry))
-                headers = [parse_geometry_message(frame)[0] for frame in geometry]
+                self.assertEqual(set(frame[0] for frame in frames + later), {0x03})
+                headers = [parse_geometry_message(frame)[0] for frame in frames + later]
                 self.assertTrue(any(
                     sum(batch["num_verts"] for batch in header["batches"]) >= 2000
-                    for header in headers
+                    for header in headers[:len(frames)]
                 ), "streamed frames did not contain the densely sampled curves")
                 self.assertTrue(all(not header["unsupported"] for header in headers))
-                landed = [m for m in messages if m.get("type") == "state"]
-                self.assertTrue(landed, "redraw animation did not publish its checkpoint")
+                landed = [m for m in messages if is_state(m)]
                 self.assertEqual(landed[-1]["current"], checkpoint)
                 self.assertEqual(landed[-1]["count"], checkpoint + 1)
             self.assertEqual(landed[-1]["future"], [])
@@ -896,39 +943,80 @@ class UnsupportedGeometryE2E(_ViewerHarness, unittest.TestCase):
         from manimcanvas.web.geometry import parse_geometry_message
 
         with self._connect() as ws:
-            self._collect(ws, .5)
             ws.send(json.dumps({"type": "mode", "geometry": True}))
-            self._collect(ws, .3)
-            ws.send(json.dumps({"type": "key", "action": "down", "key": "ArrowRight"}))
-            ws.send(json.dumps({"type": "key", "action": "up", "key": "ArrowRight"}))
-            frames, messages = self._collect(ws, 1)
+            self._settle(ws)   # the pictures of the empty scene, all valid
+            self._press(ws, "ArrowRight")
+            frames, later, messages = self._land(ws, 1, "no checkpoint after RIGHT", seconds=1)
             failures = [m["error"] for m in messages if m.get("type") == "render_error" and m.get("error")]
             self.assertTrue(failures, "no explicit error for unsupported scene")
             self.assertIn("CustomCloud", failures[-1]["message"])
             self.assertEqual(failures[-1]["renderer"], "triangles")
-            self.assertFalse(frames, "rejected frame must not publish a partial picture")
-            states = [m for m in messages if m.get("type") == "state"]
-            self.assertTrue(states)
+            self.assertFalse(frames + later, "rejected frame must not publish a partial picture")
+            states = [m for m in messages if is_state(m)]
             self.assertIsNotNone(states[-1]["render_error"])
             self.assertIsNone(self.proc.poll(), "render error killed the viewer")
             # Going back to the valid empty checkpoint must clear the error and
             # produce a full frame, without restarting the scene or renderer.
-            ws.send(json.dumps({"type": "key", "action": "down", "key": "ArrowLeft"}))
-            ws.send(json.dumps({"type": "key", "action": "up", "key": "ArrowLeft"}))
-            frames, messages = self._collect(ws, 1)
+            self._press(ws, "ArrowLeft")
+            frames, later, messages = self._land(ws, 0, "no checkpoint after LEFT")
             self.assertTrue(frames, "valid checkpoint did not resume rendering")
-            self.assertEqual(parse_geometry_message(frames[-1])[0]["unsupported"], [])
+            self.assertEqual(parse_geometry_message((frames + later)[-1])[0]["unsupported"], [])
             self.assertTrue(any(m.get("type") == "render_error" and m.get("error") is None
                                 for m in messages))
-            states = [m for m in messages if m.get("type") == "state"]
+            states = [m for m in messages if is_state(m)]
             self.assertEqual(states[-1]["current"], 0)
             self.assertIsNone(states[-1]["render_error"])
+            landed = next(s for s in states if s["current"] == 0)
+            self.assertIsNone(landed["render_error"], "the landing still said the error")
 
 
 class StreamPolicyTests(unittest.TestCase):
-    """The streaming policy's one timing invariant, checked by arithmetic
-    rather than by watching a clock — a rate assertion against a real process
+    """What the streaming policy does with time, checked by arithmetic or on
+    a clock of the test's own — a rate assertion against a real process
     would be exactly the flaky test nobody trusts."""
+
+    def viewer(self, *events):
+        """A viewer without its process, on a scene whose updater moves
+        nothing, taking `events` in its first frame."""
+        from unittest.mock import Mock
+        from manimcanvas import Dot, Scene
+        from manimcanvas.web.geometry import GeometryCache
+        from manimcanvas.web.viewer import LogBuffer, WebViewer
+        viewer = WebViewer.__new__(WebViewer)
+        viewer.scene = Scene(window=None, camera_config={"resolution": (32, 18)})
+        dot = Dot()
+        dot.add_updater(lambda m: None)
+        viewer.scene.add(dot)
+        viewer.logs, viewer.server = LogBuffer(), Mock()
+        viewer.server.clients.return_value = frozenset({1})
+        viewer.server.pop_events.side_effect = itertools.chain([[*events]], itertools.repeat([]))
+        viewer._current_state = lambda: {"type": "state"}
+        viewer._geometry_cache, viewer._client_formats = GeometryCache(), {}
+        viewer._renderer_mode, viewer._geometry_mode = "triangles", False
+        viewer._dispatching = viewer._dirty = viewer._animating = viewer._move_open = False
+        viewer._needs_refresh = viewer._input_held = False
+        viewer._last_state = viewer._last_move = None
+        viewer._keys_settled_at = viewer._last_send_time = viewer._last_clock_time = 0.0
+        return viewer
+
+    def test_a_page_that_comes_up_and_asks_at_once_is_sent_one_full_frame(self):
+        viewer = self.viewer({"type": "mode", "geometry": True, "format": 8, "_client": 1},
+                             {"type": "geometry_request", "_client": 1})
+        for _ in range(3):
+            viewer.on_frame_rendered()
+        self.assertEqual(viewer.server.broadcast.call_count, 1)
+
+    def test_an_idle_updaters_frames_are_sent_at_the_throttles_rate(self):
+        from unittest.mock import patch
+        from manimcanvas.web.viewer import MIN_SEND_INTERVAL
+        viewer = self.viewer({"type": "mode", "geometry": True, "_client": 1})
+        now = 100.0
+        with patch("manimcanvas.web.viewer.time.monotonic", lambda: now):
+            for _ in range(100):   # a second
+                viewer.on_frame_rendered()
+                now += .01
+        self.assertGreater(viewer.server.broadcast.call_count, .5 / MIN_SEND_INTERVAL)
+        self.assertLess(viewer.server.broadcast.call_count, 1.5 / MIN_SEND_INTERVAL)
 
     def test_the_throttle_does_not_alias_with_the_frame_rate(self):
         """A throttle equal to the frame period sits exactly on the boundary
@@ -1063,15 +1151,9 @@ class TimelineRailE2E(_ViewerHarness, unittest.TestCase):
     def _moves(states):
         return [m for m in states if m.get("type") == "move"]
 
-    @staticmethod
-    def _press(ws, key):
-        ws.send(json.dumps({"type": "key", "action": "down", "key": key}))
-        ws.send(json.dumps({"type": "key", "action": "up", "key": key}))
-
     def test_a_loop_unit_says_it_holds_an_unknown_number(self):
         with self._connect() as ws:
-            _, states = self._collect(ws, 3)
-            future = [s for s in states if s.get("type") == "state"][-1]["future"]
+            future = self._state(ws)["future"]
             if not future:
                 self.skipTest("scene already fully run by test ordering")
             # Keyed by unit index, so the assertion survives whatever the
@@ -1087,9 +1169,13 @@ class TimelineRailE2E(_ViewerHarness, unittest.TestCase):
         the checkpoint lands — waiting for the checkpoint is what made
         stepping read as a jump."""
         with self._connect() as ws:
-            self._collect(ws, 2)
+            self._state(ws)
             self._press(ws, "ArrowRight")
-            _, states = self._collect(ws, 6)
+            _, states = self._until(
+                ws, lambda arrived: isinstance(arrived, dict)
+                and arrived.get("type") == "move" and arrived["from"] is None,
+                "the move was never cleared")
+            states += self._settle(ws)[1]
             moves = self._moves(states)
             self.assertTrue(moves, "no move message for a forward play")
             self.assertEqual(moves[0]["from"], 0)
@@ -1120,25 +1206,15 @@ class TimelineRailE2E(_ViewerHarness, unittest.TestCase):
         chip that stood for them before it ran — it would only see a run of
         new checkpoints and draw a chip each."""
         with self._connect() as ws:
-            # State is sent only when it changes, so keep the latest one seen
-            # rather than expecting the last collect to carry it.
-            latest = None
-
-            def drive(seconds):
-                nonlocal latest
-                _, messages = self._collect(ws, seconds)
-                for message in messages:
-                    if message.get("type") == "state":
-                        latest = message
-
-            drive(2)
+            state = self._state(ws)
             # Run forward until the loop unit has been through, wherever the
             # tests sharing this scene process left it.
             for _ in range(4):
-                self._press(ws, "ArrowRight")
-                drive(8)
-            state = latest
-            self.assertIsNotNone(state, "no state seen")
+                if state["future"]:
+                    self._press(ws, "ArrowRight")
+                    self._state(ws, missing="no state after RIGHT")
+                    state = self._settle(ws)[1][-1]
+            self.assertEqual(state["future"], [], "the loop unit never ran")
             self.assertEqual(len(state["units"]), state["count"])
             runs = [u for u in state["units"] if u is not None]
             self.assertNotEqual(len(runs), len(set(runs)),
@@ -1149,9 +1225,9 @@ class TimelineRailE2E(_ViewerHarness, unittest.TestCase):
         but a pause is not a crossing to the next pausepoint: lighting the
         rail for it would say a move was under way through every wait."""
         with self._connect() as ws:
-            self._collect(ws, 2)
+            self._settle(ws)
             self._press(ws, "ArrowRight")
-            _, states = self._collect(ws, 8)
+            _, states = self._settle(ws, 8)
             starts = [m for m in self._moves(states) if m["from"] is not None]
             # The fixture's first unit is one play; its wait is a separate
             # unit, and neither may report more than that play's own move.
@@ -1162,66 +1238,55 @@ class TimelineRailE2E(_ViewerHarness, unittest.TestCase):
         navigation is a jump"): the state lands directly on the target and
         no move message fires — `back` stays reserved for the
         recorded-playback layer."""
-        def latest_current(states, fallback):
-            currents = [s.get("current") for s in states
-                        if s.get("type") == "state"]
-            return currents[-1] if currents else fallback
-
         with self._connect() as ws:
-            _, states = self._collect(ws, 2)
-            current = latest_current(states, 0)
+            current = self._state(ws)["current"]
             if current == 0:
                 # a fresh scene: move off the start so there is somewhere
                 # to jump back to (tests share this scene process, so it
                 # may already be mid-scene)
                 self._press(ws, "ArrowRight")
-                _, states = self._collect(ws, 8)
-                current = latest_current(states, 1)
+                self._land(ws, 1, "no checkpoint after RIGHT")
+                current = 1
             self._press(ws, "ArrowLeft")
-            _, states = self._collect(ws, 8)
+            _, _, states = self._land(
+                ws, current - 1, "LEFT did not land one checkpoint back", seconds=2)
             moves = [m for m in self._moves(states) if m["from"] is not None]
             self.assertFalse(moves, "a jump must not announce a move")
-            self.assertEqual(latest_current(states, None), current - 1,
-                             "LEFT did not land one checkpoint back")
+            self.assertEqual(states[-1]["current"], current - 1,
+                             "LEFT did not stay one checkpoint back")
 
     def test_home_is_an_instant_jump_to_the_start_that_keeps_the_rail(self):
         """Home (the transport pod's Start) is the Start chip's own jump,
         as a key: checkpoint 0, no move announced, and the built history
         kept — the count does not change, and RIGHT from there replays the
         first stretch rather than running it anew."""
-        def latest(states, field):
-            values = [s.get(field) for s in states if s.get("type") == "state"]
-            return values[-1] if values else None
-
         with self._connect() as ws:
-            _, states = self._collect(ws, 2)
             # Two stretches in, wherever the tests sharing this scene
             # process left it (replays count as much as first runs here).
             for _ in range(2):
                 self._press(ws, "ArrowRight")
-                _, more = self._collect(ws, 8)
-                states += more
-            current, count = latest(states, "current"), latest(states, "count")
-            self.assertGreater(current, 0)
+                state = self._settle(ws)[1][-1]
+            count = state["count"]
+            self.assertGreater(state["current"], 0)
             self.assertGreater(count, 1)
 
             self._press(ws, "Home")
-            _, states = self._collect(ws, 8)
+            _, _, states = self._land(ws, 0, "Home did not land on the start", seconds=2)
             moves = [m for m in self._moves(states) if m["from"] is not None]
             self.assertFalse(moves, "a jump must not announce a move")
-            self.assertEqual(latest(states, "current"), 0,
-                             "Home did not land on the start")
-            self.assertEqual(latest(states, "count"), count,
+            self.assertEqual(states[-1]["current"], 0,
+                             "Home did not stay on the start")
+            self.assertEqual(states[-1]["count"], count,
                              "Home dropped the built history")
 
             # The frontier survived: RIGHT replays the retained first
             # stretch (a move from Start) and saves nothing new.
             self._press(ws, "ArrowRight")
-            _, states = self._collect(ws, 8)
+            _, _, states = self._land(ws, 1, "no checkpoint after RIGHT")
             starts = [m for m in self._moves(states) if m["from"] is not None]
             self.assertEqual([(m["from"], m["to"]) for m in starts[:1]], [(0, 1)])
-            self.assertEqual(latest(states, "count"), count)
-            self.assertEqual(latest(states, "current"), 1)
+            self.assertEqual(states[-1]["count"], count)
+            self.assertEqual(states[-1]["current"], 1)
 
 
 MULTI_SCENE_SOURCE = """
@@ -1250,87 +1315,57 @@ class SceneSwitchE2E(_ViewerHarness, unittest.TestCase):
     SCENE = "AlphaScene"
     FILENAME = "multi_scene.py"
 
-    def _state_after(self, ws, seconds):
-        _, states = self._collect(ws, seconds)
-        return states[-1] if states else None
+    def _switch(self, ws, scene):
+        """Pick a scene: its first state, and the one it settles in."""
+        ws.send(json.dumps({"type": "switch_scene", "scene": scene}))
+        first = self._state(ws, lambda s: s["scene"] == scene, f"no state of {scene} after the switch")
+        return first, self._settle(ws)[1][-1]
 
     def test_state_lists_every_scene_in_the_file(self):
         with self._connect() as ws:
-            state = self._state_after(ws, 4)
-            self.assertIsNotNone(state, "no state after connect")
+            state = self._state(ws)
             self.assertEqual(state["scene"], "AlphaScene")
             self.assertEqual(
                 state["scenes"], ["AlphaScene", "BetaScene", "GammaScene"])
 
     def test_switching_scene_keeps_the_same_connection(self):
         with self._connect() as ws:
-            self.assertIsNotNone(self._state_after(ws, 4))
-
-            ws.send(json.dumps(
-                {"type": "switch_scene", "scene": "GammaScene"}))
-            switched = self._state_after(ws, 20)
-            self.assertIsNotNone(switched, "no state after switch")
-            self.assertEqual(switched["scene"], "GammaScene")
-
+            self._state(ws)
+            self.assertEqual(self._switch(ws, "GammaScene")[-1]["scene"], "GammaScene")
             # And back again, on the very same socket.
-            ws.send(json.dumps(
-                {"type": "switch_scene", "scene": "AlphaScene"}))
-            restored = self._state_after(ws, 20)
-            self.assertIsNotNone(restored, "no state after second switch")
-            self.assertEqual(restored["scene"], "AlphaScene")
+            self.assertEqual(self._switch(ws, "AlphaScene")[-1]["scene"], "AlphaScene")
 
     def test_presenting_carries_across_a_switch(self):
         """Switching scenes in class: the next scene starts presenting,
         pre-run (silently) and ready, as the Present button would."""
         with self._connect() as ws:
-            self.assertIsNotNone(self._state_after(ws, 4))
+            self._state(ws)
             ws.send(json.dumps({"type": "present"}))
-            ready = None
-            deadline = time.time() + 20
-            while time.time() < deadline and ready is None:
-                _, states = self._collect(ws, 2)
-                ready = next((s for s in states if s.get("present")
-                              and s.get("presentation_ready")), None)
-            self.assertIsNotNone(ready, "present mode never engaged")
+            self._state(ws, lambda s: s.get("present") and s.get("presentation_ready"),
+                        "present mode never engaged")
             ws.send(json.dumps({"type": "switch_scene", "scene": "BetaScene"}))
-            switched = None
-            deadline = time.time() + 30
-            while time.time() < deadline and switched is None:
-                _, states = self._collect(ws, 2)
-                switched = next((s for s in states if s.get("scene") == "BetaScene"
-                                 and s.get("presentation_ready")), None)
-            self.assertIsNotNone(switched, "the next scene was not presenting")
+            switched = self._state(ws, lambda s: s.get("scene") == "BetaScene"
+                                   and s.get("presentation_ready"),
+                                   "the next scene was not presenting")
             self.assertTrue(switched["present"])
             self.assertEqual(switched["current"], 0)
             self.assertGreaterEqual(switched["count"], 2)
             # The process is shared by the class: leave it as found,
             # presenting off and on AlphaScene.
             ws.send(json.dumps({"type": "present"}))
-            off = None
-            deadline = time.time() + 10
-            while time.time() < deadline and off is None:
-                _, states = self._collect(ws, 1)
-                off = next((s for s in states if not s.get("present")), None)
-            self.assertIsNotNone(off, "present mode never disengaged")
-            ws.send(json.dumps({"type": "switch_scene", "scene": "AlphaScene"}))
-            back = None
-            deadline = time.time() + 30
-            while time.time() < deadline and back is None:
-                _, states = self._collect(ws, 2)
-                back = next((s for s in states if s.get("scene") == "AlphaScene"), None)
-            self.assertIsNotNone(back, "did not switch back")
-            self.assertFalse(back.get("present"))
+            self._state(ws, lambda s: not s.get("present"), "present mode never disengaged")
+            for state in self._switch(ws, "AlphaScene"):
+                self.assertFalse(state.get("present"))
 
     def test_unknown_scene_name_is_ignored(self):
         """The name selects a class to instantiate, so it must be checked
         against the file rather than trusted from the wire."""
         with self._connect() as ws:
-            before = self._state_after(ws, 4)
+            before = self._state(ws)
             ws.send(json.dumps(
                 {"type": "switch_scene", "scene": "NotAScene"}))
-            after = self._state_after(ws, 4)
-            current = (after or before)["scene"]
-            self.assertEqual(current, before["scene"])
+            after = self._settle(ws)[1][-1]
+            self.assertEqual(after["scene"], before["scene"])
             self.assertTrue(self.proc.poll() is None, "process died")
 
 
@@ -1344,43 +1379,25 @@ class RestartE2E(_ViewerHarness, unittest.TestCase):
     FILENAME = "restart_scene.py"
 
     def test_restart_is_a_fresh_scene_at_the_start(self):
-        def latest(states, field):
-            values = [s.get(field) for s in states if s.get("type") == "state"]
-            return values[-1] if values else None
-
-        def press(ws, key):
-            ws.send(json.dumps({"type": "key", "action": "down", "key": key}))
-            ws.send(json.dumps({"type": "key", "action": "up", "key": key}))
+        def right(ws, current):
+            self._press(ws, "ArrowRight")
+            state = self._land(ws, current, "no checkpoint after RIGHT")[2][-1]
+            self.assertEqual((state["current"], state["count"]), (current, current + 1))
 
         with self._connect() as ws:
-            self._collect(ws, 2)
-            press(ws, "ArrowRight")
-            _, states = self._collect(ws, 4)
-            press(ws, "ArrowRight")
-            _, states = self._collect(ws, 4)
-            self.assertEqual(latest(states, "current"), 2)
-            self.assertEqual(latest(states, "count"), 3)
+            right(ws, 1)
+            right(ws, 2)
 
             ws.send(json.dumps({"type": "restart"}))
-            deadline = time.time() + 20
-            restarted = None
-            while time.time() < deadline and restarted is None:
-                _, states = self._collect(ws, 2)
-                restarted = next((
-                    s for s in states
-                    if s.get("type") == "state" and s.get("count") == 1
-                ), None)
-            self.assertIsNotNone(restarted, "the restart never landed")
+            restarted = self._state(ws, lambda s: s.get("count") == 1,
+                                    "the restart never landed")
             self.assertEqual(restarted["current"], 0)
             self.assertEqual(restarted["scene"], self.SCENE)
             self.assertTrue(restarted["future"], "the units to run are gone")
             self.assertIsNone(self.proc.poll(), "the restart killed the process")
 
             # And it is the live scene again: RIGHT runs the first unit.
-            press(ws, "ArrowRight")
-            _, states = self._collect(ws, 4)
-            self.assertEqual(latest(states, "current"), 1)
-            self.assertEqual(latest(states, "count"), 2)
+            right(ws, 1)
 
 
 class RendererSwitchE2E(_ViewerHarness, unittest.TestCase):
@@ -1458,7 +1475,7 @@ class RendererDemo(Scene):
         from manimcanvas.web.geometry import parse_geometry_message
 
         with self._connect() as ws:
-            self._collect(ws, .2)
+            self._state(ws)
             for mode in ("triangles", "winding", "phase_b", "triangles"):
                 ws.send(json.dumps({"type": "mode", "geometry": True, "renderer": mode}))
                 header, state = None, None
@@ -1507,11 +1524,19 @@ class StreamDemo(Scene):
     SCENE = "StreamDemo"
     NEGOTIATED = {"type": "mode", "geometry": True, "format": 8}
 
-    def geometry(self, ws, seconds):
-        """The geometry messages arriving within ``seconds``: (header, size)."""
+    @staticmethod
+    def headers(frames):
+        """(header, size) of each geometry message."""
         from manimcanvas.web.geometry import parse_geometry_message
-        frames, _ = self._collect(ws, seconds)
         return [(parse_geometry_message(frame)[0], len(frame)) for frame in frames if frame[0] == 0x03]
+
+    def geometry(self, ws, seconds=1, sent=0):
+        """The geometry messages sent for what the viewer was told, and by
+        its idle frames for ``seconds`` more: (header, size). The first
+        ``sent`` are waited for before it is asked to settle, which draws a
+        frame by itself."""
+        frames, _ = self._frames(ws, sent, "no frame was sent for it")
+        return self.headers(frames + self._settle(ws, seconds)[0])
 
     def assertFull(self, header, epoch_after=None):
         self.assertEqual(header["format_version"], 8)
@@ -1523,14 +1548,21 @@ class StreamDemo(Scene):
 
     def test_a_negotiated_client_is_sent_changes_only(self):
         with self._connect() as ws:
-            self._collect(ws, .3)
+            self._settle(ws)
             # Connect: the page's renderer comes up and asks for a snapshot.
+            # The page says both at once, which is one full frame if no
+            # frame of the scene comes between them (StreamPolicyTests);
+            # apart, each is a full frame of its own.
             ws.send(json.dumps(self.NEGOTIATED))
+            frames = self.geometry(ws, sent=1)
+            self.assertEqual(len(frames), 1, "the updater ticked and changed no byte: nothing after the full frame")
+            up = frames[0][0]
+            self.assertFull(up)
             ws.send(json.dumps({"type": "geometry_request"}))
-            frames = self.geometry(ws, 1)
+            frames = self.geometry(ws, sent=1)
             self.assertEqual(len(frames), 1, "the updater ticked and changed no byte: nothing after the full frame")
             full = frames[0][0]
-            self.assertFull(full)
+            self.assertFull(full, epoch_after=up["epoch"])
             # Still, the updater ticking: nothing is sent.
             self.assertEqual(self.geometry(ws, .6), [])
             # A pan (a drag from empty space): a delta against the full
@@ -1539,7 +1571,7 @@ class StreamDemo(Scene):
                           {"action": "move", "buttons": 1, "x": .05, "y": .02, "dx": .03, "dy": 0},
                           {"action": "up", "button": 0, "x": .05, "y": .02}):
                 ws.send(json.dumps({"type": "pointer", **event}))
-            frames = self.geometry(ws, 1)
+            frames = self.geometry(ws, sent=1)
             self.assertEqual(len(frames), 1)
             delta, size = frames[0]
             self.assertEqual((delta["epoch"], delta["frame"], delta["base"]), (full["epoch"], 1, 0))
@@ -1549,33 +1581,36 @@ class StreamDemo(Scene):
             self.assertLess(size, 1024)
             # A zoom: the next delta, whatever the zoom made again.
             ws.send(json.dumps({"type": "pointer", "action": "wheel", "x": .5, "y": .5, "wx": 0, "wy": 40}))
-            frames = self.geometry(ws, 1)
+            frames = self.geometry(ws, sent=1)
             self.assertEqual(len(frames), 1)
             delta = frames[0][0]
             self.assertEqual((delta["epoch"], delta["frame"], delta["base"]), (full["epoch"], 2, 1))
             self.assertIn("camera", delta)
             # A renderer switch: a full frame of the new renderer.
             ws.send(json.dumps({**self.NEGOTIATED, "renderer": "phase_b"}))
-            frames = self.geometry(ws, 1.2)
+            frames = self.geometry(ws, sent=1)
             self.assertEqual(len(frames), 1)
             switched = frames[0][0]
             self.assertEqual(switched["renderer"], "phase_b")
             self.assertFull(switched, epoch_after=delta["epoch"])
             # A name the engine does not know, as Phase A's is (it is the
             # tests', tests/phase_a): no frame, no answer, no other state.
+            state = self._settle(ws)[1][-1]
             ws.send(json.dumps({**self.NEGOTIATED, "renderer": "phase_a", "renderer_origin": "tab",
                                 "renderer_request": 1}))
-            self.assertEqual(self._collect(ws, 1), ([], []))
+            self.assertEqual(self._listen(ws, 1), ([], []))
+            frames, messages = self._settle(ws)
+            self.assertEqual((frames, [m for m in messages if m != state]), ([], []))
             # Back to the default: a full frame of a new epoch, its own.
             ws.send(json.dumps({**self.NEGOTIATED, "renderer": "triangles"}))
-            frames = self.geometry(ws, 1.2)
+            frames = self.geometry(ws, sent=1)
             self.assertEqual(len(frames), 1)
             default = frames[0][0]
             self.assertEqual(default["renderer"], "triangles")
             self.assertFull(default, epoch_after=switched["epoch"])
             # A client's geometry_reset: a full frame, every batch sent whole.
             ws.send(json.dumps({"type": "geometry_reset"}))
-            frames = self.geometry(ws, 1)
+            frames = self.geometry(ws, sent=1)
             self.assertEqual(len(frames), 1)
             reset = frames[0][0]
             self.assertEqual(reset["renderer"], "triangles")
@@ -1584,25 +1619,26 @@ class StreamDemo(Scene):
 
     def test_a_tab_that_has_not_negotiated_has_both_sent_full_frames(self):
         with self._connect() as first:
-            self._collect(first, .3)
+            self._settle(first)
             first.send(json.dumps(self.NEGOTIATED))
-            frames = self.geometry(first, 1)
+            frames = self.geometry(first, sent=1)
             self.assertEqual(len(frames), 1)
             self.assertFull(frames[0][0])
             with self._connect() as second:
                 second.send(json.dumps({"type": "mode", "geometry": True}))
-                for ws in (second, first):
-                    frames = self.geometry(ws, 1)
-                    self.assertGreater(len(frames), 3, "the updater's frames are sent while a tab reads format 7")
-                    self.assertEqual({(header["format_version"], "epoch" in header) for header, _ in frames},
-                                     {(7, False)})
+                for ws in (first, second):
+                    frames, _ = self._frames(
+                        ws, 4, "the updater's frames are sent while a tab reads format 7")
+                    frames += self._listen(ws, 1)[0]
+                    self.assertEqual({(header["format_version"], "epoch" in header)
+                                      for header, _ in self.headers(frames)}, {(7, False)})
             # The tab gone, the stream resumes with a full frame, and then
             # nothing (format 7 frames already on their way may come first).
-            frames = self.geometry(first, 1)
-            resumed = [header for header, _ in frames if header["format_version"] == 8]
-            self.assertEqual(len(resumed), 1)
-            self.assertIs(frames[-1][0], resumed[0])
-            self.assertFull(resumed[0])
+            frames, _ = self._until(
+                first, lambda arrived: isinstance(arrived, bytes)
+                and self.headers([arrived])[0][0]["format_version"] == 8, "the stream never resumed")
+            self.assertFull(self.headers(frames)[-1][0])
+            self.assertEqual(self.geometry(first), [])
 
 
 if __name__ == "__main__":
@@ -1610,6 +1646,7 @@ if __name__ == "__main__":
 
 
 EDIT_REPLAY_SOURCE = """
+import os
 from manim import *
 
 class EditReplayDemo(Scene):
@@ -1618,7 +1655,7 @@ class EditReplayDemo(Scene):
         self.add(dot)
         self.play(dot.animate.shift(RIGHT), run_time=0.2)
         self.pause()
-        self.play(dot.animate.shift(UP), run_time=1.6)
+        self.play(dot.animate.shift(UP), run_time=0.4)
         self.pause()
         self.play(dot.animate.shift(LEFT), run_time=0.2)
         self.pause()
@@ -1642,50 +1679,45 @@ class EditReplayE2E(_ViewerHarness, unittest.TestCase):
     SCENE = "EditReplayDemo"
     FILENAME = "edit_replay_scene.py"
 
-    @staticmethod
-    def _press(ws, key):
-        ws.send(json.dumps({"type": "key", "action": "down", "key": key}))
-        ws.send(json.dumps({"type": "key", "action": "up", "key": key}))
-
     def test_a_right_during_an_edit_replay_waits_for_it(self):
         logs = []
         with self._connect() as ws:
-            self._collect(ws, 0.5, logs=logs)
             ws.send(json.dumps({"type": "mode", "geometry": True}))
-            self._collect(ws, 0.2, logs=logs)
-            states = []
-            for _ in range(3):
+            self._settle(ws, logs=logs)
+            for pausepoint in (2, 4, 6):
                 self._press(ws, "ArrowRight")
-                _, messages = self._collect(ws, 2.5, logs=logs)
-                states += [m for m in messages if m.get("type") == "state"]
-            self.assertTrue(states, "no state after three RIGHTs")
-            self.assertEqual(states[-1]["current"], 6)
-            self.assertEqual(states[-1]["count"], 7)
+                _, _, messages = self._land(ws, pausepoint, "no state after RIGHT", logs, seconds=1)
+            self.assertEqual(messages[-1]["current"], 6)
+            self.assertEqual(messages[-1]["count"], 7)
 
-            # The edit: the second play's run time. Its unit replays at
-            # real speed (1.5 s) from the pausepoint before it, after the
-            # watcher's next poll (within a second). The presses wait for
-            # the replay's move to open, so they land while it plays: at
-            # fixed delays from the write, a poll that came early ended
-            # the replay before the last press, which then rightly moved
-            # on from the pausepoint the others had reached.
+            # The edit: the second play waits for a file. Its unit replays
+            # from the pausepoint before it, after the watcher's next poll
+            # (within a second), and goes on once the presses are made, so
+            # they land while it plays however slow the machine is: at
+            # fixed delays from the write, a poll that came early ended the
+            # replay before the last press, which then rightly moved on
+            # from the pausepoint the others had reached.
             path = os.path.join(self.tmpdir.name, self.FILENAME)
             with open(path, "w") as f:
-                f.write(self.SOURCE.replace("run_time=1.6", "run_time=1.5"))
-            deadline = time.time() + 5
-            replaying = False
-            while not replaying and time.time() < deadline:
-                _, messages = self._collect(ws, 0.05, logs=logs)
-                replaying = any(m.get("type") == "move" and m["from"] is not None
-                                for m in messages)
-            self.assertTrue(replaying, "the edit never replayed")
-            for wait in (0, 0.3, 0.3):
-                self._collect(ws, wait, logs=logs)
+                f.write(self.SOURCE.replace(
+                    "        self.play(dot.animate.shift(UP)",
+                    "        while not os.path.exists('pressed'):\n"
+                    "            self.wait(0.1)\n"
+                    "        self.play(dot.animate.shift(UP)"))
+            self._frames(ws, 9, "the edit never replayed", logs=logs)
+            for _ in range(3):
                 self._press(ws, "ArrowRight")
-            _, messages = self._collect(ws, 6, logs=logs)
-            states = [m for m in messages if m.get("type") == "state"]
-            self.assertTrue(states, "no state after the edit")
-            final = states[-1]
+                self._listen(ws, .3, logs)
+            open(os.path.join(self.tmpdir.name, "pressed"), "w").close()
+            self._until(ws, is_state, "no state after the edit", logs=logs)
+            # A unit nested in the replay would answer while the replay
+            # still plays, so wait for every unit that began to end too.
+            def ended():
+                said = "".join(self.stdout_lines)
+                return 0 < said.count("Running animation") == said.count(" complete")
+            self._settle(ws, logs=logs)
+            self._wait_for(ended, MESSAGE_TIMEOUT, "every unit that began to end")
+            final = self._settle(ws, logs=logs)[1][-1]
             # The state's units are chip units: a play and the pause it
             # leads to share one, so each may stand twice, never more, and
             # never after a later one.
