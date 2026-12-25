@@ -532,6 +532,16 @@ class Turning(unittest.TestCase):
                                            start.rotate(PI / 2, RIGHT).get_orientation().as_matrix(), atol=1e-7)
 
 
+class OneByOne(unittest.TestCase):
+    def test_one_by_one_comes_to_the_last(self):
+        dots, scene, seen = VGroup(*(Dot(i * RIGHT) for i in range(3))), still_scene(), []
+        members = list(dots)
+        scene.emit_frame = lambda: seen.append([members.index(dot) for dot in dots])
+        scene.play(ShowSubmobjectsOneByOne(dots, run_time=1.5, rate_func=linear))
+        self.assertEqual(seen, [[0], [0], [1], [1], [2], [2]])
+        self.assertEqual(list(dots), members[2:])
+
+
 class KindsOfJoint(unittest.TestCase):
     def test_a_morph_has_the_one_or_the_other(self):
         """There is no kind 0.5, and the renderer stopped at it."""

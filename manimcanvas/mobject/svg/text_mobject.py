@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-import os
 from pathlib import Path
 import re
 import tempfile
@@ -16,7 +15,6 @@ from manimcanvas.mobject.svg.text_backend import use_portable_text
 from manimcanvas.utils.cache import cache_on_disk
 from manimcanvas.utils.color import color_to_hex
 from manimcanvas.utils.color import int_to_hex
-from manimcanvas.utils.simple_functions import hash_string
 
 from typing import TYPE_CHECKING
 
@@ -72,30 +70,30 @@ def markup_to_svg(
     else:
         pango_width = line_width / FRAME_WIDTH * DEFAULT_PIXEL_WIDTH
 
-    # Write the result to a temporary svg file, and return it's contents.
-    temp_file = Path(tempfile.gettempdir(), hash_string(markup_str)).with_suffix(".svg")
-    manimpango.MarkupUtils.text2svg(
-        text=markup_str,
-        font="",                     # Already handled
-        slant="NORMAL",              # Already handled
-        weight="NORMAL",             # Already handled
-        size=1,                      # Already handled
-        _=0,                         # Empty parameter
-        disable_liga=False,
-        file_name=str(temp_file),
-        START_X=0,
-        START_Y=0,
-        width=DEFAULT_CANVAS_WIDTH,
-        height=DEFAULT_CANVAS_HEIGHT,
-        justify=justify,
-        indent=indent,
-        line_spacing=None,           # Already handled
-        alignment=alignment,
-        pango_width=pango_width
-    )
-    result = temp_file.read_text()
-    os.remove(temp_file)
-    return result
+    # Pango writes to a file: in a folder of its own, since another process may
+    # be drawing the same text.
+    with tempfile.TemporaryDirectory() as folder:
+        temp_file = Path(folder, "text.svg")
+        manimpango.MarkupUtils.text2svg(
+            text=markup_str,
+            font="",                     # Already handled
+            slant="NORMAL",              # Already handled
+            weight="NORMAL",             # Already handled
+            size=1,                      # Already handled
+            _=0,                         # Empty parameter
+            disable_liga=False,
+            file_name=str(temp_file),
+            START_X=0,
+            START_Y=0,
+            width=DEFAULT_CANVAS_WIDTH,
+            height=DEFAULT_CANVAS_HEIGHT,
+            justify=justify,
+            indent=indent,
+            line_spacing=None,           # Already handled
+            alignment=alignment,
+            pango_width=pango_width
+        )
+        return temp_file.read_text()
 
 
 class MarkupText(StringMobject):

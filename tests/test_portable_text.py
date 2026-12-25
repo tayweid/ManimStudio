@@ -9,10 +9,28 @@ import textwrap
 import unittest
 from unittest.mock import patch
 
+import manimpango
 import numpy as np
 
 import manimcanvas as m
 from manimcanvas.mobject.svg.text_backend import use_portable_text
+from manimcanvas.mobject.svg.text_mobject import markup_to_svg
+
+
+class NativeText(unittest.TestCase):
+    def test_two_processes_can_draw_the_same_text(self):
+        """Pango writes to a file. It was named by the text, so the first to be
+        done removed the other's."""
+        draw = markup_to_svg.__wrapped__.__wrapped__   # past what is kept of it
+        native, wanted = manimpango.MarkupUtils.text2svg, draw("one text")
+        with patch.object(manimpango.MarkupUtils, "text2svg") as text2svg:
+            def meanwhile(**kwargs):
+                native(**kwargs)
+                text2svg.side_effect = lambda **kwargs: native(**kwargs)
+                self.assertEqual(draw("one text"), wanted)
+
+            text2svg.side_effect = meanwhile
+            self.assertEqual(draw("one text"), wanted)
 
 
 class PortableTextTests(unittest.TestCase):

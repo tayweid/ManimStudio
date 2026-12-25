@@ -70,6 +70,8 @@ what they had named as still wrong put right.
   refused. The check that a path is flat is made once for each shape it has. For
   one that a play moves it is made again in every frame, and its draws are not
   kept, so it is refused in the first frame after a play that leaves it bent.
+- **`ShowSubmobjectsOneByOne` shows the last member**, as in ManimCE. ManimGL
+  stops one short.
 
 ## The watcher looks away while uv works (2026-12-25)
 

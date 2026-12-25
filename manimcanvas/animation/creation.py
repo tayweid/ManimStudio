@@ -299,7 +299,7 @@ class ShowSubmobjectsOneByOne(ShowIncreasingSubsets):
         super().__init__(group, int_func=int_func, **kwargs)
 
     def update_submobject_list(self, index: int) -> None:
-        index = int(clip(index, 0, len(self.all_submobs) - 1))
+        index = int(clip(index, 0, len(self.all_submobs)))
         if index == 0:
             self.mobject.set_submobjects([])
         else:
