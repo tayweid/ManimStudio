@@ -110,7 +110,7 @@ _ANIMATION = _exports({
         "AddTextWordByWord AddTextLetterByLetter ShowPartial"
     ),
     "compatibility": (
-        "Uncreate Write Unwrite Rotate Create Shift MoveTo Scale Wait Broadcast "
+        "Uncreate Write Unwrite Create Shift MoveTo Scale Wait Broadcast "
         "Circumscribe SpinInFromNothing Wiggle"
     ),
     "animation.transform": (
@@ -135,7 +135,7 @@ _ANIMATION = _exports({
         "ShowCreationThenDestructionAround ShowCreationThenFadeAround ApplyWave "
         "WiggleOutThenIn TurnInsideOut FlashyFadeIn"
     ),
-    "animation.rotation": "Rotating",
+    "animation.rotation": "Rotate Rotating",
     "animation.changing": "AnimatedBoundary TracedPath",
     "animation.update": "UpdateFromFunc UpdateFromAlphaFunc MaintainPositionRelativeTo",
     "camera.camera": "Camera ThreeDCamera",

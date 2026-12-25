@@ -865,6 +865,8 @@ class Scene(CheckpointMixin, InteractionMixin, PresentationMixin):
             with self.mobject_list_transaction():
                 all_mobjects = set(self.get_mobject_family_members())
                 for animation in animations:
+                    animation.note_start()
+                for animation in animations:
                     animation.begin()
                     # Anything animated that's not already in the
                     # scene gets added to the scene.  Note, for
@@ -897,8 +899,8 @@ class Scene(CheckpointMixin, InteractionMixin, PresentationMixin):
             with performance.stage("animation.interpolate"):
                 for animation in animations:
                     animation.update_mobjects(dt)
-                    alpha = t / animation.run_time
-                    animation.interpolate(alpha)
+                    # One that is shorter than the play stays at its end.
+                    animation.interpolate(min(t / animation.run_time, 1))
             self.update_frame(dt)
             self.emit_frame()
 

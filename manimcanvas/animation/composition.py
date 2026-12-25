@@ -24,6 +24,8 @@ DEFAULT_LAGGED_START_LAG_RATIO = 0.05
 
 
 class AnimationGroup(Animation):
+    _noted = False   # whether whoever begins it has called note_start
+
     def __init__(
         self,
         *args: AnimationType | Iterable[AnimationType],
@@ -59,7 +61,15 @@ class AnimationGroup(Animation):
     def get_all_mobjects(self) -> Mobject:
         return self.group
 
+    def note_start(self) -> None:
+        self._noted = True
+        for anim in self.animations:
+            anim.note_start()
+
     def begin(self) -> None:
+        if not self._noted:
+            self.note_start()   # begun by hand, as turn_animation_into_updater does
+        self._noted = False
         self.group.set_animating_status(True)
         for anim in self.animations:
             anim.begin()
@@ -167,6 +177,7 @@ class Succession(AnimationGroup):
             self.active_animation.finish()
             self.active_index = min(self.active_index + 1, index)
             self.active_animation = self.animations[self.active_index]
+            self.active_animation.note_start()
             self.active_animation.begin()
 
 

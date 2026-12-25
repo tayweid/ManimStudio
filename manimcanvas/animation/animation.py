@@ -75,6 +75,10 @@ class Animation(object):
     def __str__(self) -> str:
         return self.name
 
+    def note_start(self) -> None:
+        """Called on every animation of a play before the first of them
+        begins, which may put a shape at its own first frame."""
+
     def begin(self) -> None:
         # This is called right as an animation is being
         # played.  As much initialization as possible,

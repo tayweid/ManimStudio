@@ -75,6 +75,13 @@ interfaces may still change before the first public release.
 - A shape morphed into another with as many points has the other's corners.
   Where the two have outlines of different lengths, a corner of each was left
   open or cut.
+- `Rotate` turns a shape at its own size. Half way through a quarter turn it
+  had shrunk to 0.7, half way through a half turn to a point, and a whole turn
+  did not move. With a `lag_ratio` the members turn one after the other, in
+  `Rotating` too, and `Rotating` turns the camera's frame as far as it is told,
+  and no further.
+- An animation that is shorter than its play stays at its end. `Rotating`,
+  `UpdateFromAlphaFunc` and `PhaseFlow` went on past it.
 - `Wait(2)` works in a `play` and between the animations of a `Succession`.
   It stopped the scene with an error.
 - Each animation of a `Succession` takes its own `run_time`. They had equal

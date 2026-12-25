@@ -5,6 +5,41 @@ deleted — with the reasoning, so none of it gets re-litigated by
 accident. The forward roadmap lives in `TODO.md`; the architecture as
 it stands lives in `CLAUDE.md`. Commit messages carry the finer grain.
 
+## Older faults in plays (2026-12-25)
+
+Found while the four below were fixed. They were there before.
+
+- **`Rotate` is a turn.** The one that `from manimcanvas import *` gives was a
+  `Transform` to the turned copy, and sent each point straight there. The one
+  in `animation/rotation.py` keeps the shape's size, and is that one now. It
+  takes what the other took, in CE's order. An arc, which a `Transform` has to
+  be told, it accepts and does not need. Two things it did not do: it left out
+  a `lag_ratio`, and it turned the camera's frame too far, whose `rotate` goes on
+  from where the last step left it.
+  - It turns the shape as the play found it. An entrance in the same play begins
+    first and has the shape at its first frame by then, which for
+    `GrowFromCenter` is a point. So every animation of a play may note its start
+    before any of them begins (`note_start`). A group that is begun by hand, as
+    `turn_animation_into_updater` does, tells its own. Of two animations the last
+    still has the points, as in CE: the shape turns at its full size, and is not
+    seen to grow.
+  - A `Transform` beside a turn gives the shape other members as it begins, and
+    its target's as it ends. If the turn is the later one, all of the shape is
+    put back before each step, or "12,345" that is to be 9 would end as "12,3",
+    turned. Otherwise only the points are, and a colour that changes beside the
+    turn does change. Once the `Transform` is done the shape gets back the
+    members it had, the very ones.
+  - A reveal beside a turn takes members and gives them back, and an updater may
+    add one. Neither has the shape: each member then turns by itself.
+  - A shape with an updater is turned on the CPU. The updater moves the start on,
+    and a number gets another digit, with other rows than those the GPU was told
+    to turn.
+- **An animation is told how much of its time has passed, and never more than all
+  of it.** In a longer play it was, and what has no end of its own went on. CE's
+  rate functions stop at 1, and these do not.
+
+The course draws as before. Nothing in it calls `Rotate` or `Rotating`.
+
 ## The pinned episodes are the course's at one commit (2026-12-25)
 
 The golden pin's two episode cases had stopped running and the suite said OK.
@@ -68,8 +103,8 @@ Found while a group's box was made to follow its members (the entry below).
   again: the moves, the font size `scale` keeps, `reverse_points` and `wag`. A
   copy holds such a shape as two, so `.animate` was right already.
 
-None of it shows in the course as far as it was replayed: in 4,021 plays of
-22 scene files no move meets a shape twice, no play ends on another shape's
+None of it shows in the course: in 4,592 plays of 39 scene files, all that
+load, no move meets a shape twice, no play ends on another shape's
 contour ends, no arc has a part along its axis, and the one `Succession` (C2's)
 has equal times.
 

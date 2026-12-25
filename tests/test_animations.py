@@ -1,5 +1,6 @@
 """Unit tests for manimcanvas-specific animations (no GL context needed)."""
 
+import itertools
 import math
 import os
 import unittest
@@ -8,12 +9,18 @@ from unittest.mock import patch
 import numpy as np
 
 from manimcanvas import (
-    DOWN, LEFT, OUT, RIGHT, UP, Animation, Annulus, Dot, FadeIn, FlickerIn,
-    Polygon, Rotating, Scene, ShowIncreasingSubsets, Square, Succession, Swap,
-    Text, Transform, TurnInsideOut, VGroup, VMobject, ValueTracker, Wait,
-    always_redraw, linear, path_along_arc, there_and_back,
+    DOWN, LEFT, ORIGIN, OUT, PI, RED, RIGHT, TAU, UP, Animation,
+    AnimationGroup, Annulus, ApplyMethod, Circle, DecimalNumber, Dot, DotCloud,
+    FadeIn, FlickerIn, Group, GrowFromCenter, PhaseFlow, Polygon, Rotate,
+    Rotating, Scene, ShowCreation, ShowIncreasingSubsets,
+    ShowSubmobjectsOneByOne, Sphere, Square, Succession, Swap, Text, Transform,
+    Triangle, TurnInsideOut, UpdateFromAlphaFunc, VGroup, VMobject,
+    ValueTracker, Wait, always_redraw, cycle_animation, linear, path_along_arc,
+    rotate_vector, smooth, there_and_back, turn_animation_into_updater,
 )
 from manimcanvas.animation.fading import _flicker_schedule
+from manimcanvas.camera.camera_frame import CameraFrame
+from manimcanvas.mobject.types.dot_cloud import GlowDot
 from manimcanvas.utils.space_ops import rotation_matrix_transpose
 
 
@@ -218,6 +225,317 @@ class ArcsInDepth(unittest.TestCase):
                     with self.subTest(dtype=dtype, angle=angle, alpha=alpha):
                         self.assertEqual(path_along_arc(angle)(start, end, alpha).tobytes(),
                                          as_before(angle, OUT, start, end, alpha).tobytes())
+
+
+def still_scene(skip=False):
+    """A scene that draws nothing, at four frames a second."""
+    scene = Scene(window=None)
+    scene.show_animation_progress, scene.camera.fps = False, 4
+    scene.skip_animations = scene.original_skipping_status = skip
+    scene.emit_frame = scene.camera.capture = lambda *args, **kwargs: None
+    return scene
+
+
+class Turning(unittest.TestCase):
+    """The Rotate a scene gets went straight from a shape to its turned copy:
+    it shrank to 0.7 half way through a quarter turn and to a point half way
+    through a half turn, and stood still for a whole one."""
+
+    SHAPES = {
+        "a path": lambda: Square().shift(RIGHT),
+        "a group": lambda: Group(Square(), VGroup(Dot().shift(2 * UP), Text("ab"))),
+        "a surface": lambda: Sphere(resolution=(11, 11)).shift(RIGHT),
+        "dots": lambda: DotCloud(np.random.RandomState(1).rand(9, 3)),
+        "a path and a surface": lambda: Group(Square(), Sphere(resolution=(11, 11)).shift(UP)),
+    }
+
+    def assert_same_points(self, shape, expected):
+        for member, there in zip(shape.family_members_with_points(), expected.family_members_with_points()):
+            for key in member.pointlike_data_keys:
+                np.testing.assert_allclose(member.data[key], there.data[key], atol=1e-5)
+
+    def test_a_shape_keeps_its_size_all_the_way(self):
+        turns = ((PI / 2, {}), (PI, dict(axis=UP)), (TAU, {}), (-PI, dict(about_point=2 * LEFT)), (2, dict(about_edge=DOWN)))
+        for mode in ("off", "shadow", "gpu"):
+            for name, make in self.SHAPES.items():
+                for angle, how in turns:
+                    with self.subTest(name, mode=mode, angle=angle, **how), patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+                        shape, start = make(), make()
+                        turn = Rotate(shape, angle, rate_func=linear, **how)
+                        turn.begin()
+                        for alpha in (0.2, 0.5, 1):
+                            turn.interpolate(alpha)
+                            self.assert_same_points(shape, start.copy().rotate(alpha * angle, **how))
+                        turn.finish()
+                        self.assert_same_points(shape, start.rotate(angle, **how))
+
+    def test_it_takes_what_ce_does(self):
+        square, start = Square(), Square()
+        turn = Rotate(square, PI / 2, UP, RIGHT)   # the point is the fourth
+        self.assertEqual((turn.run_time, turn.rate_func), (1, smooth))
+        self.assertEqual(Rotate(square).angle, PI)
+        turn.begin()
+        turn.finish()
+        self.assert_same_points(square, start.rotate(PI / 2, UP, RIGHT))
+        # What the one that was a Transform took as well
+        turn = Rotate(square, PI, None, path_arc=PI, path_arc_axis=OUT, path_func=path_along_arc(PI), lag_ratio=0.5)
+        self.assertEqual((turn.lag_ratio, *turn.axis), (0.5, *OUT))
+        # No edge is its middle.
+        np.testing.assert_array_equal(Rotate(square, PI, OUT, None, None).about_edge, [0, 0, 0])
+
+    def test_it_starts_from_where_the_shape_is_by_then(self):
+        square = Square()
+        turn = Rotate(square, PI / 2)
+        square.shift(3 * UP)
+        turn.begin()
+        turn.finish()
+        np.testing.assert_allclose(square.get_center(), 3 * UP, atol=1e-6)
+        still_scene().play(turn)
+        square.shift(RIGHT)
+        turn.begin()   # by hand, with no scene to say that it does
+        np.testing.assert_allclose(square.get_center(), 3 * UP + RIGHT, atol=1e-6)
+
+    def test_an_entrance_beside_it_ends_in_place(self):
+        """The entrance begins first, and the shape is at its first frame by
+        then. Turned from there it stayed a point, or where it came from."""
+        entrances = {
+            "grown": GrowFromCenter, "created": ShowCreation,
+            "from below": lambda shape: FadeIn(shape, shift=UP), "from half its size": lambda shape: FadeIn(shape, scale=0.5),
+        }
+        plays = {
+            "beside it": lambda move, *both: both,
+            "in a group": lambda move, *both: [AnimationGroup(*both)],
+            "in a later turn": lambda move, *both: [Succession(ApplyMethod(move, UP), AnimationGroup(*both), ApplyMethod(move, DOWN))],
+        }
+        for (name, entrance), (way, play), skip in itertools.product(entrances.items(), plays.items(), (False, True)):
+            with self.subTest(f"{name}, {way}", skip=skip):
+                square = Square().shift(RIGHT)
+                still_scene(skip).play(*play(square.shift, entrance(square), Rotate(square, PI / 2)))
+                self.assert_same_points(square, Square().shift(RIGHT).rotate(PI / 2))
+
+    def test_begun_by_hand_a_group_tells_it_of_its_start(self):
+        def by_hand(play):
+            play.begin()
+            play.interpolate(0.5)
+        ways = {
+            "by hand": by_hand,
+            "by hand, after a scene": lambda play: (still_scene().play(play), play.mobject.rotate(-PI / 2), by_hand(play)),
+            "as an updater": lambda play: (turn_animation_into_updater(play).update(0.5), play.mobject.update(0)),
+            "in a cycle": lambda play: (cycle_animation(play).update(0.5), play.mobject.update(0)),
+        }
+        for name, begin in ways.items():
+            with self.subTest(name):
+                square = Square()
+                play = AnimationGroup(GrowFromCenter(square), Rotate(square, PI / 2))
+                begin(play)
+                self.assert_same_points(square, Square().rotate(PI / 4))
+                play.finish()
+                self.assert_same_points(square, Square().rotate(PI / 2))
+
+    def test_the_shape_may_become_another_meanwhile(self):
+        """The last of two has the points, as ever, and neither stops the scene."""
+        def group():
+            return VGroup(Square(), Dot(UP))
+        turn = lambda shape: Rotate(shape, PI / 2)
+        plays = {
+            "turned, a circle": (Square, lambda s: (turn(s), Transform(s, Circle())), Circle),
+            "a circle, turned": (Square, lambda s: (Transform(s, Circle()), turn(s)), lambda: Square().rotate(PI / 2)),
+            "turned, one of them a circle": (group, lambda g: (turn(g), Transform(g[0], Circle())),
+                                             lambda: VGroup(Circle(), group().rotate(PI / 2)[1])),
+            "two of them, turned": (lambda: VGroup(Square()), lambda g: (Transform(g, VGroup(Circle(), Dot(3 * UP))), turn(g)),
+                                    lambda: VGroup(Square(), Square()).rotate(PI / 2)),
+        }
+        for (name, (make, animations, expected)), skip in itertools.product(plays.items(), (False, True)):
+            with self.subTest(name, skip=skip):
+                shape = make()
+                still_scene(skip).play(*animations(shape))
+                self.assert_same_points(shape, expected())
+
+    def test_the_later_of_two_has_the_whole_shape(self):
+        """A Transform gives the shape other members as it begins, and leaves it
+        its target's. Turned with those, "12,345" kept the first four signs."""
+        def seen(shape):
+            return [member.get_points() for member in shape.family_members_with_points()
+                    if max(member.get_stroke_opacity(), member.get_fill_opacity()) > 0 and np.ptp(member.get_points(), axis=0).max() > 1e-6]
+
+        def assert_same(shape, expected):
+            self.assertEqual(len(seen(shape)), len(seen(expected)))
+            for points, there in zip(seen(shape), seen(expected)):
+                np.testing.assert_allclose(points, there, atol=1e-5)
+
+        starts = {"a path": Square, "a group": lambda: VGroup(Square(), Dot(3 * UP), Dot(3 * RIGHT))}
+        ends = {
+            "a path": Circle,
+            "fewer": lambda: VGroup(Circle()),
+            "more": lambda: VGroup(Circle(), Dot(UP), Dot(RIGHT), Dot(DOWN)),
+            "more squares": lambda: VGroup(*(Square(1).shift(i * RIGHT) for i in range(4))),   # with as many points
+            "nested": lambda: VGroup(VGroup(Dot(), Dot(UP)), Circle()),
+        }
+        for (one, make), (other, end), lag, mode in itertools.product(starts.items(), ends.items(), (0, 0.5), ("off", "gpu")):
+            with self.subTest(f"{one} to {other}", lag=lag, mode=mode), patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+                turn = lambda shape: Rotate(shape, PI / 2, rate_func=linear, lag_ratio=lag)
+                turned, morphed, alone = make(), make(), make()
+                last_turned = AnimationGroup(Transform(turned, end()), turn(turned))
+                last_morphed = AnimationGroup(turn(morphed), Transform(morphed, end()))
+                morph = Transform(alone, end())
+                for play in (last_turned, last_morphed, morph):
+                    play.begin()
+                    play.interpolate(0.5)
+                if not lag:
+                    assert_same(turned, make().rotate(PI / 4))
+                assert_same(morphed, alone)
+                for play in (last_turned, last_morphed):
+                    play.finish()
+                assert_same(turned, make().rotate(PI / 2))
+                assert_same(morphed, end())
+        # The square stands still in these, so nothing says that it is another's too.
+        for mode in ("off", "gpu"):
+            for name, shape, end in (("less one that is not seen", VGroup(Square(), Square().set_opacity(0)), VGroup(Square())),
+                                     ("with a path for the group", VGroup(Square()), Circle().add(Square()))):
+                with self.subTest(name, mode=mode), patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+                    play = AnimationGroup(Transform(shape, end, path_arc=1), Rotate(shape, PI / 2, rate_func=linear))
+                    play.begin()
+                    for alpha in (0.25, 0.5):
+                        play.interpolate(alpha)
+                    assert_same(shape, Square().rotate(PI / 4))
+                    play.finish()
+                    assert_same(shape, Square().rotate(PI / 2))
+
+    def test_an_edit_of_its_target_beside_it_fades_none_of_it(self):
+        for mode, skip in itertools.product(("off", "gpu"), (False, True)):
+            with self.subTest(mode=mode, skip=skip), patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+                shapes = VGroup(Square(), Circle().shift(2 * RIGHT), Triangle().shift(2 * UP))
+                turned = shapes.copy().rotate(PI / 2)
+                still_scene(skip).play(shapes.animate.become(VGroup(Circle(), Circle())), Rotate(shapes, PI / 2))
+                self.assert_same_points(shapes, turned)
+                self.assertEqual([shape.get_stroke_opacity() for shape in shapes], [1, 1, 1])
+
+    def test_it_ends_with_the_members_it_had(self):
+        make = lambda: VGroup(Square(), VGroup(Dot(UP), Dot(RIGHT)))
+        more, fewer = VGroup(*(VGroup(Circle(), Dot(), Dot()) for _ in range(4))), VGroup(Dot())
+        for (name, end), mode in itertools.product((("more", more), ("fewer", fewer)), ("off", "gpu")):
+            with self.subTest(name, mode=mode), patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+                shape = make()
+                family = list(shape.get_family())
+                still_scene().play(Transform(shape, end), Rotate(shape, PI / 2))
+                self.assertEqual(shape.get_family(), family)
+                self.assert_same_points(shape, make().rotate(PI / 2))
+                # Not while the other goes on, listed first or last
+                for order in (1, -1):
+                    shape = make()
+                    turn, morph = Succession(Rotate(shape, PI / 2), Wait(1)), Transform(shape, end, run_time=2)
+                    still_scene().play(*(turn, morph)[::order])
+                    self.assert_same_points(shape, end)
+                    self.assertEqual(len(shape.get_family()), len(end.get_family()))
+
+    def test_a_reveal_beside_it_goes_on(self):
+        reveals = {ShowIncreasingSubsets: [1, 3, 5, 6], ShowSubmobjectsOneByOne: [1, 1, 1, 1]}
+        for (reveal, counts), order, mode in itertools.product(reveals.items(), (1, -1), ("off", "gpu")):
+            with self.subTest(reveal.__name__, order=order, mode=mode), patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+                shape = VGroup(*(Dot(rotate_vector(RIGHT, i * PI / 3)) for i in range(6)))
+                dots, turned = list(shape), shape.copy().rotate(PI / 2)
+                scene, seen = still_scene(), []
+                scene.emit_frame = lambda: seen.append(len(shape))
+                scene.play(*(reveal(shape, run_time=1), Rotate(shape, PI / 2))[::order])
+                self.assertEqual(seen, counts)
+                self.assertEqual(len(shape), counts[-1])
+                for dot in shape:
+                    self.assert_same_points(dot, turned[dots.index(dot)])
+
+    def test_what_an_updater_adds_meanwhile_stays_where_it_is(self):
+        shape, scene = VGroup(Square(), Dot(UP)), still_scene()
+        adder = Dot(3 * DOWN).add_updater(lambda dot, dt: shape.add(Dot(3 * UP)) if scene.time > 0.4 and len(shape) == 2 else None)
+        scene.add(adder, shape)
+        scene.play(Rotate(shape, PI / 2, about_point=ORIGIN))
+        np.testing.assert_allclose([member.get_center() for member in shape], [ORIGIN, LEFT, 3 * UP], atol=1e-6)
+
+    def test_a_change_of_colour_beside_it_stays(self):
+        for skip in (False, True):
+            with self.subTest(skip=skip):
+                square, scene = Square(), still_scene(skip)
+                turn = Rotate(square, PI / 2)
+                scene.play(Transform(square, VGroup(Circle(), Circle())), turn)   # and this has more to put back
+                scene.play(square.animate.set_color(RED), turn)
+                self.assertEqual(square.get_stroke_color(), RED)
+                self.assert_same_points(square, Square().rotate(PI))
+
+    def test_a_number_may_get_longer_meanwhile(self):
+        value = ValueTracker(8)
+        for skip in (False, True):
+            with self.subTest(skip=skip):
+                number = always_redraw(lambda: DecimalNumber(value.get_value(), num_decimal_places=0))
+                scene = still_scene(skip)
+                scene.add(number)
+                scene.play(Rotate(number, PI / 2), value.animate.set_value(12))
+                self.assertEqual(len(number), 2)
+
+    def test_a_number_counts_as_it_turns(self):
+        """Its updater moves the start on, whose digit has more points by then
+        than the one that a program was recorded over."""
+        for mode in ("off", "shadow", "gpu"):
+            with self.subTest(mode=mode), patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+                value, scene, seen = ValueTracker(2), still_scene(), []
+                number = DecimalNumber(2, num_decimal_places=0).add_updater(lambda number: number.set_value(value.get_value()))
+                scene.emit_frame = lambda: seen.append(number[0].get_points() - number[0].get_center())
+                scene.play(value.animate(rate_func=linear).set_value(8), Rotate(number, PI, rate_func=linear))
+                five = DecimalNumber(5, num_decimal_places=0)[0].rotate(PI / 2)
+                np.testing.assert_allclose(seen[1], five.get_points() - five.get_center(), atol=1e-5)
+                self.assertEqual(number.get_value(), 8)
+
+    def test_the_members_turn_one_after_the_other(self):
+        for kind in (Rotate, Rotating):
+            for mode in ("off", "gpu"):
+                with self.subTest(kind.__name__, mode=mode), patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+                    row = VGroup(Square(), Square().shift(3 * RIGHT).add(Dot().shift(3 * RIGHT)))
+                    start = row.copy()
+                    center = start.get_center()
+                    turn = kind(row, PI, about_point=center, lag_ratio=1, rate_func=linear)
+                    turn.begin()   # the group, a square, the other one and its dot: a quarter each
+                    turn.interpolate(0.625)
+                    self.assert_same_points(row[0], start[0].copy().rotate(PI, about_point=center))
+                    self.assert_same_points(row[1].copy().set_submobjects([]),
+                                            start[1].copy().set_submobjects([]).rotate(PI / 2, about_point=center))
+                    self.assert_same_points(row[1][0], start[1][0])
+                    turn.finish()
+                    self.assert_same_points(row, start.rotate(PI, about_point=center))
+
+    def test_the_camera_turns_as_far_as_it_is_told(self):
+        # Its rotate turns the way it looks, on from where the last frame left it.
+        for kind in (Rotate, Rotating):
+            with self.subTest(kind.__name__):
+                frame = CameraFrame().rotate(0.3, UP)
+                start = frame.copy()
+                turn = kind(frame, PI / 2, axis=RIGHT, rate_func=linear)
+                turn.begin()
+                for alpha in (0.2, 0.5, 1):
+                    turn.interpolate(alpha)
+                    np.testing.assert_allclose(frame.get_orientation().as_matrix(),
+                                               start.copy().rotate(alpha * PI / 2, RIGHT).get_orientation().as_matrix(), atol=1e-7)
+                turn.finish()
+                np.testing.assert_allclose(frame.get_orientation().as_matrix(),
+                                           start.rotate(PI / 2, RIGHT).get_orientation().as_matrix(), atol=1e-7)
+
+
+class ShorterThanItsPlay(unittest.TestCase):
+    """The scene tells an animation how much of its own time has passed. In a
+    longer play that was more than all of it, and what moved by a rate that has
+    no end, as a turn does, went on past where it was to stop."""
+
+    def test_it_stays_at_its_end(self):
+        animations = {
+            "a turn": lambda shape: Rotate(shape, PI / 2),
+            "a turn at one speed": lambda shape: Rotating(shape, PI / 2, run_time=1),
+            "a function of the time": lambda shape: UpdateFromAlphaFunc(shape, lambda mobject, alpha: mobject.move_to(alpha * RIGHT)),
+            "a flow": lambda shape: PhaseFlow(lambda point: RIGHT, shape, virtual_time=1, suspend_mobject_updating=False, run_time=1),
+        }
+        for (name, animate), mode in itertools.product(animations.items(), ("off", "gpu")):
+            with self.subTest(name, mode=mode), patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+                shape, scene, seen = Square(), still_scene(), []
+                scene.emit_frame = lambda: seen.append(shape.get_points().copy())
+                scene.play(animate(shape), Dot().animate(run_time=2).shift(UP))
+                for points in seen[4:]:
+                    np.testing.assert_allclose(points, seen[3], atol=1e-6)
+                np.testing.assert_allclose(shape.get_points(), seen[3], atol=1e-6)
 
 
 class Waiting(unittest.TestCase):

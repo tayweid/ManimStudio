@@ -145,7 +145,7 @@ class HeadlessImportTests(unittest.TestCase):
             assert Circle is RealCircle and Scene is MovingCameraScene
             assert config is ce_config.config
             assert plot is m.plot and lm is m.lm
-            assert Write is compatibility.Write and Rotate is compatibility.Rotate
+            assert Write is compatibility.Write and Rotate is anim.rotation.Rotate
             assert Uncreate is compatibility.Uncreate and Unwrite is compatibility.Unwrite
         """)
         self.assert_succeeded(self.run_without_display("-c", script))
