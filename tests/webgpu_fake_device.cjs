@@ -429,9 +429,7 @@ async function driver(options = {}) {
     Blob, TextDecoder, ArrayBuffer, Uint8Array, Uint32Array, Float32Array, DataView,
   };
   const source = fs.readFileSync(path.join(STATIC, options.legacy ? "winding_webgpu.js" : "webgpu.js"), "utf8");
-  // Older revisions loaded by benchmarks.test_point use the original globals.
-  const current = options.legacy ? "ManimsWindingWGPU" : "ManimsWGPU";
-  const name = `(typeof ${current} !== "undefined" ? ${current} : ${current.replace("Manims", "Maniml")})`;
+  const name = options.legacy ? "ManimsWindingWGPU" : "ManimsWGPU";
   if (options.realm === "main") {
     const names = Object.keys(context);
     context.renderer = new Function(...names, source + "\nreturn " + name + ";")(...names.map(key => context[key]));

@@ -12,6 +12,10 @@ Python's prepare and serialize are ~20 ms and the GPU ~4 ms; the B1 patch
 fill lost 28 ms there for Python reasons (twice the batches, four times the
 draws, encoded every frame), not GPU ones. So B4 comes before the flips.
 
+(`test_point` and `flip_gates`' `gate` and `programs` commands, named below,
+were removed on 2026-12-24, once the flips were decided:
+`benchmarks/README.md`, "Harnesses that are gone".)
+
 ## The decision
 
 The retained frame is built in two tiers that ship separately and each pay

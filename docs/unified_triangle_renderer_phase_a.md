@@ -180,6 +180,7 @@ CPU-border reference. Those measured tradeoffs supersede the earlier
 implementation's border-cost description below; A2 remains open.
 
 `python -m benchmarks.generated_output --samples 12 --output /tmp/phase-a`
+(removed 2026-12-24; in the history at `4246a260`)
 alternates the two variants on each frame, after three excluded warmups.
 Both use ordinary camera defaults and equal final output/readback dimensions.
 The old implementation is the preserved winding reference, not a second

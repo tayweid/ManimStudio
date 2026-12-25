@@ -16,21 +16,23 @@ import os
 from pathlib import Path
 import platform
 from time import perf_counter
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
 
-from benchmarks.generated_output import QueueObserver, StageObserver, source_contract
-from benchmarks.paint_retention import difference, stats, wire_metadata
+from benchmarks.measure import QueueObserver, StageObserver, difference, source_contract, stats, wire_metadata
 from benchmarks.renderer_timing import completion_distribution
-from benchmarks.triangle_wordmark import build_wordmark_scene
+from benchmarks.vector_fill import payload
 from manimcanvas.constants import BLUE, RED
 from manimcanvas.mobject.geometry import Circle
 from manimcanvas.web import geometry, winding_geometry
 from manimcanvas.web.geometry import parse_geometry_message
+from tests import winding_reference_geometry
 from tests.phase_a import GeometryCache, serialize_scene
 from tests.renderer_fixtures import build_scene, concave_quad
-from tests.renderer_quality_fixtures import _configure_camera, build_quality_frame
+from tests.renderer_quality_fixtures import _configure_camera, _source_digest, build_quality_frame
+from tests.test_fill_bounds import _wordmark
 
 
 VARIANTS = ("gpu_border", "cpu_border", "original_2d", "native_gl", "patch_fill")
@@ -47,7 +49,7 @@ VARIANTS = ("gpu_border", "cpu_border", "original_2d", "native_gl", "patch_fill"
 # B5.6); "phase_b_records" is the same with its records packed, the Phase B
 # B6 measured. "default" is the default stack as the generators' defaults
 # leave it: the default renderer with its switches unset (UNSET, the
-# switches browser_frames' and test_point's default takes out, so every
+# switches browser_frames' default takes out, so every
 # harness's default is one stack), whatever the caller's environment says,
 # the records sample pins included.
 ROUTES = {"gpu_border": "phase_a", "cpu_border": "phase_a", "original_2d": "winding", "phase_b": "phase_b",
@@ -115,6 +117,38 @@ GATE_SCOPE = (
     "excluded. submit_through_full_readback_ms is mostly the full-frame readback the browser never does; "
     "gpu_total_ms (flag on, a separate attribution run) is the GPU's own span of the frame and excludes the "
     "readback copy and command-buffer scheduling.")
+
+
+def build_wordmark_scene():
+    """The scene vector_fill.payload serialized, as a scene other renderers
+    can serialize: the winding reference writes the same message from it."""
+    word = _wordmark().set_stroke(color="#212121")
+    for index, square in enumerate(word):
+        square.set_fill(("#3377AA", "#88BBEE", "#225588")[index % 3], opacity=1)
+    source_digest = _source_digest([word])
+    header, data = payload(word)
+    camera = SimpleNamespace(uniforms=deepcopy(header["camera"]),
+                             refresh_uniforms=lambda: None,
+                             background_rgba=list(header["background"]),
+                             samples=header["samples"],
+                             fbo=SimpleNamespace(size=tuple(header["resolution"])),
+                             draw_fbo=SimpleNamespace(size=tuple(header["resolution"])))
+    scene = SimpleNamespace(mobjects=[word], render_groups=[word], camera=camera)
+    rebuilt_header, rebuilt_data = winding_reference_geometry.parse_geometry_message(
+        winding_reference_geometry.serialize_scene(scene))
+    if rebuilt_header != header or rebuilt_data != data:
+        raise RuntimeError("static-camera source reconstruction differs from vector_fill.payload")
+    if len(word) != 211 or len(header["batches"]) != 135:
+        raise RuntimeError("B0 source fixture count changed")
+    if _source_digest([word]) != source_digest:
+        raise RuntimeError("source construction/serialization changed authored geometry or style")
+    # All B0 batches use one fill pass (two draws), a composite output pass,
+    # and a stroke output pass. Validate that contract before recording counts.
+    for batch in header["batches"]:
+        if (batch["kind"] != "vmobject" or batch.get("fill_mode") == "triangulated"
+                or not batch.get("fill_rect") or not all(batch["fill_rect"][2:])):
+            raise RuntimeError("B0 pass/draw-count contract changed")
+    return scene, header, data, source_digest
 
 
 def build_case(name):
@@ -498,9 +532,8 @@ def main():
                  "tests/winding_reference_renderer.py",
                  "tests/winding_reference_geometry.py", "tests/renderer_fixtures.py",
                  "tests/renderer_quality_fixtures.py", "tests/test_fill_bounds.py",
-                 "benchmarks/generated_output.py", "benchmarks/paint_retention.py",
-                 "benchmarks/renderer_timing.py", "benchmarks/renderer_transport.py",
-                 "benchmarks/triangle_wordmark.py", "benchmarks/vector_fill.py")]]
+                 "benchmarks/measure.py", "benchmarks/renderer_timing.py",
+                 "benchmarks/renderer_transport.py", "benchmarks/vector_fill.py")]]
     hashes = {str(path): sha256(path.read_bytes()).hexdigest() for path in paths}
     report = {"recorded_utc": datetime.now(timezone.utc).isoformat(), "platform": platform.platform(),
         "python": platform.python_version(), "cpu_only": args.cpu_only, "transport": args.transport,

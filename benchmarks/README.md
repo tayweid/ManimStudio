@@ -35,48 +35,21 @@ The flips these harnesses were built to judge have all been decided
 they still measure is a stack's own milliseconds against its past, and its
 pixels.
 
-## Shared triangle renderer: A0 experiments
+## Harnesses that are gone
 
-These programs draw the tests' Phase A against the older references. Native
-image comparisons require local GL/WebGPU access; real TeX fixtures require
-the production TeX compiler and `dvisvgm`.
+Removed on 2026-12-24, once every flip they judged was decided (DECISIONS.md,
+"The harnesses that judged the change of renderer are gone"). Their runs stay
+in `results/`, whose READMEs name them; the programs are in the history (`git
+show 4246a260:benchmarks/<file>`):
 
-```bash
-python -m benchmarks.triangle_renderer --output /tmp/triangle-fixtures --samples 5
-python -m benchmarks.renderer_quality --output /tmp/triangle-quality \
-  --goldens tests/goldens/triangle_renderer --samples 5
-python -m benchmarks.renderer_motion --output /tmp/triangle-motion
-python -m benchmarks.triangle_wordmark --output /tmp/triangle-wordmark --samples 5
-python -m benchmarks.earcut_probe --output /tmp/earcut-probe.json
-```
-
-`renderer_quality --capture-native` captures missing native references; existing
-source-contract mismatches fail instead of replacing historical goldens. Its
-manifest covers live source geometry/style/order, uniforms, output settings,
-and image hashes. The comparison includes explicit zero-border controls beside
-default-style text. Unsupported analytic paths reject the whole frame.
-
-`renderer_motion` runs continuous 2×/4× zoom, fractional camera motion, perspective,
-actual Transform/Write, and isolated opacity frames while checking that rendering preserves source
-arrays. `triangle_wordmark` reconstructs the original B0 camera and payload
-exactly. Both include CPU preparation through a synchronous GPU completion
-barrier and disclose exclusions; neither measures browser presentation.
-The 4× zoom exceeds the cache's 2× initial quality headroom. Write also changes
-source point bytes through interpolation; `tex_opacity` isolates paint changes
-with exactly fixed points. Cache counters distinguish paint refreshes from
-regeneration. Reports preserve completion samples and expose timing modes using
-minimum and fractions below 3 ms / above 10 ms; none is pure GPU execution time.
-Region crops report errors without applying the background-dominated full-frame
-threshold. Current retains historical geometry while candidate retirement is
-included in timings; that lifecycle difference also affects memory comparisons.
-
-The [A0 results](../docs/unified_triangle_renderer_a0_results.md) distinguish
-measured improvements, candidate limitations, and unfinished acceptance gates.
-To run the explicit real-GPU harness checks:
-
-```bash
-MANIMS_TEST_GPU=1 python -m unittest tests.test_triangle_renderer
-```
+- the shared renderer's prototypes and their comparisons, several of which no
+  longer ran: `triangle_renderer`, `triangle_scene`, `triangle_wordmark`,
+  `analytic_geometry`, `analytic_scene`, `ordered_output`, `earcut_probe`,
+  `renderer_quality`, `renderer_aa`, `renderer_paint`, `renderer_motion` and
+  `probes/`;
+- `generated_output` and `paint_retention`, the first cutover's comparisons.
+  What the harnesses below used of them is `measure.py`;
+- `test_point`, and the `gate` and `programs` commands of `flip_gates`.
 
 ## Vector fill regions
 
@@ -161,8 +134,6 @@ keep the frame-by-frame rotation, read minima and medians together, and
 never compare `gpu_` columns across runs taken under different load. Every
 report carries these as `gpu_timing_scope` and `gpu_clock_caveat`. Original
 2D and native GL are not instrumented and are never charged the instrument.
-`probes/patch_pass_probe.py` prints the same numbers for its skipped-draw
-variants.
 
 ## Episode frames
 
@@ -279,9 +250,8 @@ also name `phase_b_rows`, the same stack with its paths sent as rows
 since B5.6), `phase_a_patches`, patches over surface grids with programs
 off, and `nets`, the same with the surfaces as nets (B5.4's two flips,
 their records packed; the plan's "The flips"). Every variant but `phase_a`
-and the test point's
-forced Phase B streams (`phase_b_forced`, `phase_b_forced_records`, below)
-is the default renderer (`triangles`) under its switches, since a recording
+and the forced Phase B streams (`phase_b_forced`, `phase_b_forced_records`,
+below) is the default renderer (`triangles`) under its switches, since a recording
 names no other. Each is
 written under `<dir>/<variant>/` in the export recorder's format
 (`scene.json` + `scene.bin.gz`; the player and `geometry_recording.js` read
@@ -415,21 +385,22 @@ the calls, the median over the frames after the entry, the entry apart.
 with the scene, commit, machine and source hashes, `summary.md` the table.
 `results/b53_strokes_20260927/` is the B5.3 run on both episodes.
 `--every-play` in place of `--plays` measures every checkpoint that saved a
-play, in order: the programs flip's gate (below) reads them all.
+play, in order.
 
 ## Flip gates
 
-`python -m benchmarks.flip_gates` holds the default flips of
-`docs/phase_b4_plan.md` ("The flips", B5.4) to their gates. A flip of the
-fill or the surface is judged on the **browser-side complete frame**, the
-gate Taylor set for the patch fill (confirmed 2026-09-27): per frame,
+`python -m benchmarks.flip_gates` was written to hold the default flips of
+`docs/phase_b4_plan.md` ("The flips", B5.4) to their gates. The flips are
+decided, and the commands that gave the verdicts are gone; these four
+measure. A stack is read on the **browser-side complete frame**, the
+measure Taylor set for the patch fill (confirmed 2026-09-27): per frame,
 Python's `serialize_ms`, the page's JavaScript (`browser_frames`' `page_ms`)
 and the GPU (`gpu_total_ms` from `episode_frames`' attribution run), summed,
 then reduced per class (pausepoint, ticked, camera, play) for the flip and
 for Phase A, in both wire formats. Each part comes from the harness that
 measures it, over the same frames (all three choose them with
 `episode_frames.select_frames` and sample a play's middle window alike), so
-a gate run on one episode is six commands, one at a time on a quiet GPU:
+a run on one episode is six commands, one at a time on a quiet GPU:
 
 ```bash
 S=(/abs/path/Blocks/B2_Supply/03_Code.py EpisodeB2)
@@ -447,32 +418,17 @@ python -m benchmarks.flip_gates complete --flip patches --serialize <d>/serializ
 B5.5 took the nets gate again this way, `results/b55_nets_one_dispatch_20260928/`,
 and B5.7 over its timed set, `results/b57_net_runs_20260929/`.)
 
-**The timed set.** A default reaches every scene the Default, `--render`,
-checkpoint stills and `--export` draw, so a flip is judged over a set of
-scenes, not one (`flip_gates.TIMED_SCENES`, B5.7): for nets, B5.4's three
-(the workspace's `dogfood/orbit_demo.py` OrbitDemo, econ-0100's
-`Blocks/B3_Equilibrium/B3_Animation.py` EpisodeB3 and
-`Blocks/B4_Efficiency/B4_Animation.py` B4) and the two scenes of
-`benchmarks/surface_scenes.py` that are mostly surfaces, `OrbsScene` (the
-70 spheres of `tests/surface_fixtures.orbs`) and `LatticeScene` (480 small
-spheres), where B5.5's recipe failed while the three passed. The six
-commands above run per scene, `fixtures` once, and then
-
-```bash
-python -m benchmarks.flip_gates accuracy --scene $S --play-frames 3 --output <d>/<scene>/accuracy  # per scene
-python -m benchmarks.flip_gates gate --flip nets --complete <d>/{orbit,b3,b4,orbs,lattice}/complete \
-    --fixtures <d>/fixtures --accuracy <d>/{orbit,b3,b4,orbs,lattice}/accuracy --output <d>/gate
-```
-
-reads the complete runs by their scenes (file name and class): the flip
-passes only when every scene of the set has a run, every class of each is
-within the limit in both formats, the pixels pass (below) and so do the
-fixtures'; a scene missing from the set is named and fails it.
-
-**The nets pixels are accuracy** (B5.9, Taylor, 2026-09-29). A net is
+**Surfaces are read by accuracy** (B5.9, Taylor, 2026-09-29). A net is
 drawn rounder than its grid, so nets against grids measured sameness to
 the old look (B5.7's lattice failed it where its nets were the nearer the
-true spheres). `accuracy` draws a scene's measured frames (and, with
+true spheres).
+
+```bash
+python -m benchmarks.flip_gates accuracy --scene $S --play-frames 3 --output <d>/accuracy
+python -m benchmarks.flip_gates fixtures --output <d>/fixtures
+```
+
+`accuracy` draws a scene's measured frames (and, with
 `--play-frames N`, N frames spread strictly inside the play into each)
 from grids, from nets and from a reference of the same frame drawn from
 the true surface (`tests/surface_fixtures.py`, `against_reference`: every
@@ -486,30 +442,15 @@ pixels over 24/255 from it over the scene's frames; `fixtures` does the
 same for every Surface fixture. A frame where grids and nets are nowhere
 more than 24/255 apart is a tie, one picture by the gate's threshold, and
 counts for neither (their counts against the references differ there by
-noise at the threshold's edge). The gate passes the pixels when, on every
-scene of the set and every fixture, nets are no further from the true
-surface than grids over the frames that are not ties, every reference
-measured the true surface (within its tolerance, and every surface drawn
-from its function, not its own net, which is what nets converge to), each
-accuracy run measured the frames the serialize command measures (`--every
-1 --max-frames 12`) and frames inside the plays into them, and the
-accuracy runs and the fixtures run are of one tree among themselves (they
-hash the reference, the serializer and driver, `bezier_net.py`,
-`surface.py` and the WGSL); the complete runs' nets against grids stay in
-the table as a diagnostic, and the verdict names whether the timing or
-the pixels failed. Nothing in these two commands is timed. The limit
-is the flip's (`flip_gates.GATE_LIMITS`, 1.05 for nets), not the run's: a
-run reduced with another `--limit` fails. "Every class" is every class the
-scene's serialize run measured, which `complete` records (`measured`), the
-camera and play classes always, so the serialize run must have had all
-three switches of `$F`; a class a run lacks in either format is named as a
-failure. And the runs must be of one tree: one commit among every input,
-and each source file hashed alike by every input that hashed it
-(`complete` records the inputs' hashes, and the files two of them hashed
-differently). A complete run from before `complete` recorded these fails
-too: run `complete` again over its reports.
-`surface_scenes.py` also holds B5.5's two controls, `CobbDouglasScene` and
-`TranslucentScene`, outside the set.
+noise at the threshold's edge). A run passes when nets are no further from
+the true surface than grids over the frames that are not ties. Read it only
+where every reference measured the true surface, which both reports say:
+within its tolerance, and every surface drawn from its function, not its own
+net, which is what nets converge to. Nothing in these two commands is timed.
+`surface_scenes.py` holds scenes that are mostly surfaces: `OrbsScene` (the
+70 spheres of `tests/surface_fixtures.orbs`), `LatticeScene` (480 small
+spheres), and B5.5's two controls, `CobbDouglasScene` and `TranslucentScene`.
+
 `serialize` measures the Python part itself: Phase A and the flip's
 stack (`browser_frames`' variant's environment on the default renderer),
 each as format 7 full frames and as a negotiated format 8 stream, through a
@@ -552,115 +493,15 @@ column): it has no stamps, but its readback (the same in both stacks)
 dilutes every ratio, so the two ratios bracket the flip's. The verdict is
 read on Taylor's gate as written, and the check is quoted beside it.
 
-A flip of the programs' default is judged on Python and pixels instead:
-`play_frames --every-play --modes off gpu` in both formats (four
-replays a mode in format 8, two in format 7) and once with `--render
---format 7 --replays 1` for the pixels and the native complete frame, then
-`flip_gates programs --plays <the runs> --render <the render runs>`: per
-episode and format, each play frame's `serialize_ms` plus `scene_ms` (the
-scene's own Python since the frame before; a play's entry counts its
-serialize alone), totalled over every frame of every play and divided by
-the frames, the plays where the candidate is dearer, and the worst frame's
-pixels against the CPU path. The modes take turns replay by replay, and
-the mode that opens a play alternates play by play, since a play's first
-replay is the first to run it after the play before (a turn that was
-measured to move the ratio by up to half a percent, either way). The gate
-reads the **order-balanced** ratio: the geometric mean of the ratio over
-the plays the reference opened and the ratio over those the candidate
-opened, which holds no constant share of that turn, with a 95% interval
-from resampling the plays of each opener (seeded); the same over the plays
-where the candidate recorded a program and over the rest (where it records
-none but still decides at each animation's begin and notes revisions each
-frame), and over the render runs' native complete frame. A run whose plays
-one mode opened throughout (`play_frames` before B5.4's fix pass) is
-refused. `results/phase_b_flips_20260927/` is the B5.4 run of all three
-gates.
+## The switches in the harnesses
 
-## The test point
-
-`python -m benchmarks.test_point` is B6 of `docs/phase_b4_plan.md`: the
-browser-side complete frame of the flip gates, read for five stacks at once,
-as a lecture meets them. `today` is Phase A without the retained frame
-in format 7 full frames, drawn by the page of
-the revision Taylor teaches from (`--revision main`: its `webgpu.js` and
-`renderer_selection.js`, played by this tree's replay harness and fake
-device), as `main` stood when B6 measured it; `phase_a` is Phase A through
-this tree's page (with the retained frame, in B6's run); `default` the
-default stack as the generators' defaults leave it (its switches taken out
-of the environment); `phase_b` the forced Phase B, its plays recording GPU
-programs as the viewer's selection has them and its patch source taken out
-of the environment as the selection's is (rows since B5.6); `phase_b_records`
-the same with its records packed (`MANIMS_PATCH_SOURCE=records`), the Phase
-B that B6 measured. The last four are read in format 7 and in the format 8
-stream the shipped page negotiates. Per episode, one run at a time on a
-quiet GPU:
-
-```bash
-S=(/abs/path/Blocks/B2_Supply/03_Code.py EpisodeB2)
-F=(--tick-updaters --play-frames)
-B=(phase_b_retained phase_b_retained_records)
-python -m benchmarks.episode_frames --scene $S --variants default gpu_border $F --output <d>/frames_a
-python -m benchmarks.episode_frames --scene $S --variants $B gpu_border $F --output <d>/frames_b
-python -m benchmarks.episode_frames --scene $S --variants gpu_border default $B $F \
-    --gpu-timestamps --output <d>/gpu1
-python -m benchmarks.browser_frames --scene $S --variants phase_a default phase_b_forced phase_b_forced_records \
-    $F --deltas --realm main --rounds 5 --output <d>/browser
-python -m benchmarks.test_point page --stream <d>/browser/phase_a --revision main --rounds 5 --output <d>/page
-python -m benchmarks.test_point serialize --scene $S $F --output <d>/serialize
-python -m benchmarks.episode_frames --scene $S --variants gpu_border default $B $F \
-    --gpu-timestamps --output <d>/gpu2
-python -m benchmarks.test_point python --scene $S $F --output <d>/python
-python -m benchmarks.test_point table --serialize <d>/serialize --browser <d>/browser --page <d>/page \
-    --gpu <d>/gpu1 <d>/gpu2 --pixels <d>/frames_b <d>/frames_a --python <d>/python --output <d>/table
-```
-
-`serialize` times the nine serializers (each stack in each of its formats,
-through a cache of its own) taking turns as `flip_gates serialize` has two
-stacks take them, the forced Phase B's plays in replays under
-`MANIMS_PROGRAMS=gpu`. `page` plays the `phase_a` format 7 stream through
-the revision's page and this tree's, the two taking turns round by round.
-`episode_frames`' `default`, `phase_b_retained` and
-`phase_b_retained_records` are the same stacks with the retained frame,
-each sampling its plays under its own program mode (the forced Phase B's
-`gpu`, the default's `programs.DEFAULT_MODE`), in a replay of its own where
-that is not the run's `off` (an animation decides at its begin); its pair
-`phase_b_vs_records` holds the two patch sources' pixels to each other.
 Every harness's default takes the same switches out of the environment
-(`gpu_borders.UNSET`, `browser_frames.UNSET`, `test_point.DEFAULTS`:
-surface, programs, patch source), so a default that flips moves all three
-alike, and every harness's forced Phase B takes the patch source out, so it
-is the selection's. `table`
-adds the parts per frame as `flip_gates complete` does (serialize + the
-page's `page_ms` + `gpu_total_ms` of the two attribution runs pooled, the
-GPU charged as the share of a frame's messages the stream sent), carries
-the wire bytes per message beside them, reads each stack's worst pixel pair
-per class against Phase A without the retained frame (`gpu_border`, flag
-off), and quotes the flag-off check. Its GPU part is the native driver's
-`gpu_total_ms`, as Taylor's gate defines it, not the page's: on the M3
-Dawn sustains a redraw of 8.a in at most 1.35 ms (Phase A) where the native
-driver's GPU is 4.85 (the B6 archive, "The GPU part is the native
-driver's"), so a ratio the GPU part drives reads the gate, not the page.
-`python` is one instrumented run for
-attribution, never a total: per serialization of `today`, `default` and
-`phase_b`, the serializer's two stages, Phase A's tessellations, the retained
-frame's comparisons of a moved revision (the revision counter's
-over-signalling), the stream's diff, the leaves kept, compared and
-prepared, and the scene's own Python before it (the updaters' tick; a
-play's interpolation and updaters); `table --python` prints its medians per
-class and per checkpoint, reduced from the run's rows (one collection pause
-moves a class's mean by tens of milliseconds; the means are in the JSON).
-`results/phase_b_test_point_20260927/` is the B6 run, taken before B5.6
-with four stacks, its `phase_b` the records packed (today's
-`phase_b_records`); `results/b56_rows_source_20260929/` retakes the recipe
-with five, the selection's Phase B sending rows, and
-`results/b58_rows_one_dispatch_20260929/` twice more once B5.8 finalized
-a frame's rows in one dispatch and keyed them on their geometry (the
-second, `retake/`, waiting up to two minutes before each run for a quiet
-GPU), with the native navigation, the page's navigation per message, and
-the serializer against B5.6's code. A replay of `browser_frames`' streams outside the
-harness should run Node as the harness does, its stderr a pipe: one of
-PriceDiscovery's messages reads 2.6 ms that way and 1.0 without
-(`b58_rows_one_dispatch_20260929/page_js/coldspread.py`).
+(`gpu_borders.UNSET`, `browser_frames.UNSET`: surface, programs, patch
+source), so a default that flips moves them alike, and every forced Phase B
+takes the patch source out, so it is the viewer's selection's. A replay of
+`browser_frames`' streams outside the harness should run Node as the harness
+does, its stderr a pipe: one of PriceDiscovery's messages reads 2.6 ms that
+way and 1.0 without (`b58_rows_one_dispatch_20260929/page_js/coldspread.py`).
 
 **The patch source in the harnesses.** Since B5.6 (`docs/phase_b4_plan.md`)
 a path is sent as its rows unless
@@ -668,26 +509,25 @@ a path is sent as its rows unless
 variants named for the viewer's selections follow it: every harness's
 `default` and forced Phase B take the switch out of the environment
 (`browser_frames`' `phase_b_forced`, `episode_frames`' `phase_b_retained`
-through `gpu_borders`' route `phase_b`, `test_point`'s `phase_b`). The
-variants whose archives measured the records packed state them: B6's Phase
-B is `browser_frames`' `phase_b_forced_records`, `episode_frames`'
-`phase_b_retained_records` (route `phase_b_records`) and `test_point`'s
-`phase_b_records`; B5.1's and B5.4's are `browser_frames`' `phase_b` and
-`phase_a_patches`, `episode_frames`' `patch_fill` (`gpu_borders.sample`
+through `gpu_borders`' route `phase_b`). The variants whose archives
+measured the records packed state them: B6's Phase B is `browser_frames`'
+`phase_b_forced_records` and `episode_frames`' `phase_b_retained_records`
+(route `phase_b_records`); B5.1's and B5.4's are `browser_frames`' `phase_b`
+and `phase_a_patches`, `episode_frames`' `patch_fill` (`gpu_borders.sample`
 pins records on every route but `default` and `phase_b`) and with it
-`flip_gates`' patches gate. `play_frames` packed records in its archived
+`flip_gates`' patches flip. `play_frames` packed records in its archived
 runs and sends rows now.
 
 **Net runs in the harnesses.** Since B5.7 consecutive nets that can share
 a draw are one batch unless `MANIMS_NET_RUNS=0` sends each net alone,
 pixel for pixel the same. Every harness measures nets as they ship: each
-variant of `browser_frames`, `gpu_borders.sample` (so `episode_frames`),
-`flip_gates` and `test_point` takes `MANIMS_NET_RUNS` out of the
-environment. The golden pin states `0`, as its nets were recorded.
+variant of `browser_frames`, `gpu_borders.sample` (so `episode_frames`) and
+`flip_gates` takes `MANIMS_NET_RUNS` out of the environment. The golden pin
+states `0`, as its nets were recorded.
 
 ## Phase B as the default: the device
 
-B5.10 (`docs/phase_b4_plan.md`, "Phase B as the default") judges the whole
+B5.10 (`docs/phase_b4_plan.md`, "Phase B as the default") judged the whole
 Phase B stack (patches, nets, GPU programs, rows as the patch source: the
 forced Phase B) as the default against Phase A forced, on Taylor's gate of
 2026-09-29: the browser-side complete frame, Python serialize + page
@@ -696,13 +536,12 @@ device (Chrome's Dawn on Metal) rather than the native driver, whose GPU
 column overcharges Phase B (B6's archive, "The GPU part is the native
 driver's, not the page's"). Classes: pausepoint, ticked, camera, play, and
 two navigation classes, a revisit (`navigation`) and a first visit
-(`first_visit`), per scene of `flip_gates.TIMED_SCENES["phase_b"]`
-(EpisodeB2, PriceDiscovery through the tree of links, EpisodeB3,
-`OrbsScene`, `LatticeScene`). The gate (`GATE_LIMITS`, `GATE_MAJORITY`,
-`GATE_FORMATS`, `DEVICE_RUNS`): no (scene, class) cell above 1.25× Phase A,
-and more than half of the cells at or below 1.0×, in the format 8 stream
-every shipped page negotiates (format 7 quoted beside it), each cell's 95%
-interval beside it and at least three device runs a scene; pixels, Phase B
+(`first_visit`), over EpisodeB2, PriceDiscovery through the tree of links,
+EpisodeB3, `OrbsScene` and `LatticeScene`. The gate was: no (scene, class)
+cell above 1.25× Phase A, and more than half of the cells at or below 1.0×,
+in the format 8 stream every shipped page negotiates (format 7 quoted beside
+it), each cell's 95% interval beside it and at least three device runs a
+scene; pixels, Phase B
 against the stack with nets and no programs (`episode_frames`'
 `phase_b_vs_nets`, ≤ 0.5% over 24/255), since what nets change is surface
 silhouettes, which B5.9's accuracy gate governs (Phase B against Phase A is
@@ -734,7 +573,6 @@ python -m benchmarks.device_frames collect --serve <serve> --scene EpisodeB2Firs
 python -m benchmarks.flip_gates complete --flip phase_b --serialize <d>/serialize --device <d>/device \
     --first-visits <d>/first --first-visits-device <d>/first_device --pixels <d>/frames --limit 1.25 \
     --output <d>/complete
-python -m benchmarks.flip_gates gate --flip phase_b --complete <d per scene>/complete --output <d>/gate
 ```
 
 **One set of messages for all three parts.** `serialize --record` writes
@@ -749,7 +587,7 @@ order is now rotated round by round, since an episode's updaters need not
 change the same things every tick (EpisodeB2's 8.a read 4.3 or 5.5 ms for
 one stack by which ticks it followed). `--diagnostics` adds the flip's
 `DIAGNOSTIC_STACKS` (`nets`: when it was run, Phase A with nets, the Default
-Phase B replaced) in a run of its own, never the gate's: every serializer that takes a turn
+Phase B replaced) in a run of its own: every serializer that takes a turn
 between two of one serializer's leaves less of its work in the processor's
 caches (a viewer has one cache), and a stack of more runs loses more
 (EpisodeB2's ticks read 1.24× with two serializers turning, 1.34× with
@@ -821,10 +659,7 @@ then the median over the units. Each ratio carries a 95% interval
 (`device_intervals`: 2,000 seeded resamples of the units, the runs and each
 drawn run's rounds, the same draws for both stacks, since a unit is the
 same frame in either and a round played every stream of the scene in
-turn); the gate table prints it beside each cell and says whether the
-intervals resolve the verdict (every failing cell's interval above the
-limit, or the majority short even counting every cell whose interval
-reaches 1.0). `device_check` quotes the same with the GPU part the wait for
+turn), printed beside its cell. `device_check` quotes the same with the GPU part the wait for
 the device in place of the stamps (no stamps, but the callback's latency
 in every message).
 

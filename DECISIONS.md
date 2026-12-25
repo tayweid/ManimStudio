@@ -52,6 +52,31 @@ plays, camera moves and navigations is the same before and after, the golden
 pin moved no digest of Phase B's, and the reference writes the digests Phase A
 was pinned with.
 
+## The harnesses that judged the change of renderer are gone (2026-12-24)
+
+About 6,500 lines of `benchmarks/` and their tests, now that every flip is
+decided and Phase A is the tests':
+
+- the shared renderer's prototypes and their comparisons (September). Four no
+  longer ran, and nobody had noticed: they read Phase A's draws in a shape it
+  no longer has, or held goldens to source that had since changed;
+- `test_point`, and the commands of `flip_gates` that gave verdicts, `gate`
+  and `programs`. Their other side was Phase A in the engine, which has no
+  speed to compare with any more;
+- the first cutover's two comparisons, `generated_output` and
+  `paint_retention`.
+
+Their runs stay in `benchmarks/results`, which is what the plans cite, and the
+programs are in the history. What measures the engine as it is stays
+(`episode_frames`, `browser_frames`, `play_frames`, `gpu_borders`,
+`device_frames`, `live_profile`, and `flip_gates`' `serialize`, `complete`,
+`accuracy` and `fixtures`), with the helpers they had borrowed in
+`benchmarks/measure.py`. Two of the deleted tests checked the engine and not a
+harness, that a zoom reads no glyph again and that a fade sends paint alone,
+and those stay (`tests/test_renderer_motion.py`).
+
+Taylor, given the three groups by name: "Delete all three".
+
 ## A kept frame follows its camera (2026-12-24)
 
 Found the same way, in the frame retained between draws and its caches:

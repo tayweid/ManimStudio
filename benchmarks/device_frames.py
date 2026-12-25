@@ -303,7 +303,7 @@ def collect(serve, scene, serialize, output):
                         for run in found for name in names),
         "runs": runs,
         # The page's sources as served, and this tree's names for them, so
-        # the gate holds the device run to the serialize run's tree.
+        # complete names a file it and the serialize run hashed differently.
         "page_sources": served["served"], "source_files_sha256": served["tree"],
         "streams_sha256": {name: sha256((serialize / "streams" / name / "scene.bin.gz").read_bytes()).hexdigest()
                            for name in streams},

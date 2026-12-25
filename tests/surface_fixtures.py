@@ -168,7 +168,7 @@ def draw(scene, driver, renderer, environment):
 def nets_against_grids(name, grids_driver, nets_driver):
     """Fixture ``name`` drawn from Phase A's grids ("phase_a") and from nets
     (the default renderer under NETS), each by a driver of its own: the
-    surface batches of each, and benchmarks.paint_retention.difference's
+    surface batches of each, and benchmarks.measure.difference's
     measures of the nets image against the grids one (B5.4's measure;
     accuracy reports it beside the gate as ``nets_vs_grids``)."""
     grids, grid_header = draw(SURFACE_FIXTURES[name](), grids_driver, "phase_a", PHASE_A)
@@ -591,7 +591,7 @@ def reference_frames(scene, driver, camera, resolution, tolerance=REFERENCE_TOLE
 
 
 def difference(reference, image):
-    """benchmarks.paint_retention.difference, with the pixel count."""
+    """benchmarks.measure.difference, with the pixel count."""
     delta = np.abs(np.asarray(reference, dtype=float) - np.asarray(image, dtype=float))
     over = delta[..., :3].max(axis=-1) > 24
     return {"mean_rgb": float(delta[..., :3].mean()), "fraction_pixels_rgb_over24": float(over.mean()),

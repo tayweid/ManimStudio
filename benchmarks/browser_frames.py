@@ -339,18 +339,15 @@ def write_stream(directory, scene, messages, entries, **about):
     return meta
 
 
-def replay_stream(directory, timeout=1800, realm="sandbox", harness=HARNESS):
+def replay_stream(directory, timeout=1800, realm="sandbox"):
     """browser_frames.cjs over the stream: Node's version, the driver's init
     time and one row per frame. ``realm`` is where the driver runs: a vm
     sandbox of its own (the command tests' setting), or Node's own realm,
-    where a global lookup costs what it does in a browser. ``harness`` is
-    the copy of browser_frames.cjs to run, beside the page it plays the
-    stream through (this tree's, unless another revision's page is wanted:
-    benchmarks/test_point.py's ``page``)."""
-    result = subprocess.run(["node", str(harness), str(directory), "--realm", realm],
+    where a global lookup costs what it does in a browser."""
+    result = subprocess.run(["node", str(HARNESS), str(directory), "--realm", realm],
                             capture_output=True, text=True, timeout=timeout)
     if result.returncode != 0:
-        raise RuntimeError(f"{harness.name} failed on {directory}:\n{result.stdout}\n{result.stderr}")
+        raise RuntimeError(f"{HARNESS.name} failed on {directory}:\n{result.stdout}\n{result.stderr}")
     return json.loads(result.stdout)
 
 

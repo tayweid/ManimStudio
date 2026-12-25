@@ -88,13 +88,10 @@ jobs:
           tests.test_web_security
           tests.test_web_server_events
           tests.test_app_relay
-          tests.test_analytic_geometry
-          tests.test_analytic_scene
           tests.test_performance
           tests.test_shader_uniforms
           tests.test_renderer_quality_fixtures
           tests.test_viewer_exports
-          tests.test_earcut_probe
           tests.test_triangle_scene
           tests.test_renderer_motion
           tests.test_static_assets
@@ -254,7 +251,6 @@ jobs:
           tests.test_browser_frames
           tests.test_play_frames
           tests.test_flip_gates
-          tests.test_test_point
           tests.test_app
           tests.test_environment
           tests.test_shell_config

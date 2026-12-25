@@ -4,7 +4,6 @@ on a real headless scene, and the complete frame, the verdict and the pixel
 pick on stand-in reports. No episode, no TeX, no GPU."""
 
 import json
-import os
 import tempfile
 import textwrap
 from pathlib import Path
@@ -14,7 +13,7 @@ from unittest.mock import patch
 
 import numpy as np
 
-from benchmarks import browser_frames, episode_frames, flip_gates, gpu_borders, play_frames
+from benchmarks import browser_frames, episode_frames, flip_gates, gpu_borders
 from tests import surface_fixtures
 from tests.phase_a import requires_lyon
 
@@ -59,11 +58,6 @@ class Stacks(unittest.TestCase):
             self.assertEqual(environment[key], value, key)
         self.assertEqual(flip_gates.stacks("nets", diagnostics=True), flip_gates.stacks("nets"))
         self.assertEqual(flip_gates.PLAY_ENVIRONMENTS["phase_b_forced"], {"MANIMS_PROGRAMS": "gpu"})
-        self.assertEqual((flip_gates.GATE_LIMITS["phase_b"], flip_gates.GATE_MAJORITY["phase_b"],
-                          flip_gates.GATE_FORMATS["phase_b"]), (1.25, 1.0, ("8",)))
-        scenes = flip_gates.TIMED_SCENES["phase_b"]
-        self.assertEqual([name for _, name in scenes],
-                         ["EpisodeB2", "PriceDiscovery", "EpisodeB3", "OrbsScene", "LatticeScene"])
         self.assertIn("navigations", flip_gates.FLIP_SWITCHES["phase_b"])
 
     def test_the_fixtures_draw_nets_as_the_harnesses_do(self):
@@ -410,7 +404,9 @@ class Complete(unittest.TestCase):
                                                "classes": ["pausepoint", "ticked", "play"]})
         self.assertEqual((summary["source_files_sha256"], summary["source_files_disagree"]),
                          ({"a.py": "1", "b.py": "2"}, ["a.py"]))
-        self.assertEqual(flip_gates.run_commits(summary), {"c0ffee"})
+        commits = summary["input_commits"]
+        self.assertEqual({state["commit"] for state in (commits["serialize"], commits["browser"], *commits["gpu"])},
+                         {"c0ffee"})
 
     def test_the_command_refuses_reports_of_other_frames(self):
         serialize, browser, gpu = self.reports()
@@ -666,77 +662,6 @@ class Device(unittest.TestCase):
             with self.assertRaisesRegex(SystemExit, "another browser"):
                 device_frames.collect(serve, "S", serialize, root / "out")
 
-    def test_the_gate_is_every_cell_within_its_limit_and_most_at_or_below_phase_a(self):
-        classes = ("pausepoint", "camera", "play", "navigation", "first_visit")
-
-        def summary(file, name, ratios, runs=3, spread=.01, **extra):
-            git = {"commit": "c0ffee"}
-            verdict = {fmt: {cls: {"ratio": ratio, "within_limit": ratio <= 1.25,
-                                   "interval_95": [ratio - spread, ratio + spread]} for cls, ratio in ratios.items()}
-                       for fmt in ("8", "7")}
-            return {"flip": "phase_b", "limit": 1.25, "scene": {"path": f"/somewhere/{file}", "name": name},
-                    "inputs": {"serialize": "s", "browser": None, "device": "d", "gpu": [], "pixels": ["p"]},
-                    "input_commits": {"serialize": git, "browser": None, "device": git, "gpu": [], "pixels": [git]},
-                    "measured": {**{switch: True for switch in flip_gates.FLIP_SWITCHES["phase_b"]},
-                                 "classes": list(ratios)},
-                    "source_files_sha256": {}, "source_files_disagree": [],
-                    "device": {"rounds": 5, "runs": [{}] * runs}, "first_visits_device": {"runs": [{}] * runs},
-                    "verdict": verdict, "pixels": {"passes": True, "worst": {"fraction_pixels_rgb_over24": 0.}},
-                    **extra}
-
-        def gate(ratios, **kwargs):
-            return flip_gates.gate_verdict([summary(file, name, ratios, **kwargs)
-                                            for file, name in flip_gates.TIMED_SCENES["phase_b"]], None, "phase_b")
-
-        fast = dict(zip(classes, (.9, .8, .7, 1.2, .9)))
-        passed = gate(fast)
-        self.assertTrue(passed["passes"], passed["failures"])
-        self.assertEqual((passed["majority"]["cells"], passed["majority"]["at_or_below"]), (25, 20))
-        self.assertTrue(passed["resolution"]["passes"])
-        table = flip_gates.gate_table(passed)
-        self.assertIn("20 of 25", table)
-        self.assertIn("| revisit | first visit |", table)
-        self.assertIn("1.200 [1.19–1.21]", table)
-        # Half at or below 1.0 is not most.
-        even = gate(dict(zip(classes, (.9, .8, 1.1, 1.2, 1.1))))
-        self.assertFalse(even["passes"])
-        self.assertEqual(even["failures"], ["10 of 25 cells at or below 1.0×, not more than half"])
-        self.assertTrue(even["resolution"]["fails"], "no interval reaches 1.0 from above")
-        # One cell over 1.25 fails, whatever the rest; its interval says
-        # whether the failure is resolved.
-        over = gate(dict(zip(classes, (.5, .5, .5, 1.3, .5))))
-        self.assertEqual(len(over["failures"]), 5, over["failures"])
-        self.assertIn("format 8 navigation 1.300", over["failures"][0])
-        self.assertTrue(over["resolution"]["fails"])
-        spanning = gate(dict(zip(classes, (.5, .5, .5, 1.3, .5))), spread=.1)
-        self.assertFalse(spanning["passes"])
-        self.assertFalse(spanning["resolution"]["fails"], "1.2-1.4 spans the limit")
-        self.assertEqual(len(spanning["resolution"]["over_limit_within_interval"]), 5)
-        self.assertIn("Resolved by the intervals: no", flip_gates.gate_table(spanning))
-        # Fewer device runs than DEVICE_RUNS fail.
-        few = gate(fast, runs=1)
-        self.assertIn("EpisodeB2: its device ran 1 time, the gate reads at least 3", few["failures"])
-        self.assertIn("EpisodeB2: its first visits device ran 1 time, the gate reads at least 3", few["failures"])
-        # Format 7 is quoted, not judged: a full frame over the limit there
-        # fails nothing.
-        scenes = [summary(file, name, fast) for file, name in flip_gates.TIMED_SCENES["phase_b"]]
-        scenes[0]["verdict"]["7"]["camera"] = {"ratio": 2.0, "within_limit": False}
-        self.assertTrue(flip_gates.gate_verdict(scenes, None, "phase_b")["passes"])
-        self.assertIn("(2.000)", flip_gates.gate_table(flip_gates.gate_verdict(scenes, None, "phase_b")))
-        # A run without navigations or first visits, or whose page and GPU
-        # are not the device's, fails.
-        scenes[1]["measured"]["navigations"] = False
-        del scenes[1]["verdict"]["8"]["navigation"]
-        scenes[3]["measured"]["first_visits"] = False
-        del scenes[3]["verdict"]["8"]["first_visit"]
-        scenes[2]["device"] = None
-        failures = flip_gates.gate_verdict(scenes, None, "phase_b")["failures"]
-        self.assertIn("PriceDiscovery: serialize ran without --navigations", failures)
-        self.assertIn("PriceDiscovery: format 8 navigation not measured", failures)
-        self.assertIn("OrbsScene: serialize ran without --first-visits", failures)
-        self.assertIn("OrbsScene: format 8 first_visit not measured", failures)
-        self.assertIn("EpisodeB3: its page and GPU parts are not the device's (complete --device)", failures)
-
 
 # A move along an arc is no program (a blend is the straight path between its
 # two ends), so the first play records the ring's alone and the second none.
@@ -751,265 +676,6 @@ PLAYS = textwrap.dedent('''\
             self.play(ShowCreation(ring), square.animate(path_arc=PI / 2).shift(UP), run_time=0.3)
             self.play(square.animate(path_arc=PI / 2).shift(DOWN), run_time=0.2)
     ''')
-
-
-class TimedSet(unittest.TestCase):
-    """The gate command (B5.7): a flip passes only over every scene of its
-    timed set, the ones mostly surfaces included, each judged at the
-    flip's limit on every class its serialize run measured, every run of
-    one tree."""
-
-    GIT = {"commit": "c0ffee", "branch": "b", "dirty": True}
-    GOOD_REFERENCE = {"within_tolerance": True, "error_px": .03, "net_defined": 0}
-    FIXTURES = {"measure": "accuracy", "passes": True, "failing": [], "unsound": {}, "git": GIT,
-                "source_files_sha256": {"tests/surface_fixtures.py": "f"},
-                "fixtures": {"orbs": {"grids": {"pixels_rgb_over24": 2834}, "nets": {"pixels_rgb_over24": 1006},
-                                      "reference": GOOD_REFERENCE}}}
-
-    @classmethod
-    def accuracy(cls, file, name, nets=.0067, grids=.0138, *, commit="c0ffee", sources=None, **fields):
-        """An accuracy run's summary: each stack's share of pixels over
-        24/255 from the true surface, over 12 pausepoints chosen as the
-        serialize command chooses them and 36 frames inside plays, every
-        reference within its tolerance and of its surfaces' functions;
-        ``fields`` override any of it."""
-        judged = {"frames": 48, "grids": round(grids * 2073600), "nets": round(nets * 2073600)}
-        return {"flip": "nets", "scene": {"path": f"/somewhere/{file}", "name": name,
-                                          "measured_checkpoints": list(range(1, 13))},
-                "git": {**cls.GIT, "commit": commit}, "every": 1, "max_frames": 12,
-                "source_files_sha256": {"tests/surface_fixtures.py": "f", f"/somewhere/{file}": f"h-{file}",
-                                        **(sources or {})},
-                "frames": 48, "pausepoints": 12, "play_frames": 36, "tie_frames": 0, "judged": judged,
-                "grids": {"fraction_pixels_rgb_over24": grids, "pixels_rgb_over24": round(grids * 2073600)},
-                "nets": {"fraction_pixels_rgb_over24": nets, "pixels_rgb_over24": round(nets * 2073600)},
-                "reference_within_tolerance": True, "reference_error_px": .031, "net_defined_surfaces": 0,
-                "passes": judged["nets"] <= judged["grids"], **fields}
-
-    def accurate(self):
-        return [self.accuracy(file, name) for file, name in flip_gates.TIMED_SCENES["nets"]]
-
-    @staticmethod
-    def summary(file, name, ratio=1.0, pixels=.001, *, limit=1.05, classes=("pausepoint", "camera", "play"),
-                measured=None, switches=None, commit="c0ffee", sources=None, disagree=()):
-        judged = {"phase_a_ms": 1.0, "flip_ms": ratio, "ratio": ratio, "ratio_gpu_min": ratio,
-                  "within_limit": ratio <= limit}
-        git = {"commit": commit, "branch": "b", "dirty": True}
-        return {"flip": "nets", "limit": limit, "scene": {"path": f"/somewhere/{file}", "name": name},
-                "input_commits": {"serialize": git, "browser": git, "gpu": [git, git], "pixels": [git]},
-                "measured": {**{switch: True for switch in flip_gates.GATE_SWITCHES}, **(switches or {}),
-                             "classes": list(classes if measured is None else measured)},
-                "source_files_sha256": {"manimcanvas/web/geometry.py": "g", f"/somewhere/{file}": f"h-{file}",
-                                        **(sources or {})},
-                "source_files_disagree": list(disagree),
-                "verdict": {fmt: {cls: dict(judged) for cls in classes} for fmt in ("7", "8")},
-                "flag_off_check": None,
-                "pixels": {"passes": pixels <= flip_gates.PIXEL_LIMIT,
-                           "worst": {"fraction_pixels_rgb_over24": pixels}}}
-
-    def every(self):
-        return [self.summary(file, name) for file, name in flip_gates.TIMED_SCENES["nets"]]
-
-    def test_the_nets_set_holds_the_scenes_mostly_surfaces(self):
-        scenes = flip_gates.TIMED_SCENES["nets"]
-        self.assertIn(("surface_scenes.py", "OrbsScene"), scenes)
-        self.assertIn(("surface_scenes.py", "LatticeScene"), scenes)
-        self.assertEqual(len(scenes), 5)
-        from benchmarks import surface_scenes
-        self.assertTrue(all(hasattr(surface_scenes, name) for file, name in scenes if file == "surface_scenes.py"))
-        self.assertEqual(flip_gates.GATE_LIMITS["nets"], 1.05, "the plan's table: ≤ 1.05× grids")
-
-    def test_a_scene_missing_from_the_set_fails_the_gate(self):
-        fixtures, every = self.FIXTURES, self.every()
-        self.assertTrue(flip_gates.gate_verdict(every, fixtures, "nets", self.accurate())["passes"])
-        without = flip_gates.gate_verdict(every[:3], fixtures, "nets", self.accurate())
-        self.assertFalse(without["passes"])
-        self.assertEqual(without["missing"], ["OrbsScene (surface_scenes.py)", "LatticeScene (surface_scenes.py)"])
-        over = flip_gates.gate_verdict(every[:4] + [self.summary("surface_scenes.py", "LatticeScene", 1.2)],
-                                       fixtures, "nets", self.accurate())
-        self.assertFalse(over["passes"])
-        self.assertEqual(len(over["failures"]), 6, "three classes in two formats")
-        self.assertEqual((over["timing_passes"], over["pixels_pass"]), (False, True))
-        self.assertIn("; pixels pass", flip_gates.gate_table(over))
-        # B5.7's lattice, 0.98% of its pixels off the grids': since B5.9 a
-        # diagnostic, the pixels judged against the true surface.
-        pixels = flip_gates.gate_verdict(every[:4] + [self.summary("surface_scenes.py", "LatticeScene", 1.0, .0098)],
-                                         fixtures, "nets", self.accurate())
-        self.assertTrue(pixels["passes"], pixels["failures"])
-        self.assertFalse(pixels["scenes"]["LatticeScene (surface_scenes.py)"]["pixels_pass"])
-        self.assertFalse(flip_gates.gate_verdict(every, None, "nets", self.accurate())["passes"], "the fixtures are part of it")
-        with self.assertRaises(SystemExit):
-            flip_gates.gate_verdict(every + every[:1], fixtures, "nets", self.accurate())
-        self.assertIn("Missing from the timed set", flip_gates.gate_table(without))
-
-    def test_a_run_judged_at_another_limit_fails_the_gate(self):
-        # 1.24 passes a run judged at 1.5 by its own flags; the gate judges
-        # it at the flip's limit and fails the run for the limit besides.
-        loose = flip_gates.gate_verdict(
-            self.every()[:4] + [self.summary("surface_scenes.py", "LatticeScene", 1.24, limit=1.5)],
-            self.FIXTURES, "nets", self.accurate())
-        self.assertFalse(loose["passes"])
-        self.assertEqual(loose["failures"][0], "LatticeScene: judged at --limit 1.5, the gate's is 1.05")
-        self.assertEqual(len(loose["failures"]), 1 + 6)
-        self.assertIn("**1.240**", flip_gates.gate_table(loose))
-        # A stricter limit is another limit too: the verdict is the gate's.
-        strict = flip_gates.gate_verdict(
-            self.every()[:4] + [self.summary("surface_scenes.py", "LatticeScene", 1.0, limit=1.0)],
-            self.FIXTURES, "nets", self.accurate())
-        self.assertEqual(strict["failures"], ["LatticeScene: judged at --limit 1.0, the gate's is 1.05"])
-
-    def test_every_class_the_run_measured_is_judged_in_both_formats(self):
-        def gate(last):
-            return flip_gates.gate_verdict(self.every()[:4] + [last], self.FIXTURES, "nets", self.accurate())
-
-        lattice = ("surface_scenes.py", "LatticeScene")
-        # The pausepoints alone, of a run that measured the camera and plays.
-        still = gate(self.summary(*lattice, classes=("pausepoint",), measured=("pausepoint", "camera", "play")))
-        self.assertFalse(still["passes"])
-        self.assertEqual(still["failures"], [f"LatticeScene: format {fmt} {cls} not measured"
-                                             for fmt in ("8", "7") for cls in ("camera", "play")])
-        table = flip_gates.gate_table(still)
-        self.assertEqual(table.count("**missing**"), 4, table)
-        # An empty verdict: every class missing.
-        empty = gate(self.summary(*lattice, classes=(), measured=("pausepoint", "camera", "play")))
-        self.assertEqual(len(empty["failures"]), 6)
-        # A ticked frame the serialize run measured is required as well.
-        b3 = self.every()
-        b3[1] = self.summary("B3_Animation.py", "EpisodeB3", measured=("pausepoint", "ticked", "camera", "play"))
-        ticked = flip_gates.gate_verdict(b3, self.FIXTURES, "nets", self.accurate())
-        self.assertEqual(ticked["failures"], ["EpisodeB3: format 8 ticked not measured",
-                                              "EpisodeB3: format 7 ticked not measured"])
-        # A serialize run without camera moves measured none, and the gate
-        # still requires them.
-        uncamera = gate(self.summary(*lattice, classes=("pausepoint", "play"), switches={"camera_moves": False}))
-        self.assertEqual(uncamera["failures"], ["LatticeScene: serialize ran without --camera-moves",
-                                                "LatticeScene: format 8 camera not measured",
-                                                "LatticeScene: format 7 camera not measured"])
-        # A complete run from before the gate read what it measured.
-        old = self.summary(*lattice)
-        del old["measured"], old["source_files_sha256"]
-        self.assertEqual(gate(old)["failures"], [
-            "LatticeScene: the complete run records neither what it measured nor its sources: re-run complete"])
-
-    def test_every_run_is_of_one_tree(self):
-        every = self.every()
-        other = flip_gates.gate_verdict(every[:4] + [self.summary("surface_scenes.py", "LatticeScene",
-                                                                  commit="decade")], self.FIXTURES, "nets", self.accurate())
-        self.assertEqual(other["failures"], ["the runs name more than one commit: c0ffee, decade"])
-        edited = flip_gates.gate_verdict(every[:4] + [self.summary("surface_scenes.py", "LatticeScene",
-                                                                   sources={"manimcanvas/web/geometry.py": "g2"})],
-                                         self.FIXTURES, "nets", self.accurate())
-        self.assertEqual(edited["failures"], ["the scenes' runs hash manimcanvas/web/geometry.py differently"])
-        mixed = flip_gates.gate_verdict(every[:4] + [self.summary("surface_scenes.py", "LatticeScene",
-                                                                  disagree=["manimcanvas/web/webgpu.js"])],
-                                        self.FIXTURES, "nets", self.accurate())
-        self.assertEqual(mixed["failures"], ["LatticeScene: its inputs hash manimcanvas/web/webgpu.js differently"])
-        # The two surface scenes share their file, hashed alike (every()
-        # passes); edited between their runs, it fails.
-        scene_file = {"/somewhere/surface_scenes.py": "h-edited"}
-        moved = flip_gates.gate_verdict(every[:4] + [self.summary("surface_scenes.py", "LatticeScene",
-                                                                  sources=scene_file)], self.FIXTURES, "nets", self.accurate())
-        self.assertEqual(moved["failures"], ["the scenes' runs hash /somewhere/surface_scenes.py differently"])
-
-    def test_the_nets_pixels_are_judged_against_the_true_surface(self):
-        """B5.9: the nets flip's pixel gate is each stack against the true
-        surface, an accuracy run per scene of the set and the fixtures
-        run, nets no further than grids; nets against grids is reported."""
-        every, fixtures = self.every(), self.FIXTURES
-        passed = flip_gates.gate_verdict(every, fixtures, "nets", self.accurate())
-        self.assertTrue(passed["passes"], passed["failures"])
-        self.assertEqual(set(passed["accuracy"]), {f"{name} ({file})" for file, name in flip_gates.TIMED_SCENES["nets"]})
-        table = flip_gates.gate_table(passed)
-        self.assertIn("from the true surface: grids; nets", table)
-        self.assertIn("1.3800%; 0.6700%", table)
-        # A scene without its accuracy run, one where nets are the further.
-        missing = flip_gates.gate_verdict(every, fixtures, "nets", self.accurate()[:4])
-        self.assertEqual(missing["failures"], ["LatticeScene: accuracy not measured"])
-        self.assertEqual((missing["timing_passes"], missing["pixels_pass"]), (True, False))
-        self.assertIn("**not measured**", flip_gates.gate_table(missing))
-        self.assertIn("Verdict: **fails**: timing pass; pixels **fail** (LatticeScene: accuracy not measured)",
-                      flip_gates.gate_table(missing))
-        further = self.accurate()[:4] + [self.accuracy("surface_scenes.py", "LatticeScene", .013, .012)]
-        worse = flip_gates.gate_verdict(every, fixtures, "nets", further)
-        self.assertEqual(worse["failures"], ["LatticeScene: nets further from the true surface than grids "
-                                             "(26957 pixels over 24/255 against 24883, over its 48 frames that "
-                                             "are not ties)"])
-        self.assertIn("**1.3000%**", flip_gates.gate_table(worse))
-        # A tie passes: no further.
-        tie = self.accurate()[:4] + [self.accuracy("surface_scenes.py", "LatticeScene", .012, .012)]
-        self.assertTrue(flip_gates.gate_verdict(every, fixtures, "nets", tie)["passes"])
-        with self.assertRaises(SystemExit):
-            flip_gates.gate_verdict(every, fixtures, "nets", self.accurate() + self.accurate()[:1])
-
-    def test_the_fixtures_are_judged_against_the_true_surface(self):
-        every, accurate = self.every(), self.accurate()
-        failing = {**self.FIXTURES, "passes": False, "failing": ["translucent"],
-                   "fixtures": {"translucent": {"grids": {"pixels_rgb_over24": 307},
-                                                "nets": {"pixels_rgb_over24": 794},
-                                                "reference": self.GOOD_REFERENCE}}}
-        self.assertEqual(flip_gates.gate_verdict(every, failing, "nets", accurate)["failures"],
-                         ["Surface fixture translucent: nets further from the true surface than grids "
-                          "(794 pixels against 307)"])
-        # A fixture whose reference is no measure of the true surface fails,
-        # read from the fixture's own reference whatever the run's verdict.
-        for reference, problem in (({**self.GOOD_REFERENCE, "within_tolerance": False, "error_px": 7.5},
-                                    "its reference 7.500 px from the surface, beyond its tolerance"),
-                                   ({**self.GOOD_REFERENCE, "net_defined": 1},
-                                    "1 surface(s) of its reference drawn from their own net, not their function")):
-            unsound = {**self.FIXTURES, "fixtures": {"bent": {**self.FIXTURES["fixtures"]["orbs"],
-                                                              "reference": reference}}}
-            self.assertEqual(flip_gates.gate_verdict(every, unsound, "nets", accurate)["failures"],
-                             [f"Surface fixture bent: {problem}"])
-        # B5.7's fixtures run measured nets against grids.
-        old = {"passes": True, "worst": "orbs", "git": self.GIT,
-               "fixtures": {"orbs": {"fraction_pixels_rgb_over24": .003}}}
-        self.assertEqual(flip_gates.gate_verdict(every, old, "nets", accurate)["failures"],
-                         ["Surface fixtures measured nets against grids, not against the true surface: "
-                          "re-run fixtures"])
-        verdict = flip_gates.gate_verdict(every, None, "nets", accurate)
-        self.assertEqual(verdict["failures"], ["Surface fixtures not measured"])
-        self.assertIn("Surface fixtures, nets no further from the true surface than grids: **no**",
-                      flip_gates.gate_table(verdict))
-
-    def test_an_accuracy_run_measures_the_true_surface_over_the_gates_frames(self):
-        """A scene's accuracy run passes the gate only where its references
-        measured the true surface (every one within its tolerance, every
-        surface its function's: a surface drawn from its own net is what
-        nets converge to) and it measured the serialize command's frames
-        and frames inside the plays into them."""
-        every, fixtures, lattice = self.every(), self.FIXTURES, ("surface_scenes.py", "LatticeScene")
-        cases = (
-            ({"reference_within_tolerance": False, "reference_error_px": 7.5},
-             "LatticeScene: its reference 7.500 px from the surface, beyond its tolerance"),
-            ({"net_defined_surfaces": 3},
-             "LatticeScene: 3 surface(s) of its reference drawn from their own net, not their function"),
-            ({"play_frames": 0, "frames": 12}, "LatticeScene: no frame inside a play measured (--play-frames)"),
-            ({"max_frames": 1}, "LatticeScene: its frames chosen with --every 1 --max-frames 1, not as the "
-                                "serialize command chooses them (1, 12)"),
-            ({"pausepoints": 11}, "LatticeScene: 11 of its 12 chosen frames measured"),
-            ({"source_files_unchanged_during_run": False}, "LatticeScene: a source file changed during its "
-                                                           "accuracy run"),
-        )
-        for fields, failure in cases:
-            with self.subTest(fields=fields):
-                runs = self.accurate()[:4] + [self.accuracy(*lattice, **fields)]
-                verdict = flip_gates.gate_verdict(every, fixtures, "nets", runs)
-                self.assertEqual(verdict["failures"], [failure])
-                self.assertEqual((verdict["timing_passes"], verdict["pixels_pass"]), (True, False))
-
-    def test_the_accuracy_runs_are_of_one_tree(self):
-        """The accuracy runs and the fixtures run, of one tree among
-        themselves (the timing's runs are held to theirs)."""
-        every = self.every()
-        other = self.accurate()[:4] + [self.accuracy("surface_scenes.py", "LatticeScene", commit="decade")]
-        self.assertEqual(flip_gates.gate_verdict(every, self.FIXTURES, "nets", other)["failures"],
-                         ["the accuracy runs name more than one commit: c0ffee, decade"])
-        edited = self.accurate()[:4] + [self.accuracy("surface_scenes.py", "LatticeScene",
-                                                      sources={"tests/surface_fixtures.py": "f2"})]
-        self.assertEqual(flip_gates.gate_verdict(every, self.FIXTURES, "nets", edited)["failures"],
-                         ["the accuracy runs hash tests/surface_fixtures.py differently"])
-        # The complete runs may be of another tree than the accuracy runs.
-        timed = [self.summary(file, name, commit="efcb262c") for file, name in flip_gates.TIMED_SCENES["nets"]]
-        self.assertTrue(flip_gates.gate_verdict(timed, self.FIXTURES, "nets", self.accurate())["passes"])
 
 
 class Accuracy(unittest.TestCase):
@@ -1093,98 +759,6 @@ class Accuracy(unittest.TestCase):
                                                       "not their function"]})
         wide = {**self.frame(28, 10, within=False), "nets_vs_grids": {"fraction_pixels_rgb_over24": .0028}}
         self.assertFalse(flip_gates.fixture_report({"wide": wide})["passes"])
-
-
-class Programs(unittest.TestCase):
-    """The programs flip's reduction of play_frames reports."""
-
-    def test_the_balanced_ratio_cancels_what_opening_a_play_costs(self):
-        # The candidate saves 5%; opening a play costs 3% more than following,
-        # so the plays the reference opened read 0.95 / 1.03 and those the
-        # candidate opened 0.95 * 1.03. The geometric mean is the 5% alone,
-        # every resample alike.
-        rows = [(True, 103., 95.)] * 4 + [(False, 100., 97.85)] * 6
-        judged = flip_gates.balanced(rows)
-        self.assertAlmostEqual(judged["ratio"], .95)
-        self.assertAlmostEqual(judged["interval_95"][0], .95)
-        self.assertAlmostEqual(judged["interval_95"][1], .95)
-        self.assertEqual((judged["reference_opened"]["plays"], judged["candidate_opened"]["plays"]), (4, 6))
-        self.assertAlmostEqual(judged["reference_opened"]["ratio"], 95. / 103.)
-        self.assertEqual(judged, flip_gates.balanced(rows), "seeded")
-        self.assertIsNone(flip_gates.balanced([(True, 1., 1.)]), "one mode opened every play")
-        # Unequal plays resample to an interval around the ratio.
-        rows = [(True, 10. + k, 9.5 + k) for k in range(8)] + [(False, 10. + k, 9.8 + k) for k in range(8)]
-        low, high = flip_gates.balanced(rows)["interval_95"]
-        self.assertLess(low, flip_gates.balanced(rows)["ratio"])
-        self.assertGreater(high, flip_gates.balanced(rows)["ratio"])
-
-    def test_a_plays_python_is_serialize_and_the_scene_the_entry_its_serialize(self):
-        mode = {"per_frame": {"serialize_ms": [1., 2., 3.], "scene_ms": [None, .5, .25]}}
-        self.assertEqual(flip_gates.play_python(mode), [1., 2.5, 3.25])
-
-    def test_every_play_is_measured_and_reduced_per_frame(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ):
-            path = Path(tmp) / "plays.py"
-            path.write_text(PLAYS)
-            play_frames.main(["--scene", str(path), "Plays", "--every-play", "--replays", "1", "--format", "8",
-                              "--output", str(Path(tmp) / "f8")])
-            report = json.loads((Path(tmp) / "f8" / "report.json").read_text())
-        self.assertEqual([play["play"] for play in report["plays"]], [1, 2])
-        # The opener alternates play by play.
-        self.assertEqual([play["opened_by"] for play in report["plays"]], ["off", "gpu"])
-
-        def rendered(play, complete, pixels):
-            return {"play": play["play"], "line": play["line"], "opened_by": play["opened_by"], "modes": {
-                mode: {**play["modes"][mode], "per_frame": {"complete_ms": complete[mode]},
-                       **({"pixels": pixels} if mode == "gpu" else {})} for mode in ("off", "gpu")}}
-
-        first, second = report["plays"]
-        render = {"modes": ["off", "gpu"], "scene": {"name": "Plays"}, "plays": [
-            rendered(first, {"off": [10., 10.], "gpu": [12., 12.]},
-                     {"frames": 18, "max_channel_diff": 3, "max_fraction_over_24": 0.}),
-            rendered(second, {"off": [10.], "gpu": [11.]},
-                     {"frames": 12, "max_channel_diff": 40, "max_fraction_over_24": .001})]}
-        gate = flip_gates.programs_gate([report], [render])
-        episode = gate["episodes"]["Plays format 8"]
-        frames = [len(play["modes"]["off"]["per_frame"]["serialize_ms"]) for play in report["plays"]]
-        self.assertEqual((episode["plays"], episode["frames"]), (2, sum(frames)))
-        self.assertEqual(episode["plays_with_programs"], 1, "the ring's creation, not the square's move")
-        # The square's move records nothing, though under gpu its begin
-        # still makes its sources ready and its frames still note revisions.
-        self.assertEqual((episode["recorded"]["plays"], episode["same_path"]["plays"]), (1, 1))
-        self.assertEqual(episode["recorded"]["frames"] + episode["same_path"]["frames"], sum(frames))
-        self.assertEqual([play["recorded"] for play in episode["per_play"]], [True, False])
-        # Each mode opened one play: the balanced ratio is the geometric mean
-        # of the two plays' ratios; a group of one play is not balanced.
-        totals = [play["totals"] for play in episode["per_play"]]
-        self.assertAlmostEqual(episode["balanced"]["ratio"],
-                               ((totals[0]["gpu"] / totals[0]["off"]) * (totals[1]["gpu"] / totals[1]["off"]))
-                               ** .5)
-        self.assertEqual(episode["lower"], episode["balanced"]["ratio"] < 1)
-        self.assertIsNone(episode["recorded"]["balanced"])
-        for mode in ("off", "gpu"):
-            total = sum(sum(flip_gates.play_python(play["modes"][mode])) for play in report["plays"])
-            self.assertAlmostEqual(episode["per_frame_ms"][mode], total / sum(frames))
-            self.assertAlmostEqual(episode["entries_ms"][mode], sum(
-                play["modes"][mode]["per_frame"]["serialize_ms"][0] for play in report["plays"]))
-        self.assertAlmostEqual(episode["ratio"], episode["per_frame_ms"]["gpu"] / episode["per_frame_ms"]["off"])
-        native = gate["native_complete"]["Plays"]
-        self.assertAlmostEqual(native["every_play"]["balanced"]["ratio"], (1.2 * 1.1) ** .5)
-        self.assertEqual(native["recorded"]["per_frame_ms"], {"off": 10., "gpu": 12.})
-        self.assertAlmostEqual(native["same_path"]["ratio"], 1.1)
-        self.assertEqual((gate["pixels"]["frames"], gate["pixels"]["worst"]["play"]), (30, 2))
-        self.assertTrue(gate["pixels"]["passes"])
-        table = flip_gates.programs_table(gate)
-        self.assertIn("Plays format 8", table)
-        self.assertIn("(unbalanced)", table)
-
-    def test_the_command_refuses_a_run_one_mode_opened_throughout(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            (root / "run").mkdir()
-            (root / "run" / "report.json").write_text(json.dumps({"modes": ["off", "gpu"], "plays": [{"play": 1}]}))
-            with self.assertRaisesRegex(SystemExit, "opened every play"):
-                flip_gates.main(["programs", "--plays", str(root / "run"), "--output", str(root / "out")])
 
 
 if __name__ == "__main__":

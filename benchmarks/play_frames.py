@@ -6,7 +6,7 @@ turns replay by replay.
         --modes off gpu --replays 6 --format 8 --output /private/tmp/plays-b2
 
 --every-play in place of --plays measures every checkpoint that saved a
-play (B5.4's programs gate, benchmarks/flip_gates.py programs).
+play.
 
 episode_frames.py and browser_frames.py sample the middle of the play into
 a pausepoint, their variants rotating frame by frame. A MANIMS_PROGRAMS
@@ -21,7 +21,7 @@ alternates play by play (the first play measured opens with the first
 mode, the second with the second, ...; report.json's opened_by): the
 first replay of a play is the first to run it after the play before, and
 a reduction that splits the plays by their opener cancels what that turn
-costs or saves (benchmarks/flip_gates.py programs). The default stack, the
+costs or saves. The default stack, the
 retained frame on, the surfaces as nets and each path sent as its rows:
 ENVIRONMENT, whatever the caller's environment says of those switches. Runs
 archived before 2026-12-24 are Phase A's, under the mode "strokes" (paths

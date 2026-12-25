@@ -445,7 +445,7 @@ class TimestampFrames(unittest.TestCase):
         interval the harnesses time: after the readback, render() of the
         instrumented renderer takes what the plain one's does."""
         from statistics import median
-        from benchmarks.generated_output import QueueObserver
+        from benchmarks.measure import QueueObserver
         from manimcanvas.web.triangle_scene import LeafCache
         if self.timed._timestamps is None:
             self.skipTest("the adapter offers no timestamp queries")

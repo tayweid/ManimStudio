@@ -32,6 +32,10 @@ interfaces may still change before the first public release.
   recordings made with Phase A still play. Gone with it are `MANIMS_FILL`,
   `MANIMS_BORDER_GENERATOR`, `MANIMS_PROGRAMS=strokes` and the renderer name
   `phase_a`.
+- The benchmark programs written to judge the change of renderer:
+  `test_point`, `generated_output`, `paint_retention`, the first prototypes'
+  comparisons, and `flip_gates`' `gate` and `programs` commands. Their
+  archived runs stay, and `benchmarks/README.md` lists what is gone.
 - The OpenGL reference renderer is gone from the package: `NativeGLCamera`,
   `NativeGLThreeDCamera`, `ShaderWrapper`, the GLSL shaders and the `gl`
   extra. Everything draws with WebGPU. Install with `uv sync` (no

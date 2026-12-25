@@ -1144,7 +1144,7 @@ class GeneratedWgpuCommands(unittest.TestCase):
         self.assertEqual({binding[2] for binding in bindings}, set(paints))
 
     def test_independent_triangle_area_reference_covers_boundary_pixels(self):
-        from benchmarks.renderer_aa import exact_triangle_coverage
+        from tests.coverage_reference import exact_triangle_coverage
         coverage = exact_triangle_coverage([[0, 0], [2, 0], [0, 2]], (2, 2))
         np.testing.assert_array_equal(coverage, [[1, .5], [.5, 0]])
         self.assertEqual(coverage.sum(), 2)
@@ -1591,7 +1591,7 @@ class GeneratedWgpuPixels(unittest.TestCase):
             self.assertEqual(strokes["cpu"], strokes["patches"])
 
     def test_more_spatial_samples_converge_toward_exact_pixel_coverage(self):
-        from benchmarks.renderer_aa import area_control
+        from tests.coverage_reference import area_control
         from manimcanvas.web.wgpu_renderer import WgpuRenderer
         renderer = WgpuRenderer()
         values = area_control(renderer)

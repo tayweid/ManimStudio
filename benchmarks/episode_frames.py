@@ -69,7 +69,7 @@ from unittest.mock import patch
 import numpy as np
 
 from benchmarks.gpu_borders import GATE_SCOPE, GPU_CLOCK_CAVEAT, GPU_TIMING_SCOPE
-from benchmarks.paint_retention import difference
+from benchmarks.measure import difference
 
 
 VARIANTS = ("patch_fill", "gpu_border", "retained", "cpu_border", "original_2d", "nets", "default",
@@ -84,7 +84,7 @@ RETAINED = {"retained": "1", "default": "1", "phase_b_retained": "1", "phase_b_r
 # "off" (play_mode): the viewer's Phase B selection sets "gpu"
 # (programs.set_override), and the default stack's plays follow the
 # programs' default (None: programs.DEFAULT_MODE, what taking
-# MANIMS_PROGRAMS out selects, as browser_frames and test_point take it
+# MANIMS_PROGRAMS out selects, as browser_frames takes it
 # out). An animation decides at its begin whether it records programs, so
 # the variants of each mode share a replay of the play and the modes do not.
 PLAY_PROGRAMS = {"phase_b_retained": "gpu", "phase_b_retained_records": "gpu", "default": None}
@@ -284,7 +284,7 @@ def family(scene):
 
 
 def source_contract(scene):
-    """generated_output.source_contract taken over the authored mobject
+    """measure.source_contract taken over the authored mobject
     list: a real Scene's render_groups are _RenderBatch wrappers derived
     from it, not mobjects with families of their own."""
     from manimcanvas.web import geometry
@@ -584,7 +584,7 @@ def run(scene, indices, variants, samples, warmups, stages, output, report, *, i
     """gpu_borders' renderer, cache and queue construction, one set for the
     whole run as a viewer session keeps one: a frame's retained geometry
     carries into the next as it does on screen."""
-    from benchmarks.generated_output import QueueObserver
+    from benchmarks.measure import QueueObserver
     from manimcanvas.web.wgpu_renderer import WgpuRenderer
     from tests.phase_a import GeometryCache
     from tests.winding_reference_renderer import WgpuRenderer as WindingRenderer
@@ -792,14 +792,14 @@ def main(argv=None):
     args.output.mkdir(parents=True, exist_ok=True)
 
     import wgpu
-    from benchmarks.generated_output import StageObserver
+    from benchmarks.measure import StageObserver
     from manimcanvas.web import geometry, winding_geometry
 
     scene, error = load_episode(scene_path, args.scene[1])
     checkpoints = scene.animation_checkpoints
     indices = select_frames(checkpoints, args.every, args.max_frames)
-    paths = [Path(__file__), ROOT / "benchmarks/gpu_borders.py", ROOT / "benchmarks/generated_output.py",
-             ROOT / "benchmarks/paint_retention.py", ROOT / "tests/winding_reference_renderer.py",
+    paths = [Path(__file__), ROOT / "benchmarks/gpu_borders.py", ROOT / "benchmarks/measure.py",
+             ROOT / "tests/winding_reference_renderer.py",
              ROOT / "tests/winding_reference_geometry.py", *(ROOT / "tests/phase_a").glob("*.py"),
              *(ROOT / "manimcanvas/web").glob("*.py"),
              *(ROOT / "manimcanvas/web/static/wgsl").glob("*.wgsl"), *(ROOT / "tests/winding_reference_wgsl").glob("*.wgsl"),

@@ -1,5 +1,5 @@
-"""A default flip's browser-side complete frame against Phase A's, on the
-frames of a course episode (docs/phase_b4_plan.md, "The flips", B5.4).
+"""Two stacks' browser-side complete frame side by side, on the frames of a
+course episode, and how far a surface is drawn from its true shape.
 
     python -m benchmarks.flip_gates serialize --flip patches \\
         --scene /abs/path/Blocks/B2_Supply/03_Code.py EpisodeB2 \\
@@ -7,13 +7,6 @@ frames of a course episode (docs/phase_b4_plan.md, "The flips", B5.4).
     python -m benchmarks.flip_gates complete --flip patches --serialize <dir>/serialize \\
         --browser <dir>/browser --gpu <dir>/gpu --pixels <dir>/frames --limit 1.0 \\
         --output <dir>/complete
-    python -m benchmarks.flip_gates fixtures --output <dir>/fixtures
-    python -m benchmarks.flip_gates accuracy --scene /abs/path/benchmarks/surface_scenes.py LatticeScene \\
-        --play-frames 3 --output <dir>/accuracy
-    python -m benchmarks.flip_gates gate --flip nets --complete <dir per scene>/complete \\
-        --fixtures <dir>/fixtures --accuracy <dir per scene>/accuracy --output <dir>/gate
-    python -m benchmarks.flip_gates programs --plays <play_frames dirs> --render <play_frames --render dirs> \\
-        --output <dir>/programs
     python -m benchmarks.flip_gates serialize --flip phase_b --scene ... --tick-updaters --play-frames \\
         --camera-moves --navigations 4 --record --output <dir>/serialize
     python -m benchmarks.flip_gates serialize --flip phase_b --scene ... --first-visits --record \\
@@ -21,12 +14,20 @@ frames of a course episode (docs/phase_b4_plan.md, "The flips", B5.4).
     python -m benchmarks.flip_gates complete --flip phase_b --serialize <dir>/serialize --device <dir>/device \\
         --first-visits <dir>/first --first-visits-device <dir>/first_device \\
         --pixels <dir>/frames --limit 1.25 --output <dir>/complete
+    python -m benchmarks.flip_gates fixtures --output <dir>/fixtures
+    python -m benchmarks.flip_gates accuracy --scene /abs/path/benchmarks/surface_scenes.py LatticeScene \\
+        --play-frames 3 --output <dir>/accuracy
 
-Phase A left the package on 2026-12-24 (DECISIONS.md, "Phase A is the
-tests'") and is drawn here from tests/phase_a, which prepares every frame
-whole: a run's ratios to it now read well below the archived ones on still
-and camera frames, and are no gate. What still measures as it did is each
-stack's own milliseconds, its pixels against Phase A's, and the accuracy.
+It was written to judge whether Phase B should be the default, one flip at a
+time (docs/phase_b4_plan.md, "The flips"). Those are decided. The two
+commands that gave the verdicts, ``gate`` over a timed set of scenes and
+``programs`` over every play of an episode, were removed on 2026-12-24;
+their runs are in benchmarks/results. Phase A left the package the same day
+(DECISIONS.md, "Phase A is the tests'") and is drawn here from
+tests/phase_a, which prepares every frame whole: a run's ratios to it now
+read well below the archived ones on still and camera frames, and judge
+nothing. What still measures as it did is each stack's own milliseconds,
+its pixels against Phase A's, and the accuracy.
 
 The complete frame is the gate Taylor set for the patch fill (confirmed
 2026-09-27): per frame, Python's serialize_ms, the page's JavaScript
@@ -74,31 +75,17 @@ is a pass of its own) the attribution run's GPU overstates the stack with
 more passes, while the readback in the wall clock dilutes every ratio;
 the two bracket the flip.
 
-The nets flip's pixel gate (B5.9, Taylor, 2026-09-29) is accuracy: each
+The nets are judged by accuracy (B5.9, Taylor, 2026-09-29): each
 stack against a reference of the same frame drawn from the true surface
 (tests/surface_fixtures.py, against_reference: every Surface's uv_func
 evaluated until its facets are within 1/32 of a pixel of it, drawn as
 Phase A draws a grid with 16 times the samples per pixel, once in each
 stack's order of a surface's triangles), nets no further from it than
-grids by the pixels over 24/255. The third command measures every Surface
-fixture so; the fourth a scene's measured frames and frames inside the
+grids by the pixels over 24/255. ``fixtures`` measures every Surface
+fixture so, ``accuracy`` a scene's measured frames and frames inside the
 plays into them. A net is drawn rounder than its grid, so the nets against
 grids pairs complete reads (and the fixtures' own, still written) measure
 sameness to the old look: reported, not judged.
-
-A default reaches every scene the Default, --render, checkpoint stills and
---export draw, so a flip is judged over a timed set of scenes
-(TIMED_SCENES, B5.7). The fifth command reads one complete run per scene
-of the set and passes the flip only when none is missing, each was judged
-at the flip's limit (GATE_LIMITS) from a serialize run with every switch
-(GATE_SWITCHES), every class that run measured (the camera and play
-classes always) is judged in both formats and within the limit, every run
-is of one tree (one commit, each source file hashed alike wherever it was
-hashed), and the pixels pass: for nets an accuracy run per scene of the
-set and the fixtures run, all of one tree, nets no further from the true
-surface than grids (ACCURACY_FLIPS); for another flip every scene's
-pixels within 0.5% of Phase A's. Its verdict says whether the timing or
-the pixels failed.
 
 Phase B as the default (B5.10, the plan's "Phase B as the default"; the
 flip ``phase_b``, the forced Phase B against Phase A) is judged on the same
@@ -111,33 +98,12 @@ message's serialize, page and GPU (device_classes), with a 95% interval
 per cell from resampling the units, the rounds and the runs
 (device_intervals: a run reads the GPU's clock state as much as the work).
 Its serialize run adds the navigation class (``--navigations``: revisits,
-a step to a checkpoint the process restored before) and, apart from the
-gate's runs, the stack with nets and no programs (``--diagnostics``:
+a step to a checkpoint the process restored before) and, in a run of its
+own, the stack with nets and no programs (``--diagnostics``:
 DIAGNOSTIC_STACKS); ``serialize --first-visits`` measures the first visits
 (a step to a checkpoint never restored before), each serializer in a
-process of its own (measure_first_visits). The gate command judges it over
-its timed set in format 8 (GATE_FORMATS): no cell above GATE_LIMITS, more
-than half at or below GATE_MAJORITY, each cell's interval beside it and
-whether it resolves the cell's side of either bound, at least DEVICE_RUNS
-device runs, and its pixels Phase B against the stack with nets and no
-programs (PIXEL_PAIRS).
-
-The programs flip reads other numbers (the plan's "The flips"): Python ms
-per play frame under the candidate mode against programs off over every
-play of an episode, and the pixels of every play frame against the CPU
-path. benchmarks/play_frames.py measures both (--every-play, the modes
-taking turns replay by replay and the mode that opens a play alternating
-play by play; --render for the pixels); the sixth command reduces its
-reports: per episode and format, each frame's serialize_ms plus scene_ms
-(the scene's own Python since the frame before; a play's entry follows
-none of its frames and counts its serialize alone), their total over every
-frame of every play divided by the frames, and the ratio the gate reads,
-order-balanced (``balanced``: the geometric mean of the ratio over the
-plays each mode opened, with a 95% interval from resampling them), over
-every play, over the plays where the candidate recorded a program and over
-the rest; the plays where the candidate is dearer; every frame's pixels;
-and the native complete frame of the render runs, grouped alike. A run
-whose plays one mode opened throughout is refused.
+process of its own (measure_first_visits). Its pixels are Phase B against
+the stack with nets and no programs (PIXEL_PAIRS).
 """
 
 import argparse
@@ -204,59 +170,19 @@ PIXEL_LIMIT = .005
 # clock from the submit through the full readback, in the runs without
 # MANIMS_GPU_TIMESTAMPS.
 FLAG_OFF_GPU = "submit_through_full_readback_ms"
-# The programs gate's interval: resamples of the plays of each opener, and
-# the seed.
+# The intervals' resamples, and their seed.
 INTERVAL_RESAMPLES, INTERVAL_SEED = 2000, 20260928
-# The timed set a flip is judged on (docs/phase_b4_plan.md, "The flips",
-# B5.7): the scenes, by file name and class, whose complete runs the gate
-# command reads, every one required. The nets flip's are B5.4's three
-# (the orbit demo in the workspace's dogfood/, EpisodeB3 and B4 in
-# econ-0100) and B5.5's two that are mostly surfaces
-# (benchmarks/surface_scenes.py): a default reaches every scene the
-# Default, --render, checkpoint stills and --export draw, and on the three
-# alone surfaces are a small share of the frame.
-TIMED_SCENES = {"nets": (("orbit_demo.py", "OrbitDemo"), ("B3_Animation.py", "EpisodeB3"),
-                         ("B4_Animation.py", "B4"), ("surface_scenes.py", "OrbsScene"),
-                         ("surface_scenes.py", "LatticeScene")),
-                # Phase B as the default (B5.10): the two episodes the plan's
-                # gates were set on (EpisodeB2's 03_Code.py, PriceDiscovery's
-                # Animate.py through the tree of links), EpisodeB3, and the
-                # two scenes that are mostly surfaces.
-                "phase_b": (("03_Code.py", "EpisodeB2"), ("Animate.py", "PriceDiscovery"),
-                            ("B3_Animation.py", "EpisodeB3"), ("surface_scenes.py", "OrbsScene"),
-                            ("surface_scenes.py", "LatticeScene"))}
-# The limit the gate command judges each flip's complete frame against
-# (docs/phase_b4_plan.md, "The flips": nets ≤ 1.05× grids). A complete run
-# judged at another --limit fails the gate, whatever its own verdict says.
-# Phase B as the default (Taylor, 2026-09-29: "so long as it's not
-# dramatically slower in any situation and is faster or much faster in
-# most"): no cell above 1.25× Phase A, and more than half of all the
-# cells at or below GATE_MAJORITY.
-GATE_LIMITS = {"nets": 1.05, "phase_b": 1.25}
-GATE_MAJORITY = {"phase_b": 1.0}
-# The formats a flip's cells are judged in: both, but for Phase B as the
-# default, whose gate is the browser-side frame the live viewer pays, the
-# format 8 stream every shipped page negotiates (format 7 is quoted beside
-# it: native capture and a recording's player are sent full frames).
-GATE_FORMATS = {"phase_b": ("8",)}
-# The switches the gate command requires of each scene's serialize run, so
-# that the camera and play classes, and the ticked class wherever a
-# checkpoint's updaters tick, are in the verdict; Phase B as the default
-# requires the navigations and the first visits too.
-GATE_SWITCHES = ("tick_updaters", "play_frames", "camera_moves")
-FLIP_SWITCHES = {"phase_b": (*GATE_SWITCHES, "navigations", "first_visits")}
+# The serialize switches a complete run records as measured (measured_of),
+# so a reader sees which classes a run did not take; Phase B as the default
+# has the navigations and the first visits too.
+MEASURED_SWITCHES = ("tick_updaters", "play_frames", "camera_moves")
+FLIP_SWITCHES = {"phase_b": (*MEASURED_SWITCHES, "navigations", "first_visits")}
 # The flips whose GPU and page parts are the real device's (B5.10): the
 # serialize command records each serializer's messages as a stream, and
 # benchmarks/device_frames.html plays them in a WebGPU browser, timing the
 # page's JavaScript and stamping each message from its first pass to its
 # present pass.
 DEVICE_FLIPS = ("phase_b",)
-# The device runs a device flip's scene needs (benchmarks/device_frames.py:
-# each on a fresh page after a quiet GPU, the odd ones in the reverse
-# order): the same recorded messages read up to half their GPU time
-# otherwise from one run to the next (B5.10's review), so one run is not a
-# measurement and the cells carry an interval over the runs.
-DEVICE_RUNS = {"phase_b": 3}
 # Each flip's pixel pair (episode_frames.PIXEL_PAIRS) judged against
 # PIXEL_LIMIT, and the pairs reported beside it. Phase B is judged against
 # the stack with nets and no programs: what nets change is surface
@@ -265,14 +191,6 @@ DEVICE_RUNS = {"phase_b": 3}
 # patches); Phase B against Phase A is reported.
 PIXEL_PAIRS = {"nets": "nets_vs_gpu_border", "patches": "patch_vs_gpu_border", "phase_b": "phase_b_vs_nets"}
 REPORTED_PAIRS = {"phase_b": ("phase_b_vs_gpu_border",)}
-# The flips whose pixel gate is accuracy (B5.9, Taylor, 2026-09-29): each
-# stack measured against the true surface (tests/surface_fixtures.py,
-# against_reference), the flip no further from it than Phase A, over every
-# scene of the timed set (the accuracy command) and every Surface fixture
-# (the fixtures command). A net is drawn rounder than its grid, so nets
-# against grids measured sameness to the old look; it is reported beside
-# the gate.
-ACCURACY_FLIPS = ("nets",)
 # The frames the serialize command measures (episode_frames.select_frames
 # at these), which an accuracy run must measure too.
 SELECT_DEFAULTS = {"every": 1, "max_frames": 12}
@@ -317,7 +235,7 @@ def measure_serialize(scene, indices, flip, *, diagnostics=False, **kwargs):
     stacks in both formats; with ``diagnostics``, the flip's
     DIAGNOSTIC_STACKS too, two more a stack), taking turns as the module's
     docstring says, each stack's plays under its PLAY_ENVIRONMENTS. Returns
-    one block per frame. The gate's runs measure the four alone: every
+    one block per frame. A timed run measures the four alone: every
     serializer that takes a turn between two of one serializer's leaves
     less of its work in the processor's caches (a viewer has one), and a
     stack of more runs loses more (B5.10's EpisodeB2 ticks read 1.24x with
@@ -638,14 +556,12 @@ def complete_frames(serialize, browser, gpu, flip, column="gpu_total_ms"):
     return result
 
 
-def stack_classes(python, page, gpus, extra=None):
+def stack_classes(python, page, gpus):
     """One stack in one format, per class: each frame's serialize (from
     ``python``, serialize_by_frame's), page and GPU parts (page_by_frame's
     and gpu_by_frame's at the same checkpoint and class), the GPU charged
     as the share of the frame's messages that were sent, their sum, and
-    the class's medians. ``extra``, {(checkpoint, class): {column: value}},
-    adds columns a frame carries into the medians (benchmarks/test_point.py's
-    wire bytes)."""
+    the class's medians."""
     columns = ("serialize_ms", "page_ms", "sent", "gpu_ms", "gpu_min_ms", "complete_ms", "complete_gpu_min_ms")
     classes = {}
     for cls in CLASSES:
@@ -660,14 +576,10 @@ def stack_classes(python, page, gpus, extra=None):
                 frames.append({"checkpoint": checkpoint, "serialize_ms": ms, "page_ms": page_ms,
                                "sent": sent, "gpu_ms": sent * gpu_p50, "gpu_min_ms": sent * gpu_min,
                                "gpu_n": n, "complete_ms": ms + page_ms + sent * gpu_p50,
-                               "complete_gpu_min_ms": ms + page_ms + sent * gpu_min,
-                               **(extra or {}).get(key, {})})
+                               "complete_gpu_min_ms": ms + page_ms + sent * gpu_min})
         if frames:
-            carried = sorted({column for frame in frames for column in frame} - set(columns)
-                             - {"checkpoint", "gpu_n"})
             classes[cls] = {"frames": len(frames), "checkpoints": len({f["checkpoint"] for f in frames}),
-                            **{column: float(np.median([f[column] for f in frames if column in f]))
-                               for column in (*columns, *carried)},
+                            **{column: float(np.median([f[column] for f in frames])) for column in columns},
                             "per_frame": frames}
     return classes
 
@@ -994,18 +906,6 @@ def verdict(complete, flip, limit, intervals=None):
     return out
 
 
-def side_of(judged, bound):
-    """Where a judged cell lies against ``bound`` given its interval: "at or
-    below" or "above" where the whole interval is, "either" where it spans
-    the bound; without an interval, the ratio's side."""
-    interval = judged.get("interval_95")
-    if judged["ratio"] is None:
-        return "above"
-    if interval is None:
-        return "at or below" if judged["ratio"] <= bound else "above"
-    return "at or below" if interval[1] <= bound else "above" if interval[0] > bound else "either"
-
-
 def markdown_table(summary):
     """Per format and class: each stack's complete frame as its parts'
     medians (serialize + page + GPU, the GPU minimum in brackets), the
@@ -1217,8 +1117,8 @@ def accuracy_summary(frames):
     for neither). Beside it the frames where nets were the further, B5.4's
     nets against grids (the worst frame), how far the draw order alone
     moved the references, and whether every reference measured the true
-    surface (within its tolerance, every surface its function's), which
-    the gate requires (accuracy_verdict)."""
+    surface (within its tolerance, every surface its function's), without
+    which the comparison says nothing."""
     pixels = sum(frame["resolution"][0] * frame["resolution"][1] for frame in frames)
 
     def total(stack):
@@ -1317,209 +1217,6 @@ def run_accuracy(args):
     print(table)
 
 
-def play_python(mode):
-    """A play's Python ms per frame under one mode (play_frames' per-frame
-    medians): serialize_ms plus scene_ms, the entry by its serialize."""
-    serialize = mode["per_frame"]["serialize_ms"]
-    scene = mode["per_frame"].get("scene_ms") or [None] * len(serialize)
-    return [ms + (between or 0.) for ms, between in zip(serialize, scene)]
-
-
-def recorded(mode):
-    """Whether a mode's first replay of a play sent a program: a full
-    frame's program batch, a delta's scalars op, or a program among the
-    middle frame's movers."""
-    return bool(any(row.get("program_batches") or row.get("scalars_ops") for row in mode["carried_first_replay"])
-                or mode.get("middle", {}).get("programs"))
-
-
-def balanced(rows):
-    """The candidate's total over the reference's with the turn order
-    cancelled. play_frames alternates the mode that opens a play, and the
-    first replay of a play is the first to run it after the play before, so
-    each opener's plays carry what that turn costs or saves, the one way
-    and the other: the geometric mean of the ratio over the plays the
-    reference opened and the ratio over those the candidate opened holds no
-    constant share of it. With a 95% interval from resampling the plays of
-    each opener (INTERVAL_RESAMPLES, seeded, so a report reduces to the
-    same numbers every time) and each opener's own ratio. ``rows`` are
-    (opened by the reference, reference total, candidate total) per play;
-    None unless each mode opened a play."""
-    groups = [np.array([(ref, cand) for first, ref, cand in rows if first is wanted], dtype=float).reshape(-1, 2)
-              for wanted in (True, False)]
-    if not all(len(group) for group in groups):
-        return None
-
-    def ratio(group):
-        return group[:, 1].sum() / group[:, 0].sum()
-
-    def mean(first, second):
-        return float(np.sqrt(ratio(first) * ratio(second)))
-
-    rng = np.random.default_rng(INTERVAL_SEED)
-    draws = [mean(*(group[rng.integers(0, len(group), len(group))] for group in groups))
-             for _ in range(INTERVAL_RESAMPLES)]
-    return {"ratio": mean(*groups),
-            "interval_95": [float(np.percentile(draws, 2.5)), float(np.percentile(draws, 97.5))],
-            "reference_opened": {"plays": len(groups[0]), "ratio": float(ratio(groups[0]))},
-            "candidate_opened": {"plays": len(groups[1]), "ratio": float(ratio(groups[1]))}}
-
-
-# The programs gate's groups of plays: every play, the plays where the
-# candidate recorded a program, and the rest (where it recorded none, but
-# still decided at each animation's begin and noted revisions each frame).
-GROUPS = (("every_play", lambda recorded: True), ("recorded", bool), ("same_path", lambda recorded: not recorded))
-
-
-def grouped(plays, reference, candidate):
-    """Per group of GROUPS: its plays and frames, each mode's total over
-    its frames per frame, the plain ratio of the totals and the balanced
-    one. ``plays`` carry recorded, opened_by, frames and each mode's
-    total."""
-    out = {}
-    for name, keep in GROUPS:
-        chosen = [play for play in plays if keep(play["recorded"])]
-        frames = sum(play["frames"] for play in chosen)
-        totals = {mode: sum(play["totals"][mode] for play in chosen) for mode in (reference, candidate)}
-        out[name] = {"plays": len(chosen), "frames": frames,
-                     "per_frame_ms": {mode: total / frames for mode, total in totals.items()} if frames else None,
-                     "ratio": totals[candidate] / totals[reference] if totals[reference] else None,
-                     "balanced": balanced([(play["opened_by"] == reference, play["totals"][reference],
-                                            play["totals"][candidate]) for play in chosen])}
-    return out
-
-
-def programs_gate(reports, renders):
-    """Per play_frames report (an episode in one format): the reference
-    mode (its first) and the candidate (its second), Python ms per play
-    frame over every frame of every play, and over the plays where the
-    candidate recorded a program and the rest (``grouped``: the plain ratio
-    and the order-balanced one, which the gate reads), the entries' total
-    apart, and the plays where the candidate is dearer; over the render
-    reports, every play frame's pixels against the reference and the native
-    complete frame (serialize_scene plus render(), complete_ms) grouped
-    alike."""
-    episodes = {}
-    for report in reports:
-        reference, candidate = report["modes"][:2]
-        plays, values, entries = [], {reference: [], candidate: []}, {reference: 0., candidate: 0.}
-        for play in report["plays"]:
-            python = {mode: play_python(play["modes"][mode]) for mode in (reference, candidate)}
-            for mode, series in python.items():
-                entries[mode] += series[0]
-                values[mode] += series
-            plays.append({"play": play["play"], "line": play["line"], "frames": len(python[reference]),
-                          "opened_by": play["opened_by"], "recorded": recorded(play["modes"][candidate]),
-                          "middle": play["modes"][candidate].get("middle", {}),
-                          "totals": {mode: sum(series) for mode, series in python.items()},
-                          **{f"{mode}_ms": float(np.mean(series)) for mode, series in python.items()}})
-        groups = grouped(plays, reference, candidate)
-        every = groups["every_play"]
-        dearer = [play for play in plays if play[f"{candidate}_ms"] > play[f"{reference}_ms"]]
-        episodes[f"{report['scene']['name']} format {report['format']}"] = {
-            "scene": report["scene"]["name"], "format": report["format"], "reference": reference,
-            "candidate": candidate, "plays": len(plays), "frames": every["frames"],
-            "per_frame_ms": every["per_frame_ms"], "ratio": every["ratio"], "balanced": every["balanced"],
-            "lower": every["balanced"] is not None and every["balanced"]["ratio"] < 1,
-            "measurably_lower": every["balanced"] is not None and every["balanced"]["interval_95"][1] < 1,
-            "median_frame_ms": {mode: float(np.median(series)) for mode, series in values.items()},
-            "entries_ms": entries, "recorded": groups["recorded"], "same_path": groups["same_path"],
-            "plays_with_programs": sum(bool(play["middle"].get("programs")) for play in plays),
-            "dearer_plays": [{key: play[key] for key in ("play", "line", "frames", f"{reference}_ms",
-                                                           f"{candidate}_ms")} for play in dearer],
-            "per_play": plays}
-    worst, pixel_frames, native = None, 0, {}
-    for report in renders:
-        reference, candidate = report["modes"][:2]
-        plays = []
-        for play in report["plays"]:
-            pixels = play["modes"][candidate].get("pixels")
-            if pixels is not None:
-                pixel_frames += pixels["frames"]
-                if worst is None or (pixels["max_fraction_over_24"], pixels["max_channel_diff"]) > (
-                        worst["max_fraction_over_24"], worst["max_channel_diff"]):
-                    worst = {"scene": report["scene"]["name"], "play": play["play"], "line": play["line"], **pixels}
-            complete = {mode: play["modes"][mode]["per_frame"].get("complete_ms") for mode in (reference, candidate)}
-            if all(complete.values()):
-                plays.append({"frames": len(complete[reference]), "opened_by": play["opened_by"],
-                              "recorded": recorded(play["modes"][candidate]),
-                              "totals": {mode: sum(series) for mode, series in complete.items()}})
-        if plays:
-            native[report["scene"]["name"]] = {"reference": reference, "candidate": candidate,
-                                               **grouped(plays, reference, candidate)}
-    return {"episodes": episodes, "native_complete": native,
-            "pixels": {"frames": pixel_frames, "worst": worst,
-                       "passes": worst is not None and worst["max_fraction_over_24"] <= PIXEL_LIMIT}}
-
-
-def percent(ratio):
-    return "–" if ratio is None else f"{100 * (ratio - 1):+.2f}%"
-
-
-def balanced_cell(group):
-    """A group's order-balanced change with its interval, or its plain
-    change marked unbalanced where one mode opened every play."""
-    judged = group["balanced"]
-    if not group["plays"]:
-        return "–"
-    if judged is None:
-        return f"{percent(group['ratio'])} (unbalanced)"
-    low, high = judged["interval_95"]
-    return f"{percent(judged['ratio'])} ({percent(low)} to {percent(high)})"
-
-
-def programs_table(gate):
-    lines = ["| episode, format | plays (recording a program) | frames | Python ms per play frame | "
-             "order-balanced (95%) | plays recording one | plays on the same path | median frame | "
-             "entries' total | dearer plays | lower (measurably) |", "|---|---|---|---|---|---|---|---|---|---|---|"]
-    for name, episode in gate["episodes"].items():
-        reference, candidate = episode["reference"], episode["candidate"]
-
-        def pair(values):
-            return f"{values[reference]:.3f} → {values[candidate]:.3f}"
-
-        def group(data):
-            return "–" if data["ratio"] is None else f"{balanced_cell(data)}, {data['plays']} plays"
-
-        lines.append("| " + " | ".join([
-            name, f"{episode['plays']} ({episode['recorded']['plays']})", str(episode["frames"]),
-            pair(episode["per_frame_ms"]) + f" ({percent(episode['ratio'])})", balanced_cell(episode),
-            group(episode["recorded"]), group(episode["same_path"]), pair(episode["median_frame_ms"]),
-            pair(episode["entries_ms"]), str(len(episode["dearer_plays"])),
-            ("yes" if episode["lower"] else "**no**") + (" (yes)" if episode["measurably_lower"] else " (no)")]) + " |")
-    if gate["native_complete"]:
-        lines += ["", "| native complete frame, render runs | every play | plays recording one | "
-                  "plays on the same path |", "|---|---|---|---|"]
-        for name, native in gate["native_complete"].items():
-            lines.append("| " + " | ".join([name] + [balanced_cell(native[group]) for group, _ in GROUPS]) + " |")
-    pixels = gate["pixels"]
-    worst = pixels["worst"]
-    lines += ["", f"Pixels over {pixels['frames']} play frames: worst "
-              + (f"{100 * worst['max_fraction_over_24']:.4f}% over 24/255, largest channel {worst['max_channel_diff']} "
-                 f"({worst['scene']} play {worst['play']}, line {worst['line']})" if worst else "none")
-              + f"; ≤ {100 * PIXEL_LIMIT}%: {'yes' if pixels['passes'] else '**no**'}"]
-    return "\n".join(lines)
-
-
-def run_programs(args):
-    reports = [json.loads((Path(directory) / "report.json").read_text()) for directory in args.plays]
-    renders = [json.loads((Path(directory) / "report.json").read_text()) for directory in args.render]
-    for directory, report in zip(args.render, renders):
-        if not report.get("render") or report.get("gpu_timestamps"):
-            raise SystemExit(f"{directory} is not a --render run without MANIMS_GPU_TIMESTAMPS")
-    for directory, report in zip([*args.plays, *args.render], [*reports, *renders]):
-        if any("opened_by" not in play for play in report["plays"]):
-            raise SystemExit(f"{directory} opened every play with its first mode: re-run play_frames")
-    gate = programs_gate(reports, renders)
-    gate["inputs"] = {"plays": [str(path) for path in args.plays], "render": [str(path) for path in args.render]}
-    args.output.mkdir(parents=True, exist_ok=True)
-    (args.output / "report.json").write_text(json.dumps(gate, indent=2) + "\n")
-    summary = {**gate, "episodes": {name: {key: value for key, value in episode.items() if key != "per_play"}
-                                    for name, episode in gate["episodes"].items()}}
-    (args.output / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
-    table = programs_table(gate)
-    (args.output / "summary.md").write_text(table + "\n")
-    print(table)
 
 
 def source_hashes(paths):
@@ -1653,18 +1350,18 @@ def run_serialize(args):
 
 
 def measured_of(serialize, first_visits=None):
-    """What a serialize run measured, for the gate command: its switches
-    and the classes of its frames (each a pausepoint or a ticked frame,
-    with a camera move under --camera-moves and a play under --play-frames
-    where one comes before it), and with the first visits' run (``serialize
-    --first-visits``) theirs."""
+    """What a serialize run measured: its switches and the classes of its
+    frames (each a pausepoint or a ticked frame, with a camera move under
+    --camera-moves and a play under --play-frames where one comes before
+    it), and with the first visits' run (``serialize --first-visits``)
+    theirs."""
     classes = set()
     for frame in serialize["frames"]:
         classes.add(frame["class"])
         classes.update(cls for cls in ("camera", "play", "navigation") if frame.get(cls))
     if first_visits and any(frame.get("first_visit") for frame in first_visits["frames"]):
         classes.add("first_visit")
-    switches = FLIP_SWITCHES.get(serialize.get("flip"), GATE_SWITCHES)
+    switches = FLIP_SWITCHES.get(serialize.get("flip"), MEASURED_SWITCHES)
     return {**{switch: bool(first_visits and first_visits.get("first_visits")) if switch == "first_visits"
                else bool(serialize.get(switch)) for switch in switches},
             "classes": [cls for cls in CLASSES if cls in classes]}
@@ -1785,337 +1482,6 @@ def run_complete(args):
     print(table)
 
 
-def scene_key(scene):
-    """A complete run's scene as the timed set names it: (file name, class)."""
-    return (Path(scene["path"]).name, scene["name"])
-
-
-def run_commits(summary):
-    """Every commit a complete run's inputs name (None for an input that
-    recorded no git state)."""
-    commits, inputs = summary.get("input_commits") or {}, summary.get("inputs") or {}
-    # The page's part comes from browser_frames or, for a flip of
-    # DEVICE_FLIPS, the device: an input the run was not given names none.
-    given = [name for name in ("browser", "device", "first_visits", "first_visits_device")
-             if name in commits and (name not in inputs or inputs[name])]
-    states = [commits.get("serialize"), *(commits.get(name) for name in given), *commits.get("gpu", []),
-              *commits.get("pixels", [])]
-    return {state.get("commit") if state else None for state in states}
-
-
-def within(judged, limit):
-    return judged["ratio"] is not None and judged["ratio"] <= limit
-
-
-def accuracy_verdict(accuracy, fixtures, required):
-    """The nets flip's pixel gate since B5.9 (docs/phase_b4_plan.md, "The
-    flips"): per scene of the timed set, the accuracy command's run, nets
-    no further from the true surface than grids over its frames that are
-    not ties, measured over the frames the serialize command measures
-    (select_frames at its defaults) and frames inside the plays into them,
-    against references that measure the true surface (reference_problems);
-    the fixtures command's run, the same on every Surface fixture; and
-    every one of these runs of one tree. Returns (per scene, failures,
-    commits)."""
-    by_scene, failures = {}, []
-    for summary in accuracy:
-        key = scene_key(summary["scene"])
-        if key in by_scene:
-            raise SystemExit(f"two accuracy runs of {key[1]} ({key[0]})")
-        by_scene[key] = summary
-    scenes = {}
-    for file, name in required:
-        summary = by_scene.get((file, name))
-        if summary is None:
-            failures.append(f"{name}: accuracy not measured")
-            continue
-        scenes[f"{name} ({file})"] = summary
-        if not summary["passes"]:
-            judged = summary.get("judged") or {"frames": summary.get("frames"),
-                                               "grids": summary["grids"]["pixels_rgb_over24"],
-                                               "nets": summary["nets"]["pixels_rgb_over24"]}
-            failures.append(f"{name}: nets further from the true surface than grids ({judged['nets']} pixels "
-                            f"over 24/255 against {judged['grids']}, over its {judged['frames']} frames that are "
-                            f"not ties)")
-        failures += [f"{name}: {problem}" for problem in reference_problems(
-            {"within_tolerance": summary.get("reference_within_tolerance", False),
-             "error_px": summary.get("reference_error_px", float("nan")),
-             "net_defined": summary.get("net_defined_surfaces", "?")})]
-        measured = len((summary.get("scene") or {}).get("measured_checkpoints") or [])
-        if (summary.get("every"), summary.get("max_frames")) != (SELECT_DEFAULTS["every"],
-                                                                  SELECT_DEFAULTS["max_frames"]):
-            failures.append(f"{name}: its frames chosen with --every {summary.get('every')} --max-frames "
-                            f"{summary.get('max_frames')}, not as the serialize command chooses them "
-                            f"({SELECT_DEFAULTS['every']}, {SELECT_DEFAULTS['max_frames']})")
-        if not measured or summary.get("pausepoints", 0) != measured:
-            failures.append(f"{name}: {summary.get('pausepoints', 0)} of its {measured} chosen frames measured")
-        if not summary.get("play_frames"):
-            failures.append(f"{name}: no frame inside a play measured (--play-frames)")
-        if not summary.get("source_files_unchanged_during_run", True):
-            failures.append(f"{name}: a source file changed during its accuracy run")
-    for key in by_scene.keys() - set(required):
-        scenes[f"{key[1]} ({key[0]}) (outside the set)"] = by_scene[key]
-    if fixtures is None:
-        failures.append("Surface fixtures not measured")
-    elif fixtures.get("measure") != "accuracy":
-        failures.append("Surface fixtures measured nets against grids, not against the true surface: re-run fixtures")
-    else:
-        found = [f"Surface fixture {name}: nets further from the true surface than grids "
-                 f"({fixtures['fixtures'][name]['nets']['pixels_rgb_over24']} pixels against "
-                 f"{fixtures['fixtures'][name]['grids']['pixels_rgb_over24']})" for name in fixtures["failing"]]
-        # Read from each fixture's own reference, so a run whose report
-        # predates the check is held to it too.
-        found += [f"Surface fixture {name}: {problem}" for name, result in fixtures["fixtures"].items()
-                  for problem in reference_problems(result.get("reference") or {})]
-        if not fixtures["passes"] and not found:
-            found.append("Surface fixtures: the run does not pass")
-        failures += found
-    runs = list(by_scene.values()) + ([fixtures] if fixtures else [])
-    commits = sorted({(run.get("git") or {}).get("commit") for run in runs}, key=str)
-    if len(commits) > 1:
-        failures.append("the accuracy runs name more than one commit: " + ", ".join(str(c) for c in commits))
-    hashed, differ = {}, set()
-    for run in runs:
-        for path, digest in (run.get("source_files_sha256") or {}).items():
-            if hashed.setdefault(path, digest) != digest:
-                differ.add(path)
-    if differ:
-        failures.append("the accuracy runs hash " + ", ".join(sorted(differ)) + " differently")
-    return scenes, failures, commits
-
-
-def gate_verdict(summaries, fixtures, flip, accuracy=None):
-    """The flip's verdict over its timed set: every scene of TIMED_SCENES
-    present among the complete runs' ``summaries`` (one per scene), each
-    judged at the flip's GATE_LIMITS and measured with GATE_SWITCHES, every
-    class its serialize run measured (the camera and play classes always)
-    judged in both formats and within the limit, and every run of one
-    tree: one commit, and each source file hashed alike by every input
-    that hashed it (the timing). And the pixels: for nets (B5.9) the
-    accuracy runs (``accuracy``, one per scene) and the fixtures run, each
-    stack against the true surface, nets no further than grids
-    (accuracy_verdict), the complete runs' nets against grids reported
-    beside it; for another flip, every scene's pixels within PIXEL_LIMIT of
-    Phase A's. A scene of the set without a run, or a run of a scene
-    outside it, is said; the flip passes only when nothing is missing and
-    nothing fails, and the verdict says which part failed. For a flip of
-    DEVICE_FLIPS, each scene's device runs (at least DEVICE_RUNS) and each
-    cell's interval: whether it puts the cell on the side of the limit and
-    of GATE_MAJORITY its ratio is on (``resolution``: the verdict is
-    resolved where it holds at every interval's end that favours the
-    other verdict)."""
-    required, limit = TIMED_SCENES[flip], GATE_LIMITS[flip]
-    formats, switches = GATE_FORMATS.get(flip, ("8", "7")), FLIP_SWITCHES.get(flip, GATE_SWITCHES)
-    always = ("camera", "play") + (("navigation",) if "navigations" in switches else ()) + (
-        ("first_visit",) if "first_visits" in switches else ())
-    by_scene = {}
-    for summary in summaries:
-        if summary["flip"] != flip:
-            raise SystemExit(f"a complete run of the {summary['flip']} flip given for {flip}")
-        key = scene_key(summary["scene"])
-        if key in by_scene:
-            raise SystemExit(f"two complete runs of {key[1]} ({key[0]})")
-        by_scene[key] = summary
-    scenes, failures, pixel_failures, cells = {}, [], [], []
-    for key, summary in by_scene.items():
-        measured, problems = summary.get("measured"), []
-        if summary["limit"] != limit:
-            problems.append(f"judged at --limit {summary['limit']}, the gate's is {limit}")
-        if measured is None or "source_files_sha256" not in summary:
-            problems.append("the complete run records neither what it measured nor its sources: re-run complete")
-            classes = [cls for cls in CLASSES if cls in always or cls == "pausepoint"]
-        else:
-            problems += [f"serialize ran without --{switch.replace('_', '-')}" for switch in switches
-                         if not measured.get(switch)]
-            classes = [cls for cls in CLASSES if cls in always or cls in measured["classes"]]
-        if flip in DEVICE_FLIPS and not summary.get("device"):
-            problems.append("its page and GPU parts are not the device's (complete --device)")
-        for name in ("device", "first_visits_device") if flip in DEVICE_FLIPS else ():
-            report = summary.get(name)
-            runs = len(report.get("runs") or [None]) if report else 0
-            if report and runs < DEVICE_RUNS[flip]:
-                problems.append(f"its {name.replace('_', ' ')} ran {runs} time{'s' * (runs != 1)}, the gate reads "
-                                f"at least {DEVICE_RUNS[flip]}")
-        if summary.get("source_files_disagree"):
-            problems.append("its inputs hash " + ", ".join(summary["source_files_disagree"]) + " differently")
-        unmeasured = [f"format {fmt} {cls} not measured" for fmt in formats for cls in classes
-                      if summary["verdict"].get(fmt, {}).get(cls) is None]
-        over = [f"format {fmt} {cls} " + ("no ratio" if judged["ratio"] is None else f"{judged['ratio']:.3f}")
-                for fmt, per in summary["verdict"].items() if fmt in formats for cls, judged in per.items()
-                if not within(judged, limit)]
-        cells += [(key[1], fmt, cls, summary["verdict"][fmt][cls]) for fmt in formats for cls in classes
-                  if summary["verdict"].get(fmt, {}).get(cls) is not None]
-        pixels = summary.get("pixels")
-        entry = {"file": key[0], "scene": key[1], "limit": summary["limit"], "measured": measured,
-                 "required_classes": classes, "verdict": summary["verdict"],
-                 "flag_off_check": summary.get("flag_off_check"), "pixels": pixels, "over_limit": over,
-                 "unmeasured": unmeasured, "run_problems": problems,
-                 "pixels_pass": bool(pixels and pixels["passes"]), "in_timed_set": key in required}
-        scenes[f"{key[1]} ({key[0]})"] = entry
-        failures += [f"{key[1]}: {item}" for item in problems + unmeasured + over]
-        if flip not in ACCURACY_FLIPS and not entry["pixels_pass"]:
-            pixel_failures.append(f"{key[1]}: pixels " + ("not measured" if not pixels else
-                                  f"{100 * pixels['worst']['fraction_pixels_rgb_over24']:.4f}% over 24/255"))
-    commits = sorted({commit for summary in by_scene.values() for commit in run_commits(summary)}, key=str)
-    if len(commits) > 1:
-        failures.append("the runs name more than one commit: " + ", ".join(str(commit) for commit in commits))
-    hashed, differ = {}, set()
-    for summary in by_scene.values():
-        for path, digest in (summary.get("source_files_sha256") or {}).items():
-            if hashed.setdefault(path, digest) != digest:
-                differ.add(path)
-    if differ:
-        failures.append("the scenes' runs hash " + ", ".join(sorted(differ)) + " differently")
-    missing = [f"{name} ({file})" for file, name in required if (file, name) not in by_scene]
-    def named(cell):
-        scene, fmt, cls, judged = cell
-        return f"{scene} format {fmt} {cls} " + ("none" if judged["ratio"] is None else f"{judged['ratio']:.3f}")
-
-    majority = None
-    if flip in GATE_MAJORITY:
-        # More than half of the judged cells (scene, format, class) at or
-        # below GATE_MAJORITY: "faster or much faster in most".
-        bound = GATE_MAJORITY[flip]
-        below = [cell for cell in cells if within(cell[3], bound)]
-        majority = {"bound": bound, "cells": len(cells), "at_or_below": len(below),
-                    "passes": 2 * len(below) > len(cells),
-                    "cells_above": [named(cell) for cell in cells if not within(cell[3], bound)],
-                    # By the intervals: the cells wholly at or below the
-                    # bound, and those that may be.
-                    "at_or_below_by_interval": sum(side_of(cell[3], bound) == "at or below" for cell in cells),
-                    "possibly_at_or_below": sum(side_of(cell[3], bound) != "above" for cell in cells)}
-        if not majority["passes"]:
-            failures.append(f"{len(below)} of {len(cells)} cells at or below {bound}×, not more than half")
-    resolution = None
-    if flip in DEVICE_FLIPS:
-        over = [cell for cell in cells if not within(cell[3], limit)]
-        resolution = {"over_limit_by_interval": [named(cell) for cell in over if side_of(cell[3], limit) == "above"],
-                      "over_limit_within_interval": [named(cell) for cell in over if side_of(cell[3], limit) == "either"],
-                      "within_limit_spanning_it": [named(cell) for cell in cells
-                                                   if within(cell[3], limit) and side_of(cell[3], limit) == "either"]}
-        if majority:
-            resolution["majority_fails_at_best"] = 2 * majority["possibly_at_or_below"] <= len(cells)
-            resolution["majority_passes_at_worst"] = 2 * majority["at_or_below_by_interval"] > len(cells)
-        resolution["fails"] = bool(resolution["over_limit_by_interval"] or resolution.get("majority_fails_at_best"))
-        resolution["passes"] = (not over and not resolution["within_limit_spanning_it"]
-                                and resolution.get("majority_passes_at_worst", True))
-    accuracy_scenes, accuracy_commits, fixture_pass = None, None, None
-    if flip in ACCURACY_FLIPS:
-        accuracy_scenes, found, accuracy_commits = accuracy_verdict(accuracy or [], fixtures, required)
-        pixel_failures += found
-        fixture_pass = bool(fixtures and fixtures.get("measure") == "accuracy" and fixtures["passes"])
-    return {"flip": flip, "limit": limit, "formats": list(formats), "majority": majority, "resolution": resolution,
-            "timed_set": [f"{name} ({file})" for file, name in required],
-            "missing": missing, "commits": commits, "scenes": scenes, "fixtures_pass": fixture_pass,
-            "accuracy": accuracy_scenes, "accuracy_commits": accuracy_commits,
-            "timing_failures": failures, "pixel_failures": pixel_failures,
-            "timing_passes": not missing and not failures, "pixels_pass": not pixel_failures,
-            "failures": failures + pixel_failures, "passes": not missing and not failures and not pixel_failures}
-
-
-# The gate table's names for the navigation classes.
-CLASS_LABELS = {"navigation": "revisit", "first_visit": "first visit"}
-
-
-def gate_table(gate):
-    """Per scene: each class's ratio in format 8; format 7 (bold over the
-    limit; a class the gate requires and the run lacks is named missing),
-    its pixels against Phase A's and, for nets, each stack's pixels from
-    the true surface (the pixel gate since B5.9; the pixels against grids
-    beside it are a diagnostic)."""
-    limit, accuracy = gate["limit"], gate.get("accuracy")
-    formats = gate.get("formats") or ["8", "7"]
-    classes = [cls for cls in CLASSES if cls not in ("navigation", "first_visit")
-               or any(cls in entry["required_classes"] for entry in gate["scenes"].values())]
-    labels = [CLASS_LABELS.get(cls, cls) for cls in classes]
-    head = "| Scene | " + " | ".join(labels) + " | pixels over 24/255 |"
-    if accuracy is not None:
-        head = ("| Scene | " + " | ".join(labels) + " | nets vs grids (diagnostic) "
-                "| from the true surface: grids; nets |")
-    judged_in = "; ".join(f"format {fmt}" for fmt in formats)
-    quoted = [fmt for fmt in ("8", "7") if fmt not in formats]
-    lines = [f"Timed set ({gate['flip']}, each class ≤ {limit}× Phase A in {judged_in}"
-             + (f", format {', '.join(quoted)} quoted in brackets" if quoted else "") + "): "
-             + ", ".join(gate["timed_set"]), "",
-             head, "|---|" + "---:|" * (len(classes) + 1) + ("---:|" if accuracy is not None else "")]
-    for name, entry in gate["scenes"].items():
-        cells = []
-        for cls in classes:
-            ratios = [entry["verdict"].get(fmt, {}).get(cls) for fmt in formats]
-            needed = cls in entry["required_classes"]
-            cell = "–" if not any(ratios) and not needed else "; ".join(
-                ("**missing**" if needed else "–") if judged is None else
-                (f"{judged['ratio']:.3f}" if within(judged, limit) else
-                 "**" + ("none" if judged["ratio"] is None else f"{judged['ratio']:.3f}") + "**")
-                + (f" [{interval_text(judged['interval_95'])}]" if judged.get("interval_95") else "")
-                for judged in ratios)
-            beside = [entry["verdict"].get(fmt, {}).get(cls) for fmt in quoted]
-            if any(beside):
-                cell += " (" + "; ".join("–" if judged is None or judged["ratio"] is None else f"{judged['ratio']:.3f}"
-                                        for judged in beside) + ")"
-            cells.append(cell)
-        pixels = entry["pixels"]
-        worst = "–" if not pixels or not pixels["worst"] else f"{100 * pixels['worst']['fraction_pixels_rgb_over24']:.4f}%"
-        if accuracy is not None:
-            measured = accuracy.get(name)
-            cells.append(worst)
-            cells.append("**not measured**" if measured is None else
-                         f"{100 * measured['grids']['fraction_pixels_rgb_over24']:.4f}%; "
-                         + ("" if measured["passes"] else "**")
-                         + f"{100 * measured['nets']['fraction_pixels_rgb_over24']:.4f}%"
-                         + ("" if measured["passes"] else "**"))
-        else:
-            cells.append(worst if entry["pixels_pass"] else "**" + worst + "**")
-        lines.append(f"| {name}{'' if entry['in_timed_set'] else ' (outside the set)'} | " + " | ".join(cells) + " |")
-    lines.append("")
-    if gate["missing"]:
-        lines.append("Missing from the timed set: " + ", ".join(gate["missing"]))
-    if gate["fixtures_pass"] is not None:
-        lines.append("Surface fixtures, nets no further from the true surface than grids: "
-                     + ("yes" if gate["fixtures_pass"] else "**no**"))
-    majority, resolution = gate.get("majority"), gate.get("resolution")
-    if resolution:
-        lines.append("Square brackets: each cell's 95% interval over its units, the rounds and the device runs.")
-    if majority:
-        lines.append(f"Cells at or below {majority['bound']}× Phase A: {majority['at_or_below']} of "
-                     f"{majority['cells']} (more than half: {'yes' if majority['passes'] else '**no**'})"
-                     + (f"; by the intervals {majority['at_or_below_by_interval']} wholly and "
-                        f"{majority['possibly_at_or_below']} possibly" if resolution else ""))
-    if resolution:
-        lines.append("Over the limit by the whole interval: " + (", ".join(resolution["over_limit_by_interval"])
-                                                                  or "none")
-                     + "; over it with the interval spanning it: "
-                     + (", ".join(resolution["over_limit_within_interval"]) or "none")
-                     + "; within it with the interval spanning it: "
-                     + (", ".join(resolution["within_limit_spanning_it"]) or "none"))
-        lines.append("Resolved by the intervals: " + ("the failure holds at every interval's favourable end"
-                                                      if resolution["fails"] else
-                                                      "the pass holds at every interval's unfavourable end"
-                                                      if resolution["passes"] else "no"))
-
-    def part(name, passes, failures):
-        return f"{name} pass" if passes else f"{name} **fail** (" + "; ".join(failures) + ")"
-
-    lines.append(f"Verdict: {'passes' if gate['passes'] else '**fails**'}" + ("" if gate["passes"] else ": " + "; ".join([
-        part("timing", gate["timing_passes"],
-             gate["timing_failures"] + [f"missing {m}" for m in gate["missing"]]),
-        part("pixels", gate["pixels_pass"], gate["pixel_failures"])])))
-    return "\n".join(lines)
-
-
-def run_gate(args):
-    summaries = [json.loads((Path(directory) / "summary.json").read_text()) for directory in args.complete]
-    fixtures = json.loads((args.fixtures / "summary.json").read_text()) if args.fixtures else None
-    accuracy = [json.loads((Path(directory) / "summary.json").read_text()) for directory in args.accuracy]
-    gate = gate_verdict(summaries, fixtures, args.flip, accuracy)
-    gate["inputs"] = {"complete": [str(path) for path in args.complete],
-                      "fixtures": None if args.fixtures is None else str(args.fixtures),
-                      "accuracy": [str(path) for path in args.accuracy]}
-    args.output.mkdir(parents=True, exist_ok=True)
-    (args.output / "summary.json").write_text(json.dumps(gate, indent=2) + "\n")
-    table = gate_table(gate)
-    (args.output / "summary.md").write_text(table + "\n")
-    print(table)
 
 
 def main(argv=None):
@@ -2171,7 +1537,7 @@ def main(argv=None):
                                    "the true surface")
     fixtures.add_argument("--output", type=Path, required=True)
     accurate = commands.add_parser("accuracy", help="a scene's frames drawn from grids, from nets and from the "
-                                   "true surface (the nets flip's pixel gate)")
+                                   "true surface")
     accurate.add_argument("--scene", nargs=2, metavar=("FILE", "SCENE"), required=True,
                           help="episode file and scene class")
     accurate.add_argument("--output", type=Path, required=True)
@@ -2179,19 +1545,6 @@ def main(argv=None):
     accurate.add_argument("--max-frames", type=int, default=SELECT_DEFAULTS["max_frames"])
     accurate.add_argument("--play-frames", type=int, default=0,
                           help="frames inside the play into each measured frame, spread through it")
-    timed = commands.add_parser("gate", help="the flip's verdict over its timed set of scenes (TIMED_SCENES)")
-    timed.add_argument("--flip", choices=tuple(TIMED_SCENES), required=True)
-    timed.add_argument("--complete", type=Path, nargs="+", required=True,
-                       help="this module's complete output, one per scene of the timed set")
-    timed.add_argument("--fixtures", type=Path, help="this module's fixtures output (the nets flip's pixel gate)")
-    timed.add_argument("--accuracy", type=Path, nargs="*", default=[],
-                       help="this module's accuracy output, one per scene of the timed set (the nets flip's pixel gate)")
-    timed.add_argument("--output", type=Path, required=True)
-    gate = commands.add_parser("programs", help="Python ms per play frame and pixels, from play_frames reports")
-    gate.add_argument("--plays", type=Path, nargs="+", required=True,
-                      help="play_frames --every-play --modes off <candidate> runs, one per episode and format")
-    gate.add_argument("--render", type=Path, nargs="*", default=[], help="play_frames --render runs")
-    gate.add_argument("--output", type=Path, required=True)
     args = parser.parse_args(argv)
     if args.command == "serialize":
         if min(args.samples, args.warmups, args.replays, args.every, args.max_frames) < 1:
@@ -2199,10 +1552,6 @@ def main(argv=None):
         run_serialize(args)
     elif args.command == "complete":
         run_complete(args)
-    elif args.command == "programs":
-        run_programs(args)
-    elif args.command == "gate":
-        run_gate(args)
     elif args.command == "accuracy":
         if min(args.every, args.max_frames) < 1 or args.play_frames < 0:
             parser.error("every and max-frames must be positive, play-frames not negative")

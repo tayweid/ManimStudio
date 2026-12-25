@@ -1,10 +1,9 @@
-"""Scenes that are mostly surfaces, for the nets gate's timed set
-(benchmarks/flip_gates.py, TIMED_SCENES; docs/phase_b4_plan.md, "The flips",
-B5.5 and B5.7). The scene file B5.5's review measured
-(results/b55_nets_one_dispatch_20260928/surface_scenes.py), unchanged but
-for this docstring: OrbsScene is tests/surface_fixtures.orbs as a scene (the
-B3 and B4 episodes' agents, 70 spheres), LatticeScene 480 small spheres,
-and two controls, CobbDouglasScene (F1's surface over its axes) and
+"""Scenes that are mostly surfaces (docs/phase_b4_plan.md, "The flips", B5.5
+and B5.7), where an episode's frames are mostly paths. The scene file B5.5's
+review measured (results/b55_nets_one_dispatch_20260928/surface_scenes.py),
+unchanged but for this docstring: OrbsScene is tests/surface_fixtures.orbs as
+a scene (the B3 and B4 episodes' agents, 70 spheres), LatticeScene 480 small
+spheres, and two controls, CobbDouglasScene (F1's surface over its axes) and
 TranslucentScene (a sphere and a torus, partly transparent). Each plays a
 fade in, a shift and the shift back.
 

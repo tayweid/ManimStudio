@@ -15,8 +15,8 @@ from unittest.mock import patch
 from PIL import Image
 
 from benchmarks import episode_frames, gpu_borders
-from benchmarks.generated_output import StageObserver
 from benchmarks.gpu_borders import gpu_columns
+from benchmarks.measure import StageObserver
 from tests.phase_a import requires_lyon
 
 
@@ -179,31 +179,33 @@ class Variants(unittest.TestCase):
                 else:
                     self.assertIsNone(cache.retained_frame)
 
+    def test_the_wordmark_case_is_the_message_vector_fill_measures(self):
+        # build_case checks the message rebuilt from the scene against
+        # vector_fill.payload's, by the serializer that wrote it.
+        scene, about = gpu_borders.build_case("b0_static")
+        self.assertEqual((about["objects"], about["original_batches"]), (211, 135))
+        self.assertEqual(len(scene.render_groups[0].submobjects), 211)
+
     @requires_lyon
     def test_phase_a_is_prepared_whole_every_frame(self):
-        # The harnesses that measure Phase A get the tests' reference, which
+        # The harness that measures Phase A gets the tests' reference, which
         # keeps no draw from one frame to the next whatever the environment
         # says: a second frame prepares the leaf again, from its kept mesh.
-        from benchmarks import paint_retention
         from manimcanvas.mobject.geometry import Square
         from manimcanvas.web import geometry
         from tests.phase_a import GeometryCache, triangle_scene
         from tests.renderer_fixtures import build_scene
 
-        samplers = {"gpu_borders": lambda *args: gpu_borders.sample(args[0], "gpu_border", *args[1:]),
-                    "paint_retention": lambda *args: paint_retention.wire_sample(args[0], "triangles", *args[1:])}
-        for name, sampler in samplers.items():
-            with self.subTest(harness=name), patch.dict(os.environ, MANIMS_RETAINED_FRAME="1"):
-                stages, cache = StageObserver(), GeometryCache()
-                scene = build_scene(Square(fill_opacity=1))
-                with patch.object(geometry, "performance", stages), \
-                        patch.object(triangle_scene, "prepare_leaf", wraps=triangle_scene.prepare_leaf) as prepared:
-                    for _ in range(2):
-                        sampler(scene, cache, stages)
-                self.assertIsNone(cache.retained_frame)
-                self.assertEqual(prepared.call_count, 2)
-                stats = cache.phase_a_meshes.stats
-                self.assertEqual((stats["regenerations"], stats["hits"]), (1, 1))
+        stages, cache = StageObserver(), GeometryCache()
+        scene = build_scene(Square(fill_opacity=1))
+        with patch.dict(os.environ, MANIMS_RETAINED_FRAME="1"), patch.object(geometry, "performance", stages), \
+                patch.object(triangle_scene, "prepare_leaf", wraps=triangle_scene.prepare_leaf) as prepared:
+            for _ in range(2):
+                gpu_borders.sample(scene, "gpu_border", cache, stages)
+        self.assertIsNone(cache.retained_frame)
+        self.assertEqual(prepared.call_count, 2)
+        stats = cache.phase_a_meshes.stats
+        self.assertEqual((stats["regenerations"], stats["hits"]), (1, 1))
 
     def test_each_variant_draws_its_stack_whatever_the_defaults(self):
         # B5.4 (docs/phase_b4_plan.md, "The flips"): a default that flips
@@ -259,7 +261,7 @@ class Variants(unittest.TestCase):
                         self.assertEqual((fill["pipeline"], stroke["pipeline"]), ("surface", "stroke"))
                         self.assertEqual("border" in fill, borders == "gpu")
 
-    def test_the_test_points_stacks_are_the_viewers_selections(self):
+    def test_the_retained_variants_are_the_viewers_selections(self):
         # B6 (docs/phase_b4_plan.md): default is the default stack as the
         # generators' and the programs' defaults leave it, whatever the
         # environment says (the run's MANIMS_PROGRAMS=off included), and

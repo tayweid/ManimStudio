@@ -3,15 +3,6 @@
 import numpy as np
 
 
-COMPLETION_SCOPE = (
-    "Submission through one-pixel readback includes GPU work, host waiting and "
-    "mapping/polling latency; it is not a GPU timestamp. Minimum and fractions "
-    "below 3 ms / above 10 ms expose possible timing modes without discarding "
-    "slow samples or asserting their cause. Neither minimum nor median alone "
-    "isolates GPU execution."
-)
-
-
 def completion_distribution(values):
     values = np.asarray(values, dtype=float)
     if not len(values):

@@ -72,12 +72,14 @@ text preparation/batching remain the next implementation priorities.
 
 ## Experiments and reproducibility
 
-The [benchmark commands](benchmarks/README.md#shared-triangle-renderer-a0-experiments)
+The benchmark programs (removed 2026-12-24; `git show
+4246a260:benchmarks/README.md` has the commands)
 reproduce the source fixtures and report timing/resource scopes. They use the
 existing locked Python environment and the isolated, source-only
 [Lyon helper](tools/lyon_fill/README.md). The measured device is Apple M3 with
 wgpu 0.32.0. Native GL goldens for ten 960×540 scenes are preserved in
-[the golden manifest](tests/goldens/triangle_renderer/manifest.json), including
+the golden manifest (`tests/goldens/triangle_renderer/manifest.json`, removed
+with the programs), including
 live source/style/order, camera/output settings, renderer information, and
 image checksums. Regeneration is explicit; changed source contracts fail.
 
