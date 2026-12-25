@@ -81,7 +81,9 @@ the cache", the landing page shows a Download button, whose click is the
 `install` op: the same add with the network, then the scene. The header's
 date moves to now before an add, so the new package comes at its newest;
 everything already listed is pinned, so nothing else moves. A failure
-leaves the file as it was, header and date included. A package added and
+leaves the file with the header and the date it had. uv is given a copy to
+change and only the header is moved into the file, since uv writes back all of
+the text it read, and a save made meanwhile was lost. A package added and
 still not importable (`import pillow`) stops with the import name the
 hint knows (`import_name_hint`), rather than looping; at most five
 packages are added per open.

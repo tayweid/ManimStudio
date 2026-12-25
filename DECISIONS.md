@@ -35,6 +35,10 @@ what they had named as still wrong put right.
   (`_start_over`). Only the module's names were new: `self` was still of the old
   class, so an edited method did nothing. Found while the ambient rotation was
   put into the checkpoints.
+- **uv adds a package to a copy of the scene's file**, and only the header is
+  moved into the file, as the file is by then. If the header itself was edited
+  meanwhile, uv is asked again with the new one. The copy is out of the way,
+  unless the header may name a path: uv looks that up from where the script is.
 
 ## The watcher looks away while uv works (2026-12-25)
 
@@ -49,9 +53,9 @@ or two, and the file was written over and over.
 - **No poll while the file holds a header uv has not agreed to**
   (`looking_away`). What uv added is the version last seen, as before. What it
   did not is gone again, and the file is as the watcher knew it.
-- A save made while `uv add` runs is still lost, whether it adds the package or
-  not: uv puts back the text it read as it started. To keep the save, uv would
-  have to be given a copy, and the header moved over from that.
+- What was saved while `uv add` ran was lost, since uv puts back the text it
+  read as it started. It is given a copy now ("What the side sessions had left
+  open", above). The file still has the header while uv installs.
 
 ## Older faults in plays (2026-12-25)
 

@@ -284,6 +284,8 @@ interfaces may still change before the first public release.
 - The viewer says that a package does not exist and leaves it at that. If uv
   took longer than a second, the answer gave way to the Download button again,
   and the scene file was written over and over.
+- What is saved while a package is being added stays. uv puts back the text it
+  read as it started, so the work of a long download was gone.
 
 ### Shared renderer
 

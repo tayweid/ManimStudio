@@ -484,10 +484,10 @@ class CheckpointMixin:
         return self._load_error is None
 
     def _add_dependency(self, distribution: str, **options) -> tuple[bool, str | None, bool]:
-        """environment.add_dependency on the scene's file, which holds the
-        header it writes for uv until uv has answered. A watcher that looked
-        meanwhile took that for a save. The reload for it tried the package
-        again, and wrote the header again."""
+        """environment.add_dependency on the scene's file, which has the header
+        while uv installs, and loses it again if uv cannot. A watcher that
+        looked meanwhile took that for a save. The reload for it tried the
+        package again, and wrote the header again."""
         from manimcanvas import environment
 
         watcher = getattr(self, "_file_watcher", None)

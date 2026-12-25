@@ -25,6 +25,7 @@ Standard library only: the scene process imports this before anything else.
 
 from __future__ import annotations
 
+import contextlib
 import datetime
 import hashlib
 import importlib
@@ -34,6 +35,7 @@ import shutil
 import subprocess
 import sys
 import sysconfig
+import tempfile
 import threading
 import tomllib
 from dataclasses import dataclass
@@ -143,7 +145,7 @@ def parse_header(text: str) -> dict | None:
     body = "\n".join(
         line[2:] if line.startswith("# ") else "" for line in lines[1:-1]
     )
-    result: dict = {"requires_python": None, "dependencies": [], "exclude_newer": None}
+    result: dict = {"requires_python": None, "dependencies": [], "exclude_newer": None, "uv": {}}
     try:
         data = tomllib.loads(body)
     except tomllib.TOMLDecodeError as exc:
@@ -156,8 +158,9 @@ def parse_header(text: str) -> dict | None:
     if isinstance(dependencies, list):
         result["dependencies"] = [d for d in dependencies if isinstance(d, str)]
     tool = data.get("tool")
-    uv = tool.get("uv", {}) if isinstance(tool, dict) else {}
-    stamp = uv.get("exclude-newer") if isinstance(uv, dict) else None
+    uv = tool.get("uv") if isinstance(tool, dict) else None
+    result["uv"] = uv if isinstance(uv, dict) else {}
+    stamp = result["uv"].get("exclude-newer")
     if isinstance(stamp, str):
         result["exclude_newer"] = stamp
     return result
@@ -323,9 +326,15 @@ def _fallback(document: str | None, reason: str) -> Environment:
 
 def _read(document: str) -> str | None:
     try:
-        return Path(document).read_text(encoding="utf-8")
+        with open(document, encoding="utf-8", newline="") as file:   # its line ends as they are
+            return file.read()
     except (OSError, UnicodeDecodeError):
         return None
+
+
+def _write(document: str, text: str) -> None:
+    with open(document, "w", encoding="utf-8", newline="") as file:
+        file.write(text)
 
 
 def has_header(document: str) -> bool:
@@ -461,49 +470,85 @@ def add_dependency(document: str, distribution: str, offline: bool = False,
     """`uv add --script --bounds exact`, then sync: the header gains an
     exact pin and the environment gains the package. (ok, reason, download).
 
-    A file without a header gets one first. The header's date moves to now,
-    so the package comes at its newest version; everything already listed
-    is pinned exactly, so nothing else moves. `offline`: only what uv
-    already has on this Mac, never a download; when that is the only thing
-    in the way, `download` is True and the file is as it was. Any failure
-    leaves the file as it was, header and date included."""
+    A file without a header gets one. The header's date moves to now, so
+    the package comes at its newest version; everything already listed is
+    pinned exactly, so nothing else moves. `offline`: only what uv already
+    has on this Mac, never a download; when that is the only thing in the
+    way, `download` is True. After any failure the file has the header it
+    had, or none.
+
+    uv writes back the whole text it read as it started, and a download is
+    long enough to go on working in. So it is given a copy to change, and
+    only the header is moved, into the file as it is by then."""
     if not is_package_name(distribution):
         return False, f"{distribution!r} is not a package name", False
     folder = str(Path(document).parent)
-    before = _read(document)
-    if before is None:
-        return False, "the scene file could not be read", False
-    text, _created = with_header(before)
-    text = _EXCLUDE_NEWER.sub(lambda m: f'{m.group(1)}"{stamp_now()}"', text, count=1)
-    if text != before:
-        Path(document).write_text(text, encoding="utf-8")
     network = ["--offline"] if offline else []
-
-    def undo():
-        Path(document).write_text(before, encoding="utf-8")
-
+    before = header = None
     try:
-        added = run_uv(
-            ["add", *network, "--script", document, "--bounds", "exact", distribution],
-            cwd=folder, on_progress=on_progress,
-        )
-        if added.returncode != 0:
-            undo()
-            if offline and "not found in the cache" in added.stderr:
-                return False, None, True
-            if "not found in the package registry" in added.stderr:
-                # uv's resolver prose is a paragraph; the fact is one line.
-                return False, f"there's no package named {distribution} on PyPI. Check the import's spelling", False
-            return False, _reason(added, f"uv could not add {distribution}"), False
+        while header is None or not _put_header(document, header, before):
+            text = _read(document)   # and again if its header was edited meanwhile
+            if text is None:
+                return False, "the scene file could not be read", False
+            before = header_lines(text)
+            text = _EXCLUDE_NEWER.sub(lambda m: f'{m.group(1)}"{stamp_now()}"', with_header(text)[0], count=1)
+            with _copy_for_uv(document, text) as copy:
+                added = run_uv(["add", *network, "--script", copy, "--bounds", "exact", distribution],
+                               cwd=folder, on_progress=on_progress)
+                header = header_lines(_read(copy) or "")
+            if added.returncode != 0 or header is None:
+                added.stderr = added.stderr.replace(copy, document)
+                if offline and "not found in the cache" in added.stderr:
+                    return False, None, True
+                if "not found in the package registry" in added.stderr:
+                    # uv's resolver prose is a paragraph; the fact is one line.
+                    return False, f"there's no package named {distribution} on PyPI. Check the import's spelling", False
+                return False, _reason(added, f"uv could not add {distribution}"), False
         synced = run_uv(["sync", *network, "--script", document, "--python", sys.executable],
                         cwd=folder, on_progress=on_progress)
+        reason = _reason(synced, f"uv could not install {distribution}") if synced.returncode else None
     except (OSError, subprocess.SubprocessError) as exc:
-        undo()
-        return False, f"uv could not run: {exc}", False
-    if synced.returncode != 0:
-        undo()
-        return False, _reason(synced, f"uv could not install {distribution}"), False
-    return True, None, False
+        reason = f"uv could not run: {exc}"
+    if reason and header is not None:
+        _put_header(document, before, header)
+    return reason is None, reason, False
+
+
+@contextlib.contextmanager
+def _copy_for_uv(document: str, text: str):
+    """The path of a copy that holds `text`, for uv to edit. It is out of the
+    way, since the scene's folder may be synced or under version control. Only
+    a header with more uv settings than the date may name a path, which uv
+    looks up from where the script is, and has its copy beside the scene."""
+    path = Path(document)
+    beside = parse_header(text)["uv"].keys() - {"exclude-newer"}
+    opened, copy = tempfile.mkstemp(path.suffix, f".{path.stem}-", path.parent if beside else None)
+    os.close(opened)
+    try:
+        _write(copy, text)
+        yield copy
+    finally:
+        os.unlink(copy)
+
+
+def _put_header(document: str, header: list[str] | None, instead_of: list[str] | None) -> bool:
+    """Give the file `header`, or none, where it has `instead_of` now, and
+    leave the rest of it as it is. False, and nothing done, where it has
+    another one."""
+    text = _read(document)
+    if text is None or header_lines(text) != instead_of:
+        return False
+    eol = "\r\n" if "\r\n" in text else "\n"
+    lines = text.splitlines(keepends=True)
+    if instead_of is None:
+        first, below = 0, [eol, *lines] if lines else []
+    else:
+        first, last = find_header(text)
+        below = lines[last + 1:]
+        if header is None and below and not below[0].strip():
+            del below[0]   # the line that sets it off from the code
+    _write(document, "".join([*lines[:first], *(line + eol for line in header or ()), *below]))
+    return True
 
 
 def terminal_hint(document: str, module: str) -> str:

@@ -3,13 +3,16 @@ missing-import reading, and, with uv on the machine, the environment uv
 builds from a header and the layering of it onto this interpreter."""
 
 import os
+import subprocess
 import sys
 import tempfile
 import tomllib
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from manimcanvas import environment as env
+from tests.uv_fixtures import cached
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -106,6 +109,81 @@ class MissingImportTests(unittest.TestCase):
         self.assertIn("imported as PIL", env.terminal_hint("/tmp/scene.py", "pillow"))
 
 
+class AddingWhileTheFileIsEdited(unittest.TestCase):
+    """uv writes back all of the text it read as it started. What was saved
+    while it looked for a package, or downloaded one, was gone."""
+
+    PLAIN = "from manim import *\n\nx = 1\n"
+    HEADED = "\n".join(env.new_header(stamp="2026-01-01T00:00:00Z")) + "\n\n" + PLAIN
+
+    def add(self, text, saves=(), refuses=None, broken=None):
+        """What add_dependency answers and leaves, with a uv that finds
+        version 1.0 of anything and at its nth step meets `saves[n]`, a change
+        the user makes to the file. `refuses` names the step uv says no at, and
+        `broken` the one at which there is no uv."""
+        with tempfile.TemporaryDirectory() as folder:
+            path, steps = Path(folder, "scene.py"), []
+            path.write_bytes(text.encode())
+
+            def uv(args, cwd=None, on_progress=None):
+                step, script = args[0], Path(args[args.index("--script") + 1])
+                self.assertTrue(script.exists())
+                if len(steps) < len(saves):
+                    path.write_bytes(saves[len(steps)](path.read_bytes().decode()).encode())
+                steps.append((step, script.parent == path.parent))
+                if broken == step:
+                    raise FileNotFoundError("uv is not installed")
+                if step == "add" and refuses != "add":
+                    found = script.read_bytes().decode()
+                    script.write_bytes(found.replace("dependencies = [", f'dependencies = ["{args[-1]}==1.0", ', 1).encode())
+                return subprocess.CompletedProcess(args, refuses == step, "", f"error: {script} will not do")
+
+            with mock.patch.object(env, "run_uv", uv):
+                answer = env.add_dependency(str(path), "colorama")
+            self.assertEqual(os.listdir(folder), ["scene.py"])
+            return answer, path.read_bytes().decode(), steps
+
+    @staticmethod
+    def typed(text):
+        return text.replace("x = 1", "x = 2")
+
+    def test_a_save_made_meanwhile_is_kept(self):
+        for name, text in (("no header", self.PLAIN), ("a header", self.HEADED), ("Windows line ends", self.PLAIN.replace("\n", "\r\n"))):
+            for when, saves in (("while it looks", [self.typed]), ("while it installs", [str, self.typed])):
+                with self.subTest(name, when=when):
+                    (ok, reason, _), left, _ = self.add(text, saves)
+                    self.assertTrue(ok, reason)
+                    self.assertEqual(env.pinned_version(left, "colorama"), "1.0")
+                    self.assertTrue(left.endswith(self.typed(self.PLAIN if "\r" not in text else text)), left)
+                for refuses in ("add", "sync"):
+                    with self.subTest(name, when=when, refuses=refuses):
+                        (ok, reason, _), left, _ = self.add(text, saves, refuses)
+                        self.assertFalse(ok)
+                        self.assertIn("scene.py will not do", reason)
+                        self.assertEqual(left, self.typed(text) if refuses == "sync" or when == "while it looks" else text)
+
+    def test_without_uv_the_file_is_as_it_was(self):
+        for text in (self.PLAIN, self.HEADED, ""):
+            for step in ("add", "sync"):
+                with self.subTest(text[:12], step=step):
+                    (ok, reason, _), left, _ = self.add(text, broken=step)
+                    self.assertEqual((ok, reason, left), (False, "uv could not run: uv is not installed", text))
+
+    def test_a_header_edited_meanwhile_is_asked_about_again(self):
+        def pinned(text):
+            return text.replace("dependencies = []", 'dependencies = ["numpy==2.0"]')
+
+        (ok, _, _), left, steps = self.add(self.HEADED, [pinned])
+        self.assertTrue(ok)
+        self.assertEqual([step for step, _ in steps], ["add", "add", "sync"])
+        self.assertEqual((env.pinned_version(left, "colorama"), env.pinned_version(left, "numpy")), ("1.0", "2.0"))
+
+    def test_uv_works_beside_the_file_only_where_its_header_may_name_a_path(self):
+        source = self.HEADED.replace("# [tool.uv]", '# [tool.uv.sources]\n# mine = { path = "./mine" }\n#\n# [tool.uv]')
+        self.assertEqual(self.add(self.HEADED)[2], [("add", False), ("sync", True)])
+        self.assertEqual(self.add(source)[2], [("add", True), ("sync", True)])
+
+
 @unittest.skipIf(env.find_uv() is None, "uv is not installed")
 class EnvironmentTests(unittest.TestCase):
     """Real uv: a header with no packages builds in a moment and needs no
@@ -166,6 +244,16 @@ class EnvironmentTests(unittest.TestCase):
         self.assertTrue(download)
         # The file is as it was: no header written for a package not added.
         self.assertEqual(Path(self.path).read_text(), "from manim import *\n")
+
+    def test_an_offline_add_of_what_uv_has_pins_it(self):
+        if not cached("colorama"):
+            self.skipTest("colorama could not be put in uv's cache")
+        self._write("from manim import *\n")
+        ok, reason, _ = env.add_dependency(self.path, "colorama", offline=True)
+        self.assertTrue(ok, reason)
+        text = Path(self.path).read_text()
+        self.assertRegex(env.pinned_version(text, "colorama"), r"^\d")
+        self.assertTrue(text.endswith("# ///\n\nfrom manim import *\n"), text)
 
     def test_an_add_refuses_anything_but_a_package_name(self):
         self._write("from manim import *\n")
