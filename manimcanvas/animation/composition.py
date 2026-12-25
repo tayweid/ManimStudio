@@ -84,6 +84,10 @@ class AnimationGroup(Animation):
         for anim in self.animations:
             anim.add_to_scene(scene, shown)
 
+    def turn_ends(self) -> list[float]:
+        return [(start + part * (end - start)) / self.max_end_time
+                for anim, start, end in self.anims_with_timings for part in anim.turn_ends()]
+
     def finish(self) -> None:
         self.group.set_animating_status(False)
         for anim in self.animations:
@@ -165,6 +169,7 @@ class Succession(AnimationGroup):
     def begin(self) -> None:
         assert len(self.animations) > 0
         self.playing_scene = None
+        self._time_passed = 0
         self.active_index = 0
         self.active_animation = self.animations[0]
         self.active_animation.begin()
@@ -172,6 +177,14 @@ class Succession(AnimationGroup):
     def add_to_scene(self, scene: Scene, shown: set[Mobject]) -> None:
         self.playing_scene = weakref.ref(scene)
         self.active_animation.add_to_scene(scene, shown)
+
+    def turn_ends(self) -> list[float]:
+        run_times = [anim.get_run_time() for anim in self.animations]
+        ends, start = [], 0
+        for anim, run_time in zip(self.animations, run_times):
+            ends += [start + part * run_time for part in (*anim.turn_ends(), 1)]
+            start += run_time
+        return [end / start for end in ends] if start else []
 
     def finish(self) -> None:
         self._activate(len(self.animations) - 1)
@@ -184,11 +197,14 @@ class Succession(AnimationGroup):
             self.active_animation.clean_up_from_scene(scene)
 
     def update_mobjects(self, dt: float) -> None:
-        self.active_animation.update_mobjects(dt)
+        # Told before the step is taken, in which another's turn may come
+        self._time_passed = dt
 
     def interpolate(self, alpha: float) -> None:
         index, subalpha = self._turn_at(alpha)
         self._activate(index)
+        self.active_animation.update_mobjects(self._time_passed)
+        self._time_passed = 0
         self.active_animation.interpolate(subalpha)
 
     def _turn_at(self, alpha: float) -> tuple[int, float]:

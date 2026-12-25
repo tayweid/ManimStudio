@@ -864,6 +864,38 @@ class Turns(unittest.TestCase):
                 scene.play(Succession(square.animate.shift(2 * UP), ApplyMethod(dot.next_to, label, RIGHT)))
                 np.testing.assert_allclose(dot.get_center()[1], label.get_center()[1], atol=1e-6)
 
+    def test_each_turn_has_its_own_time(self):
+        """What moves by itself is where it would be had the animations been
+        played one by one. A skipped play is not drawn, and gave an updater the
+        time twice: as the one step it was, and again as it ended."""
+        plays = {
+            "one at a time": lambda a, b: [Succession(Rotate(a), Rotate(b, run_time=2), Rotate(a), run_time=3)],
+            "in, then a wait": lambda a, b: [Succession(b.animate.shift(UP), Wait(2))],
+            "a wait, then out": lambda a, b: [Succession(Wait(2), Rotate(b))],
+            "turns in turns": lambda a, b: [Succession(Succession(Rotate(a), Wait()), Succession(Rotate(b), Wait(0.5)))],
+            "beside each other": lambda a, b: [AnimationGroup(
+                Succession(Rotate(a), Wait()), Succession(Wait(), Rotate(b)), lag_ratio=0.5, run_time=2)],
+            "no turns": lambda a, b: [Rotate(b, run_time=2), a.animate.shift(UP)],
+            "nothing": lambda a, b: [Wait(2)],
+        }
+        for name, play in plays.items():
+            for skip in (False, True):
+                with self.subTest(name, skip=skip):
+                    scene = still_scene(skip)
+                    shapes = [Square().add_updater(lambda shape, dt: shape.shift(dt * RIGHT)) for _ in range(3)]
+                    scene.add(*shapes)
+                    scene.play(*play(*shapes[:2]))
+                    np.testing.assert_allclose([shape.get_center()[0] for shape in shapes], [scene.get_time()] * 3, atol=1e-5)
+
+    def test_a_skipped_play_takes_no_more_steps_than_a_played_one(self):
+        scene, updates = still_scene(skip=True), []
+        dots = [Dot() for _ in range(200)]
+        scene.add(*dots, Square().add_updater(lambda shape, dt: updates.append(dt)))
+        scene.play(*(Succession(FadeOut(dot, run_time=index + 1), Wait(200 - index)) for index, dot in enumerate(dots)),
+                   run_time=1)
+        self.assertLessEqual(sum(dt > 0 for dt in updates), scene.camera.fps)
+        self.assertAlmostEqual(sum(updates), 1)
+
     def test_run_by_hand_it_cleans_up_after_all_of_them(self):
         scene, a, b = Scene(window=None), Square(), Square()
         scene.add(a, b)

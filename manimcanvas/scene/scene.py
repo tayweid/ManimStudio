@@ -10,6 +10,7 @@ import inspect
 from functools import wraps
 from contextlib import contextmanager
 from contextlib import ExitStack
+from contextlib import nullcontext
 
 import numpy as np
 from manimcanvas.utils.progress import ProgressDisplay
@@ -807,11 +808,24 @@ class Scene(CheckpointMixin, InteractionMixin, PresentationMixin):
     ) -> list[float] | np.ndarray | ProgressDisplay:
         animations = list(animations)
         run_time = self.get_run_time(animations)
+        if self.skip_animations:
+            return self._skipped_steps(animations, run_time)
         description = f"{self.num_plays} {animations[0]}"
         if len(animations) > 1:
             description += ", etc."
         time_progression = self.get_time_progression(run_time, desc=description)
         return time_progression
+
+    def _skipped_steps(self, animations: list[Animation], run_time: float) -> list[float]:
+        """One step, or one for each turn of a Succession, to just before it
+        ends: an updater that waits while its shape is animated has the time of
+        the other turns, as it has when the turns are played. At most as many
+        as a play would draw frames."""
+        frame, steps = 1 / self.camera.fps, [0.0]
+        for end in sorted(part * anim.run_time for anim in animations for part in anim.turn_ends()):
+            if steps[-1] + frame <= end <= run_time - frame:
+                steps.append(end * (1 - 1e-9))
+        return [*steps[1:], run_time]
 
     def get_wait_time_progression(
         self,
@@ -883,17 +897,19 @@ class Scene(CheckpointMixin, InteractionMixin, PresentationMixin):
             # the frames actually start.
             self._reset_pacing_clocks()
         last_t = 0
-        for t in self.get_animation_time_progression(animations):
-            dt = t - last_t
-            last_t = t
-            # One rebatch a step, however many turns of a Succession are in it
-            with performance.stage("animation.interpolate"), self.mobject_list_transaction():
-                for animation in animations:
-                    animation.update_mobjects(dt)
-                    # One that is shorter than the play stays at its end.
-                    animation.interpolate(min(t / animation.run_time, 1))
-            self.update_frame(dt)
-            self.emit_frame()
+        # One rebatch a step, however many turns of a Succession are in it, and
+        # one for a skipped play, which draws no step
+        with self.mobject_list_transaction() if self.skip_animations else nullcontext():
+            for t in self.get_animation_time_progression(animations):
+                dt = t - last_t
+                last_t = t
+                with performance.stage("animation.interpolate"), self.mobject_list_transaction():
+                    for animation in animations:
+                        animation.update_mobjects(dt)
+                        # One that is shorter than the play stays at its end.
+                        animation.interpolate(min(t / animation.run_time, 1))
+                self.update_frame(dt)
+                self.emit_frame()
 
     def finish_animations(self, animations: Iterable[Animation]) -> None:
         with performance.stage("animation.finish"):
@@ -901,10 +917,7 @@ class Scene(CheckpointMixin, InteractionMixin, PresentationMixin):
                 for animation in animations:
                     animation.finish()
                     animation.clean_up_from_scene(self)
-            if self.skip_animations:
-                self.update_mobjects(self.get_run_time(animations))
-            else:
-                self.update_mobjects(0)
+            self.update_mobjects(0)
 
     def play(
         self,

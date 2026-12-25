@@ -113,6 +113,11 @@ class Animation(object):
             scene.add(self.mobject)
             shown.update(self.mobject.get_family())
 
+    def turn_ends(self) -> list[float]:
+        """The parts of its run at which a Succession in it passes to the next
+        of its animations."""
+        return []
+
     def finish(self) -> None:
         self.interpolate(self.final_alpha_value)
         # A program drew the frames; the rows are written here, so the

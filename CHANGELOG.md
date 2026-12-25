@@ -108,6 +108,10 @@ interfaces may still change before the first public release.
   changes the timing of a `Succession` whose animations differ in length**, and
   not how long it takes. A skipped one no longer leaves out the animations in
   the middle.
+- What moves by itself is in the same place after a skipped play as after one
+  that was watched. The plays before a change are skipped when a file is saved,
+  and all of them before a presentation. An updater that is told the time was
+  told it twice, so a dot that drifts had gone twice as far.
 - `Rotating` turns a shape in place while something else is placed by it.
   The shape drifted away.
 - `Rotating` turns a shape about its own middle unless it is given a point or

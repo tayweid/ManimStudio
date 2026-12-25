@@ -14,6 +14,13 @@ what they had named as still wrong put right.
   Nothing in the course calls it without a point.
 - **The kind of an `AnimationGroup`'s group is read from what it holds.** It was
   read from the argument, which a generator has only once.
+- **A skipped play tells its updaters the time once.** It was one step of the
+  whole time, and then the whole time again as it ended (ManimGL's code). It is a
+  step for each turn of a `Succession` now, since an updater waits while its own
+  shape is animated: with one step, a shape that turned first and then drifted
+  got the time of both turns. At most as many steps as the play has frames.
+  A `Succession` passes the time of a step to the animation whose turn it is
+  after that step. The one before it got it, and was a frame ahead.
 
 ## The watcher looks away while uv works (2026-12-25)
 
