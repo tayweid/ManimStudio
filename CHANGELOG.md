@@ -88,6 +88,19 @@ interfaces may still change before the first public release.
   was there, whole, from the start, and what had faded out was back until the
   end. A shape that is on screen already stays behind what it was behind; it
   came to the front.
+- A plain `Group` can become a single shape or a `VGroup`, and they a `Group`,
+  in `Transform` and in `become`, in 2D and 3D. It stopped the scene with an
+  error. As in ManimCE, the shape turns into the first member and the others
+  come out of it. A `VGroup` and a shape keep the look they had. Two members
+  that cannot become each other alone, such as a picture and a square, still
+  stop the scene; `FadeTransform` fades from one to the other.
+- `become` no longer adds members to the group it is given, and takes a group's
+  own members in another order. One was written over before it was read.
+- In a 3D play between groups of different sizes the extra solids grow out of
+  the others, or shrink into them. They faded, and cut a hole in whatever was
+  behind them.
+- A `Transform` of a group blends each member's lighting. A member kept the
+  lighting it had if the group's own did not change.
 - `Wait(2)` works in a `play` and between the animations of a `Succession`.
   It stopped the scene with an error.
 - Each animation of a `Succession` takes its own `run_time`. They had equal

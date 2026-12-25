@@ -130,6 +130,8 @@ class DotCloud(PMobject):
 
     def compute_bounding_box(self) -> Vect3Array:
         bb = super().compute_bounding_box()
+        if not self.has_points():
+            return bb
         radius = self.get_radius()
         bb[0] += np.full((3,), -radius)
         bb[2] += np.full((3,), radius)

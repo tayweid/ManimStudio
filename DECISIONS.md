@@ -57,11 +57,38 @@ Found while the four below were fixed. They were there before.
   its contour ends and its normal, as far as it has them. Forgetting them, as
   `set_points` does, is as right, and a `Wiggle` calls it for every letter in
   every frame: for 105 letters 31.5 ms before, 33.2 now, and 40.4 if forgotten.
+- **A shape that meets a plain `Group` becomes a member of itself**, as in CE,
+  in a `Transform` and in `become`. Neither a `Group` nor a `VGroup` has rows,
+  but each has columns, and theirs differ: the play asked one for what only the
+  other has, and the scene stopped. In 3D so did a `Group` and any solid.
+  - The look is CE's: the shape turns into the first member, and the others come
+    out of it. A `VGroup` keeps the one it had, ManimGL's, where the shape
+    shrinks to a point while the members grow from one. Between a `Group` and a
+    `VGroup` a play is the one between two `VGroup`s.
+  - A solid that is copied to make up the number is shrunk, where a flat shape
+    is transparent. A transparent solid still hides what is behind it, and as
+    it faded in it cut a hole there.
+  - A `VGroup` can hold no `Group`. Where it becomes one that holds others it
+    gets `VGroup`s of their members.
+  - What cannot become another on its own cannot as a member. A picture and a
+    path share no column but their points, and the scene still stops.
+    `FadeTransform` is for those.
+  - `become` aligns with a copy of what it is given. Aligning adds members to
+    both, and takes a shape apart that meets a group. Where the two have the same
+    members nothing is added, so nothing is copied: a label that is drawn again
+    every frame costs what it did, and so do axes with a new curve in them. Only
+    a member of its own that comes back in a later place has to be copied, before
+    it is written over. A shape that meets a group is emptied, not
+    kept as a member, or a row drawn again with four dots, then one, would gain
+    some at every round.
+  - Which uniforms stand still in a play is asked of each member. The group was
+    asked for all of them, so a member whose lighting changed kept the old one.
 
 The course draws as before. Its one `Succession` (C2's) was drawn with the old
 code and the new: 16 frames of that play, and a picture after each of the 99
 plays from there on, with no pixel different. Nothing in it calls `Rotate`,
-`Rotating` or `match_points`.
+`Rotating` or `match_points`, and in no play of it does a shape or a `VGroup`
+meet a plain `Group`, or a solid stand for a missing one.
 
 ## The pinned episodes are the course's at one commit (2026-12-25)
 

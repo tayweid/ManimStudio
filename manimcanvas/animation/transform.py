@@ -10,6 +10,8 @@ from manimcanvas.constants import ORIGIN
 from manimcanvas.constants import OUT
 from manimcanvas.mobject.mobject import Group
 from manimcanvas.mobject.mobject import Mobject
+from manimcanvas.mobject.types.vectorized_mobject import VGroup
+from manimcanvas.mobject.types.vectorized_mobject import VMobject
 from manimcanvas.utils.paths import path_along_arc
 from manimcanvas.utils import programs
 from manimcanvas.utils.paths import straight_path
@@ -21,6 +23,15 @@ if TYPE_CHECKING:
     import numpy.typing as npt
     from manimcanvas.scene.scene import Scene
     from manimcanvas.typing import ManimColor
+
+
+def _members_for(mobject: Mobject, group: Mobject) -> list[Mobject]:
+    """The group's members as ``mobject`` can hold them: a path holds no plain
+    Group, so a VGroup takes the place of one, with the same members."""
+    if not isinstance(mobject, VMobject):
+        return list(group.submobjects)
+    return [member if isinstance(member, VMobject) else VGroup(*_members_for(mobject, member))
+            for member in group.submobjects]
 
 
 class Transform(Animation):
@@ -104,16 +115,13 @@ class Transform(Animation):
         """
         mob = self.mobject
         target = self.target_mobject.copy()
-        if mob.data.dtype != target.data.dtype:
-            return  # different data layouts; leave the aligned form in place
+        if mob.data.dtype != target.data.dtype and target.has_points():
+            target.push_self_into_submobjects()  # as align_family did
         mob.match_data(target)
-        mob.set_submobjects(list(target.submobjects))
+        mob.set_submobjects(_members_for(mob, target))
         mob.set_uniforms(target.uniforms)
         mob.bounding_box[:] = target.bounding_box
-        mob.shader_folder = target.shader_folder
-        mob.texture_paths = target.texture_paths
-        mob.depth_test = target.depth_test
-        mob.render_primitive = target.render_primitive
+        mob._match_drawing(target)
         mob._needs_new_bounding_box = target._needs_new_bounding_box
         # Carry named family members over (axes.x_axis and the like),
         # mirroring become()

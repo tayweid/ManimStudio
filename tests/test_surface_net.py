@@ -18,14 +18,14 @@ from manimcanvas.animation.fading import FadeIn
 from manimcanvas.animation.transform import ApplyMatrix, Restore, Transform
 from manimcanvas.constants import BLUE, LEFT, ORANGE, ORIGIN, OUT, PI, RED, RIGHT, TAU
 from manimcanvas.mobject.coordinate_systems import ThreeDAxes
-from manimcanvas.mobject.geometry import Circle
+from manimcanvas.mobject.geometry import Circle, Square
 from manimcanvas.mobject.mobject import Group
 from manimcanvas.mobject import three_dimensions
 from manimcanvas.mobject.mobject_update_utils import always_redraw
 from manimcanvas.mobject.three_dimensions import (
     Cone, Cube, Cylinder, Disk3D, Line3D, Sphere, Square3D, SurfaceMesh, Torus)
 from manimcanvas.mobject.types.surface import ParametricSurface, SGroup, Surface, TexturedSurface
-from manimcanvas.mobject.types.vectorized_mobject import VMobject
+from manimcanvas.mobject.types.vectorized_mobject import VGroup, VMobject
 from manimcanvas.mobject.types.vmobject_3d import Circle3D, Text, VMobject3D
 from manimcanvas.utils import bezier_net
 from manimcanvas.utils.rate_functions import there_and_back
@@ -593,6 +593,115 @@ class SizeGoesWithTheRows(unittest.TestCase):
                 serialize_scene(scene, wire)
                 surface.update(1 / 30)
                 self.assert_draws_as(surface, sheet(size))
+
+
+GROUPS = {
+    "circles and a square": lambda: (Group(Circle(), Circle(fill_opacity=1).shift(RIGHT)), Square(fill_opacity=.5)),
+    "circles and a labelled square": lambda: (
+        Group(Circle(), Circle(), Circle()), Square(fill_opacity=1).add(Circle(fill_opacity=1, color=RED).scale(.3))),
+    "a square where the other has circles": lambda: (
+        Group(Square(), Group(Circle(), Circle())), Group(Group(Circle(), Circle().shift(RIGHT), Circle()), Square())),
+    "a Group and a VGroup": lambda: (Group(Circle(), Circle()), VGroup(Square(), Circle(), Square())),
+    "nothing and a square": lambda: (Group(), Square()),
+    "nothing and circles": lambda: (Group(), Group(Circle(), Circle().shift(RIGHT))),
+    "three paths and a group in a group": lambda: (VGroup(Square(), Circle(), Square()), Group(Group(Circle(), Square()))),
+    "a circle and a group in a group": lambda: (Circle(), Group(Group(Square()), Square())),
+    "flat, lit otherwise": lambda: (Group(Square()), Group(Square().set_shading(.5, .2, .1))),
+    "solids and a sphere": lambda: (
+        Group(Sphere(resolution=(5, 5)), Cube(color=RED).shift(RIGHT)), Sphere(resolution=(9, 5), color=RED)),
+    "spheres and a cube": lambda: (Group(Sphere(resolution=(9, 5)), Sphere(resolution=(9, 5)).shift(RIGHT)), Cube()),
+    "textured spheres and one": lambda: (
+        Group(textured(Sphere(resolution=(5, 5))), textured(Sphere(resolution=(5, 5)).shift(RIGHT))),
+        textured(Sphere(resolution=(9, 5)))),
+    "nothing and a sphere": lambda: (Group(), Sphere(resolution=(9, 5))),
+    "no surface and a sphere": lambda: (SGroup(), Group(Sphere(resolution=(9, 5)))),
+    "solid, lit otherwise": lambda: (
+        Group(Sphere(resolution=(9, 5))), Group(Sphere(resolution=(9, 5), shading=(0, 0, 0)))),
+}
+
+
+class GroupsAndShapes(unittest.TestCase):
+    """A plain Group has no rows, nor could it hold a shape's: a Transform
+    between the two stopped the scene, and become() raised. The shape is a
+    group of itself there. And each member has a lighting of its own, where
+    the group's was asked whether it changes."""
+
+    drawn = SizeGoesWithTheRows.drawn
+
+    def assert_draws_as(self, mobject, target):
+        """Flat shapes by the content of their rows, whichever batch those are in."""
+        if any(isinstance(mob, Surface) for mob in mobject.get_family() + target.get_family()):
+            return SizeGoesWithTheRows.assert_draws_as(self, mobject, target)
+        messages = [parse_geometry_message(serialize_scene(build_scene(mob), GeometryCache()))[0]
+                    for mob in (mobject, target)]
+        self.assertEqual(*([(batch["pipeline"], batch["uniforms"], *path) for batch in header["batches"]
+                            for path in zip(batch["rows"], batch["row_paints"])] for header in messages))
+
+    def test_one_made_into_the_other_draws_as_it(self):
+        for name, pair in GROUPS.items():
+            pair = pair()
+            for (first, second), (way, take_over), switches in itertools.product(
+                    (pair, pair[::-1]), TAKING_OVER.items(), SURFACE_SWITCHES):
+                with self.subTest(name, first=str(first), way=way, **switches), patch.dict(os.environ, switches):
+                    target = second.copy()
+                    self.assert_draws_as(take_over(first.copy(), target), second)
+                    self.assert_draws_as(target, second)
+                    self.assertEqual(target.get_num_points(), second.get_num_points())
+
+    def test_half_way_the_others_come_out_of_the_shape(self):
+        """Fading, where they are flat. A solid one grows: as long as it is
+        transparent it would hide what is behind it, and show nothing."""
+        for (make, opacity, width), nested, there, switches in itertools.product(
+                ((lambda: Square(fill_opacity=1), .5, 2), (lambda: Sphere(resolution=(9, 5)), 1, 1)),
+                (False, True), (True, False), SURFACE_SWITCHES):
+            with self.subTest(make=str(make()), nested=nested, there=there, **switches), patch.dict(os.environ, switches):
+                shape, group = make(), Group(make().shift(2 * LEFT), make().shift(2 * RIGHT))
+                if nested:
+                    shape, group = Group(Group(shape)), Group(*map(Group, group))
+                animation = Transform(*((shape, group) if there else (group, shape)))
+                animation.begin()
+                animation.interpolate(.5)
+                first, other = animation.mobject.family_members_with_points()
+                np.testing.assert_allclose((first.get_center(), other.get_center()), (LEFT, RIGHT), atol=1e-5)
+                np.testing.assert_allclose((first.get_width(), other.get_width()), (2, width), atol=1e-5)
+                np.testing.assert_allclose((first.get_opacity(), other.get_opacity()), (1, opacity), atol=1e-5)
+
+    def test_half_way_each_member_is_lit_half_way(self):
+        for name, switches in itertools.product(("flat, lit otherwise", "solid, lit otherwise"), SURFACE_SWITCHES):
+            with self.subTest(name, **switches), patch.dict(os.environ, switches):
+                one, other = GROUPS[name]()
+                wanted = (one[0].uniforms["shading"] + other[0].uniforms["shading"]) / 2
+                animation = Transform(one, other)
+                animation.begin()
+                animation.interpolate(.5)
+                np.testing.assert_allclose(one[0].uniforms["shading"], wanted)
+
+    def test_a_shape_comes_back_drawn_as_it_was(self):
+        # A group has no depth test and no texture, and gave the shape its own.
+        one, other = GROUPS["textured spheres and one"]()
+        for way in ("Transform", "become"):
+            with self.subTest(way=way):
+                sphere = TAKING_OVER[way](other.copy(), one)
+                self.assertTrue(sphere.depth_test)
+                self.assertEqual(sphere.texture_paths, other.texture_paths)
+
+    def test_a_shape_that_alternates_with_a_group_does_not_grow(self):
+        for one, other in ((Square, Circle), (Sphere, Torus)):
+            shape, sizes = one(), set()
+            for _ in range(4):
+                shape.become(Group(other(), other()))
+                sizes.add(len(shape.get_family()))
+                shape.become(one())
+            self.assertEqual(sizes, {3})
+
+    def test_an_updater_moves_the_members_once(self):
+        for group, way in itertools.product((Group, VGroup), ("Transform", "become")):
+            with self.subTest(group=group.__name__, way=way):
+                square = Square().add_updater(lambda mob, dt: mob.shift(dt * RIGHT))
+                TAKING_OVER[way](square, group(Circle(), Circle()))
+                square.update(1)
+                for member in square:
+                    np.testing.assert_allclose(member.get_center(), RIGHT, atol=1e-5)
 
 
 class NetCacheAccounting(unittest.TestCase):

@@ -184,7 +184,8 @@ class Surface(Mobject):
     # explicit mesh's is its triangles. The rows alone do not say it.
 
     def _has_size_of(self, surface: Surface) -> bool:
-        if self.net != surface.net or self.resolution != surface.resolution:
+        if (self.net != surface.net or self.resolution != surface.resolution
+                or self.has_points() != surface.has_points()):
             return False
         return self.net or np.array_equal(self.triangle_indices, surface.triangle_indices)
 
@@ -264,14 +265,17 @@ class Surface(Mobject):
         nu, nv = self.resolution
         return bezier_net.evaluate_at(self.get_points().reshape(nu, nv, self.dim), alpha1, alpha2)
 
-    def align_family(self, mobject: Mobject) -> Self:
+    def align_family(self, mobject: Mobject, keep_points: bool = True) -> Self:
         """A member that only one of two surfaces has, as a cube has faces
         and a sphere none, grows out of the other's centre."""
         if isinstance(mobject, Surface):
             for mob, other in ((self, mobject), (mobject, self)):
                 if other.submobjects and not mob.submobjects:
                     mob.add(*(_shrunk(member, mob) for member in other.submobjects))
-        return super().align_family(mobject)
+        return super().align_family(mobject, keep_points)
+
+    def invisible_copy(self) -> Self:
+        return _shrunk(self, self)   # a transparent one would hide what is behind it
 
     def align_points(self, mobject: Mobject) -> Self:
         """Two nets are aligned by exact subdivision until their patch
@@ -293,7 +297,7 @@ class Surface(Mobject):
                 mob._set_net(net)
                 mob.note_changed_data()
         elif self.net or mobject.net or not self._fit_triangles(mobject):
-            grown = mobject.copy().clear_updaters().set_submobjects([])
+            grown = mobject._copy_alone()
             self.add(_shrunk(grown, self))
             mobject._take_shrunk(self)
             mobject.add(grown)

@@ -1282,7 +1282,8 @@ class VMobject(Mobject):
 
     def lock_matching_data(self, vmobject1: VMobject, vmobject2: VMobject) -> Self:
         for mob in [self, vmobject1, vmobject2]:
-            mob.get_joint_angles()
+            if isinstance(mob, VMobject):   # and not a plain group
+                mob.get_joint_angles()
         super().lock_matching_data(vmobject1, vmobject2)
         return self
 
@@ -1468,6 +1469,8 @@ class VGroup(Group, VMobject, Generic[SubVmobjectType]):
     def __add__(self, other: VMobject) -> Self:
         assert isinstance(other, VMobject)
         return self.add(other)
+
+    invisible_copy = VMobject.invisible_copy   # its members are paths, which all fade
 
     # This is just here to make linters happy with references to things like VGroup(...)[0]
     def __getitem__(self, index) -> SubVmobjectType:

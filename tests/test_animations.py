@@ -10,9 +10,9 @@ import numpy as np
 
 from manimcanvas import (
     BLUE, DOWN, GREEN, LEFT, ORIGIN, OUT, PI, RED, RIGHT, TAU, UP, Animation,
-    AnimationGroup, Annulus, ApplyMethod, Circle, DecimalNumber, Dot, DotCloud,
-    FadeIn, FadeOut, FlickerIn, Group, GrowFromCenter, PhaseFlow, Polygon,
-    ReplacementTransform, Rotate, Rotating, Scene, ShowCreation,
+    AnimationGroup, Annulus, ApplyMethod, Axes, Circle, DecimalNumber, Dot,
+    DotCloud, FadeIn, FadeOut, FlickerIn, Group, GrowFromCenter, PhaseFlow,
+    Polygon, ReplacementTransform, Rotate, Rotating, Scene, ShowCreation,
     ShowCreationThenFadeOut, ShowIncreasingSubsets, ShowSubmobjectsOneByOne,
     Sphere, Square, Succession, Swap, Text, Transform, TransformMatchingShapes,
     Triangle, TurnInsideOut, UpdateFromAlphaFunc, VGroup, VMobject,
@@ -371,6 +371,7 @@ class Turning(unittest.TestCase):
             "more": lambda: VGroup(Circle(), Dot(UP), Dot(RIGHT), Dot(DOWN)),
             "more squares": lambda: VGroup(*(Square(1).shift(i * RIGHT) for i in range(4))),   # with as many points
             "nested": lambda: VGroup(VGroup(Dot(), Dot(UP)), Circle()),
+            "a plain group": lambda: Group(Circle(), Dot(UP), Dot(RIGHT)),
         }
         for (one, make), (other, end), lag, mode in itertools.product(starts.items(), ends.items(), (0, 0.5), ("off", "gpu")):
             with self.subTest(f"{one} to {other}", lag=lag, mode=mode), patch.dict(os.environ, MANIMS_PROGRAMS=mode):
@@ -537,6 +538,143 @@ class ShorterThanItsPlay(unittest.TestCase):
                 for points in seen[4:]:
                     np.testing.assert_allclose(points, seen[3], atol=1e-6)
                 np.testing.assert_allclose(shape.get_points(), seen[3], atol=1e-6)
+
+
+class GroupsOfTwoKinds(unittest.TestCase):
+    """A Group holds any mobject and a VGroup only paths. Neither has a row of
+    its own, but a Transform from one to the other read the columns that only
+    one of them would have, and stopped the scene."""
+
+    @staticmethod
+    def square():
+        return Square(fill_opacity=1).shift(3 * LEFT)
+
+    @staticmethod
+    def disc():
+        return Dot(radius=1, color=RED).shift(3 * RIGHT + UP)
+
+    MORPHS = {
+        "as many": lambda one, other, a, b: (one(a(), b()), other(b(), a())),
+        "to more": lambda one, other, a, b: (one(a()), other(b(), a(), b())),
+        "to fewer": lambda one, other, a, b: (one(b(), a(), b()), other(a())),
+        "nested": lambda one, other, a, b: (one(one(a(), b()), a()), other(other(b(), a()), b())),
+    }
+    # A plain Group takes these in its own way (GroupsAndShapes in test_surface_net).
+    OTHERS = {
+        "to none": lambda one, other, a, b: (one(a(), b()), other()),
+        "a path to a group": lambda one, other, a, b: (one(a(), b()), other(other(b(), a()), b())),
+        "a group to a path": lambda one, other, a, b: (one(one(a(), b()), b()), other(b(), a())),
+    }
+
+    def play(self, one, other, morph, **kwargs):
+        """What is drawn at each step and after it, and what it became."""
+        start, end = (self.MORPHS | self.OTHERS)[morph](one, other, self.square, self.disc)
+        play, steps = Transform(start, end, **kwargs), []
+        play.begin()
+        for alpha in (0.3, 0.7, 1):
+            play.interpolate(alpha)
+            steps.append([member.data.copy() for member in start.family_members_with_points()])
+        play.finish()
+        steps.append([member.data.copy() for member in start.family_members_with_points()])
+        return steps, start, end
+
+    def test_they_morph_as_two_vgroups_do(self):
+        for mode in ("off", "shadow", "gpu"):
+            for morph in self.MORPHS:
+                for arc in (0, 1):
+                    with patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+                        expected = self.play(VGroup, VGroup, morph, path_arc=arc)[0]
+                        for one, other in ((VGroup, Group), (Group, VGroup), (Group, Group)):
+                            with self.subTest(morph, mode=mode, arc=arc, kinds=(one.__name__, other.__name__)):
+                                steps = self.play(one, other, morph, path_arc=arc)[0]
+                                for got, wanted in zip(steps, expected):
+                                    self.assertEqual(len(got), len(wanted))
+                                    for data, there in zip(got, wanted):
+                                        for key in ("point", "stroke_rgba", "stroke_width", "fill_rgba"):
+                                            np.testing.assert_allclose(data[key], there[key], atol=1e-5)
+
+    def test_what_is_left_is_the_target_alone(self):
+        for one, other in ((VGroup, Group), (Group, VGroup), (Group, Group)):
+            for morph in self.MORPHS | self.OTHERS:
+                with self.subTest(morph, kinds=(one.__name__, other.__name__)):
+                    _, start, end = self.play(one, other, morph)
+                    self.assertIsInstance(start, one)
+                    self.assertEqual(len(start.get_family()), len(end.get_family()))
+                    for shape, there in zip(start.family_members_with_points(), end.family_members_with_points()):
+                        self.assertEqual((shape.get_color(), shape.get_fill_opacity()),
+                                         (there.get_color(), there.get_fill_opacity()))
+                    np.testing.assert_allclose(start.get_bounding_box(), end.get_bounding_box(), atol=1e-5)
+
+    def test_what_a_vgroup_is_short_of_fades_in(self):
+        # Of an empty one too, whose copy has no member to say that it is transparent.
+        start = VGroup(VGroup())
+        Transform(start, VGroup(Square(), Square())).begin()
+        self.assertEqual([member.get_stroke_opacity() for member in start], [1, 0])
+
+
+    def test_become_leaves_what_it_is_given(self):
+        square = Square()
+        given = Group(square)
+        for shape in (Group(Group(Circle(), Circle())), Group(Circle(), Circle()), VGroup(), Group()):
+            shape.become(given)
+            self.assertEqual((square.get_num_points(), len(square.submobjects), len(given)), (9, 0, 1))
+            np.testing.assert_allclose(shape.get_bounding_box(), given.get_bounding_box(), atol=1e-6)
+        for shape, ball in ((square, Sphere()), (Group(square, Dot()), Group(Sphere()))):
+            with self.assertRaises(Exception):
+                shape.become(ball)
+            self.assertEqual(square.get_num_points(), 9)
+
+    def test_a_redraw_with_some_of_its_own_copies_nothing(self):
+        axes = Axes()
+        drawn = VGroup(axes, Circle())
+        with patch.object(VMobject, "copy") as copy:
+            drawn.become(VGroup(axes, Square()))
+            axes.become(axes)
+        copy.assert_not_called()
+        self.assertEqual((drawn[0], drawn[1].get_num_points()), (axes, 9))
+
+    def test_a_redraw_copies_nothing(self):
+        # As always_redraw does it every frame: other digits, and as many.
+        number, given = DecimalNumber(1.25), DecimalNumber(8.75)
+        self.assertFalse(number.is_aligned_with(given))
+        with patch.object(VMobject, "copy") as copy:
+            number.become(given)
+        copy.assert_not_called()
+        for shape, other in zip(number.get_family(), given.get_family()):
+            np.testing.assert_array_equal(shape.get_points(), other.get_points())
+
+    def test_become_over_and_over_does_not_grow(self):
+        shape = Group(Square())
+        shape.save_state()
+        sizes = []
+        for _ in range(3):
+            shape.become(Group(Group(Circle(), Circle())))
+            shape.restore()
+            sizes.append((len(shape.get_family()), len(shape.saved_state.get_family()), len(shape.family_members_with_points())))
+        self.assertEqual(sizes, sizes[:1] * 3)
+        # A row that is drawn again with one dot, then with four, and so on
+        row, sizes = Group(), []
+        for count in (4, 1) * 3:
+            given = Group(*(Dot(i * RIGHT) for i in range(count)), Group(Square()))
+            row.become(given)
+            sizes.append(len(row.get_family()))
+            np.testing.assert_allclose(row.get_bounding_box(), given.get_bounding_box(), atol=1e-6)
+        self.assertEqual(sizes[1:], sizes[1:2] * 5)
+
+    def test_become_takes_its_own_members_in_another_order(self):
+        for kind in (VGroup, Group):
+            pair = kind(Square(), Circle().shift(3 * RIGHT))
+            square, circle = pair.copy()
+            pair.become(kind(pair[1], pair[0]))
+            for member, there in zip(pair, (circle, square)):
+                np.testing.assert_array_equal(member.get_points(), there.get_points())
+
+    def test_a_dot_becomes_two(self):
+        for mode in ("off", "shadow", "gpu"):
+            with patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+                for start, end in ((GlowDot(LEFT), Group(GlowDot(UP), GlowDot(DOWN))), (Group(GlowDot(UP), GlowDot(DOWN)), GlowDot(LEFT))):
+                    still_scene().play(Transform(start, end))
+                    np.testing.assert_allclose(start.get_bounding_box(), end.get_bounding_box(), atol=1e-6)
 
 
 class Waiting(unittest.TestCase):

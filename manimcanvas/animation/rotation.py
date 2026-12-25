@@ -77,7 +77,7 @@ class Rotating(Animation):
             # The later of the two has the shape: with its new members it is
             # the start again, and in more than its points, since the Transform
             # fades some in and others out.
-            self.mobject.become(self.starting_mobject.copy())
+            self.mobject.become(self.starting_mobject)
             self._start_from(self.mobject.copy())
         self._got_others |= any(len(member._data) != len(start._data) for member, start in self._pairs)
         if self.lag_ratio or self.mobject.get_family() != [member for member, _ in self._pairs]:

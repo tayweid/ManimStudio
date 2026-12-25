@@ -349,6 +349,8 @@ class Mobject(object):
         return self
 
     def match_data(self, mobject: Mobject) -> Self:
+        if self.data.dtype != mobject.data.dtype and not mobject.has_points():
+            return self.resize_points(0)   # a group has none, of whatever kind
         return self.set_data(mobject.data)   # a Surface takes over the size too
 
     @affects_data
@@ -990,17 +992,22 @@ class Mobject(object):
         Edit all data and submobjects to be idential
         to another mobject
         """
-        self.align_family(mobject)
+        place = {member: i for i, member in enumerate(self.get_family())}
+        lost = any(place.get(member, i) < i for i, member in enumerate(mobject.get_family()))
+        if lost or not self._pairs_with(mobject):
+            # Aligning adds to both, and takes a shape apart that meets a plain
+            # group: so not the one given, and nothing is kept of this one. And
+            # a member of this one that is given back in a later place would be
+            # written over before it is read.
+            mobject = mobject.copy()
+            self.align_family(mobject, keep_points=False)
         family1 = self.get_family()
         family2 = mobject.get_family()
         for sm1, sm2 in zip(family1, family2):
             sm1.match_data(sm2)
             sm1.set_uniforms(sm2.uniforms)
             sm1.bounding_box[:] = sm2.bounding_box
-            sm1.shader_folder = sm2.shader_folder
-            sm1.texture_paths = sm2.texture_paths
-            sm1.depth_test = sm2.depth_test
-            sm1.render_primitive = sm2.render_primitive
+            sm1._match_drawing(sm2)
             sm1._needs_new_bounding_box = sm2._needs_new_bounding_box
         # Make sure named family members carry over
         for attr, value in list(mobject.__dict__.items()):
@@ -1009,6 +1016,25 @@ class Mobject(object):
         if match_updaters:
             self.match_updaters(mobject)
         return self
+
+    def _pairs_with(self, mobject: Mobject) -> bool:
+        """Whether aligning the two families leaves both as they are. A redraw,
+        most of the time: what always_redraw makes has the members it had."""
+        return (
+            len(self.submobjects) == len(mobject.submobjects)
+            and (self._data.dtype == mobject._data.dtype or self.has_points() == mobject.has_points())
+            and all(sm1._pairs_with(sm2) for sm1, sm2 in zip(self.submobjects, mobject.submobjects))
+        )
+
+    def _match_drawing(self, mobject: Mobject) -> None:
+        """Draw the rows as the other's are, unless it is a group with none:
+        its flags say nothing, and these would draw the shape it was wrong
+        when that returns."""
+        if mobject.has_points():
+            self.shader_folder = mobject.shader_folder
+            self.texture_paths = mobject.texture_paths
+            self.depth_test = mobject.depth_test
+            self.render_primitive = mobject.render_primitive
 
     def looks_identical(self, mobject: Mobject) -> bool:
         fam1 = self.family_members_with_points()
@@ -2084,7 +2110,8 @@ class Mobject(object):
 
     def align_data(self, mobject: Mobject) -> Self:
         for mob1, mob2 in zip(self.get_family(), mobject.get_family()):
-            mob1.align_points(mob2)
+            if mob1.has_points() or mob2.has_points():
+                mob1.align_points(mob2)
         return self
 
     def align_points(self, mobject: Mobject) -> Self:
@@ -2093,9 +2120,24 @@ class Mobject(object):
             mob.resize_points(max_len, resize_func=resize_preserving_order)
         return self
 
-    def align_family(self, mobject: Mobject) -> Self:
+    def align_family(self, mobject: Mobject, keep_points: bool = True) -> Self:
+        """As many members in both, all the way down. become, which writes over
+        this one, does not ``keep_points`` that meet a plain group."""
         mob1 = self
         mob2 = mobject
+        if not keep_points and not mob2.has_points() and mob1.data.dtype != mob2.data.dtype:
+            mob1.resize_points(0)
+        for group, mob in ((mob1, mob2), (mob2, mob1)):
+            if group.has_points():
+                continue
+            # A plain group holds no rows, and a shape's blend with their own
+            # kind only: against one it becomes a group too, of itself.
+            if mob.has_points() and mob.data.dtype != group.data.dtype:
+                mob.push_self_into_submobjects()
+            # An empty one cannot tell what kind of member it is short of. A
+            # VGroup can: paths, which grow out of its centre in its colour.
+            if mob.submobjects and not group.submobjects and "rgba" in group.data.dtype.names:
+                group.add(*(sm._copy_alone().resize_points(0) for sm in mob.submobjects))
         n1 = len(mob1)
         n2 = len(mob2)
         if n1 != n2:
@@ -2103,14 +2145,18 @@ class Mobject(object):
             mob2.add_n_more_submobjects(max(0, n1 - n2))
         # Recurse
         for sm1, sm2 in zip(mob1.submobjects, mob2.submobjects):
-            sm1.align_family(sm2)
+            sm1.align_family(sm2, keep_points)
         return self
 
+    def _copy_alone(self) -> Self:
+        """Without its members, and without its updaters: as a member itself
+        the copy is moved by theirs already."""
+        return self.copy().clear_updaters().set_submobjects([])
+
     def push_self_into_submobjects(self) -> Self:
-        copy = self.copy()
-        copy.set_submobjects([])
+        copy = self._copy_alone()
         self.resize_points(0)
-        self.add(copy)
+        self.add_to_back(copy)   # drawn before the members, as it was
         return self
 
     def add_n_more_submobjects(self, n: int) -> Self:
@@ -2120,7 +2166,7 @@ class Mobject(object):
         curr = len(self.submobjects)
         if curr == 0:
             # If empty, simply add n point mobjects
-            null_mob = self.copy()
+            null_mob = self._copy_alone()
             null_mob.set_points([self.get_center()])
             self.set_submobjects([
                 null_mob.copy()
@@ -2154,6 +2200,10 @@ class Mobject(object):
         path_func: Callable[[np.ndarray, np.ndarray, float], np.ndarray] = straight_path
     ) -> Self:
         keys = [k for k in self.data.dtype.names if k not in self.locked_data_keys]
+        if not mobject1.has_points() and not mobject2.has_points():
+            keys = []   # two groups, whose kinds may differ
+            if self.has_points():   # an animation that began before this one put them back
+                self.resize_points(0)
         if keys:
             self.note_changed_data()
             if performance.enabled:
@@ -2327,8 +2377,8 @@ class Mobject(object):
                 if arrays_match(sm1.data[key], sm2.data[key])
             )
             sm.lock_uniforms(
-                key for key in self.uniforms
-                if all(listify(mobject1.uniforms.get(key, 0) == mobject2.uniforms.get(key, 0)))
+                key for key in sm.uniforms
+                if all(listify(sm1.uniforms.get(key, 0) == sm2.uniforms.get(key, 0)))
             )
             sm.const_data_keys = set(
                 key for key in sm.data.dtype.names
@@ -2608,6 +2658,10 @@ class Group(Mobject, Generic[SubmobjectType]):
     def __add__(self, other: Mobject | Group) -> Self:
         assert isinstance(other, Mobject)
         return self.add(other)
+
+    def invisible_copy(self) -> Self:
+        """Each member's own way of it: a surface shrinks, and the rest fade."""
+        return self.copy().set_submobjects([member.invisible_copy() for member in self.submobjects])
 
     # This is just here to make linters happy with references to things like Group(...)[0]
     def __getitem__(self, index) -> SubmobjectType:
