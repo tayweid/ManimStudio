@@ -5,48 +5,55 @@ deleted — with the reasoning, so none of it gets re-litigated by
 accident. The forward roadmap lives in `TODO.md`; the architecture as
 it stands lives in `CLAUDE.md`. Commit messages carry the finer grain.
 
-## A group's box follows its members (2026-12-24)
+## A group's box follows its members (2026-12-25)
 
-An animation that blends two ends (`Transform`, `.animate`, `Indicate`, a fade
-with a shift) writes a member's own box beside its rows, and the groups that
-hold the member were not told. After `Transform(g[0], ...)` moved it up 2,
-`g.get_top()` was where it had been, during the play and after it, in every
-`MANIMS_PROGRAMS` mode. A label put by `g`, or a frame drawn around it, stayed.
+A shape can be in several groups. Each keeps a box, and two kinds of move did
+not tell all of them, in any `MANIMS_PROGRAMS` mode:
 
-- **A member tells its groups.** `_interpolate_uniforms_and_box`, where the
-  CPU path and the blend program both write the box, flags the boxes of the
-  groups above, as `set_points` and `shift` do. Partial draws and homotopies
-  go through those and were right.
-- **A play of one group tells the others.** `Rotate`, `MoveAlongPath`,
-  `PhaseFlow`, `UpdateFromFunc` and `MaintainPositionRelativeTo` move their
-  mobject whole. That tells the groups that hold the mobject, and not one that
-  holds a member of it: `Rotate(VGroup(a, b))` with `a` in a diagram.
-  `Animation.interpolate` tells them, once a frame.
+- **A play that blends two ends** (`Transform`, `.animate`, `Indicate`, a fade
+  with a shift) writes a member's own box beside its rows, and told no group.
+  After `Transform(g[0], ...)` moved it up 2, `g.get_top()` was where it had
+  been, during the play and after it.
+- **A move of one group** (`shift`, `scale`, `rotate`, `apply_function`, and
+  with them `Rotate`, `MoveAlongPath` and `PhaseFlow`) told the groups that
+  hold that group, and not one that holds a member of it. A slice is a group
+  of its own, so after `row[1:].shift(DOWN)`, `row` had the box from before.
+
+A label put by such a group, or a frame drawn around it, stayed behind.
+
+- **Both tell every group now.** `_interpolate_uniforms_and_box`, where the
+  CPU path and the blend program write the box, flags the groups above, as
+  `set_points` does. A move flags every group that holds the mobject or a
+  member of it, each once (`_refresh_groups_above`).
 - **No stopping at a group already flagged.** It would save most of the walk,
   and it is wrong. Reading an outer group clears its own flag and leaves that
   of a group inside it, so a flagged parent can have an unflagged one above.
-- **What it costs.** One walk up for each member written, as `_bump_revision`
-  has always made, so it grows with the members and no faster. At 600 members
-  a frame takes about half a millisecond more of CPU at most: 5.5 ms for 5.4,
-  and in a `LaggedStart` 9.3 for 8.7. The group is reduced once, when it is
-  read, and reading it leaves the rows to the GPU. The walk also grows with
-  the groups a member is in, and each `LaggedStart` leaves one behind: after
-  twenty of them, 13 ms becomes 20.
+- **What it costs.** It grows with the members and the groups they are in, and
+  no faster. With 600 members, a frame of a `Transform`, a `LaggedStart` or a
+  `Rotate` (6 to 8 ms of CPU) and a plain `shift` (3.3) each take 0.3 ms more
+  at most. The group is reduced once, when it is read, and reading it leaves
+  the rows to the GPU. Each `LaggedStart` leaves a group behind: after twenty
+  of them, a `Transform`'s frame of 11 ms becomes 14.
 
-**Scenes can change.** One that reads a group's box during or after such a play
-gets the true box now, and what it places by it lands elsewhere if the old
-place was wrong. A whole group's `Transform` with a lag changes too: its box
-was the blend of its two ends', and is now that of its members where they are.
+**Scenes can change.** One that reads a group's box after such a move gets the
+true box now, and what it places by it lands elsewhere if the old place was
+wrong. A whole group's `Transform` with a lag changes too: its box was the
+blend of its two ends', and is now that of its members where they are. The
+second kind moves things in still layouts, so it was put to Taylor apart from
+the first: "fix it if you can".
+
 Each episode of the course that plays today, 25 of them, was played through
-with every read of a box watched, and none reads one that was wrong.
+with every read of a box held to what the engine before would have answered.
+Two change, both by the second kind, and both where a group is laid out, part
+of it shifted and the whole placed again:
 
-Left alone:
+- B4's two exercise cards size their panel by text of which part was moved down
+  0.4. The text stood 0.6 under the panel's top and 0.2 over its bottom; it
+  has 0.6 at both now, in a panel 0.4 taller;
+- E4's algebra rows (5.a) stand 0.075 higher, centered as asked.
 
-- outside a play, `g.shift(...)`, `rotate` and the rest have the same gap for
-  another group that holds a member of `g`. Closing it would move things in
-  still layouts, which is a decision of its own;
-- a member's own box, while it is blended, is still the blend of its two ends'
-  boxes: exact for a move or a scaling, near for the rest, and it reads no row.
+A member's own box, while it is blended, is still the blend of its two ends'
+boxes: exact for a move or a scaling, near for the rest, and it reads no row.
 
 `TurnInsideOut` raised on every path: it called `refresh_triangulation`, which
 nothing here has ever had. The call is gone, since `reverse_points` drops what

@@ -162,12 +162,6 @@ class Animation(object):
     # Methods for interpolation, the mean of an Animation
     def interpolate(self, alpha: float) -> None:
         self.interpolate_mobject(alpha)
-        if self.mobject.submobjects:
-            # Moving the mobject whole (rotate, move_to) tells the groups it
-            # is in that their boxes moved, and not the others that hold a
-            # member of it: Rotate(VGroup(a, b)) with a in a diagram.
-            for group in self.mobject.get_ancestors(extended=True):
-                group.refresh_bounding_box(recurse_up=False)
         if self.program_revisions is not None:
             programs.stamp(self)
 

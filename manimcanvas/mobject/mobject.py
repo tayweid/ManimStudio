@@ -427,8 +427,7 @@ class Mobject(object):
         if not works_on_bounding_box:
             self.refresh_bounding_box(recurse_down=True)
         else:
-            for parent in self.parents:
-                parent.refresh_bounding_box()
+            self._refresh_groups_above()
         return self
 
     @affects_data
@@ -494,10 +493,26 @@ class Mobject(object):
     ) -> Self:
         for mob in self.get_family(recurse_down):
             mob._needs_new_bounding_box = True
-        if recurse_up:
+        if recurse_up and recurse_down:
+            self._refresh_groups_above()
+        elif recurse_up:
             for parent in self.parents:
                 parent.refresh_bounding_box()
         return self
+
+    def _refresh_groups_above(self) -> None:
+        """Flag the box of every group that holds this mobject or a member of
+        it. A member can be in other groups than this one: after
+        ``row[1:].shift(DOWN)``, ``row`` is one, and it is not above the
+        slice. Each group once, however many of its members moved."""
+        to_visit = list(self.get_family())
+        seen = set(to_visit)
+        while to_visit:
+            for group in to_visit.pop().parents:
+                if group not in seen:
+                    seen.add(group)
+                    to_visit.append(group)
+                    group._needs_new_bounding_box = True
 
     def are_points_touching(
         self,

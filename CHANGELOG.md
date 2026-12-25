@@ -61,11 +61,13 @@ interfaces may still change before the first public release.
 - A label that follows a shape while `ShowCreation`, `Write` or `Uncreate`
   draws it stays with the part drawn so far. It stopped at the first place
   it was given.
-- A group knows where its members are while a play moves one of them, and
-  after it. A label, a brace or a frame placed by the group went to where the
-  group was before the play. **This can move things in a scene you already
-  have:** look again at whatever is placed by a group during or after such a
-  play, above all where a position was adjusted by eye.
+- A group knows where its members are when one is moved without it: by a
+  play, during it and after it, or in another group, as `row[1:]` is when
+  `row[1:].shift(DOWN)` moves part of a row. A label, a brace or a frame
+  placed by the group went to where the group had been. **This can move
+  things in a scene you already have:** look again at whatever is placed or
+  sized by a group after such a move, above all where a position was adjusted
+  by eye.
 - `Rotating` turns a shape in place while something else is placed by it.
   The shape drifted away.
 - A 3D surface can become one of another size, by `Transform(Sphere(),

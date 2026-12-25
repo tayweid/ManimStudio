@@ -9,8 +9,10 @@ import unittest
 
 import numpy as np
 
+from manimcanvas.constants import DL, DOWN, LEFT, PI, RIGHT, UP
 from manimcanvas.mobject.functions import ParametricCurve
-from manimcanvas.mobject.mobject import Mobject
+from manimcanvas.mobject.geometry import Circle, Dot, Square
+from manimcanvas.mobject.mobject import Group, Mobject
 from manimcanvas.mobject.types.dot_cloud import DotCloud
 from manimcanvas.mobject.types.vectorized_mobject import VGroup, VMobject
 from manimcanvas.utils.iterables import resize_array
@@ -357,6 +359,100 @@ class ArrowWithoutPoints(unittest.TestCase):
         width = arrow.get_width()
         arrow.scale(1.5)
         self.assertAlmostEqual(arrow.get_width(), 1.5 * width, places=5)
+
+
+
+class GroupsThatShareAMember(unittest.TestCase):
+    """A shape can be in several groups. Moving one of them moved the box of
+    it, of its members and of the groups around it, and another group that
+    holds one of its members stayed where it had been: ``row[1:].shift(DOWN)``
+    left ``row``'s own box behind, for a slice is a group of its own."""
+
+    MOVES = {
+        "shift": lambda g: g.shift(3 * UP),
+        "scale": lambda g: g.scale(3),
+        "scale about a point": lambda g: g.scale(2, about_point=5 * LEFT),
+        "stretch": lambda g: g.stretch(3, 1),
+        "rotate": lambda g: g.rotate(PI / 3, about_edge=DL),
+        "flip": lambda g: g.flip(UP, about_edge=RIGHT),
+        "function": lambda g: g.apply_function(lambda p: 2 * p + UP),
+        "matrix": lambda g: g.apply_matrix([[1, 2], [0, 1]]),
+        "move to": lambda g: g.move_to(4 * RIGHT),
+        "next to": lambda g: g.next_to(6 * RIGHT, UP),
+        "to a corner": lambda g: g.to_corner(DL),
+        "arrange": lambda g: g.arrange(DOWN, buff=2),
+        "width": lambda g: g.set_width(9),
+        "become": lambda g: g.become(g.copy().shift(3 * UP)),
+        "slice": lambda g: g[:1].shift(3 * UP),
+    }
+
+    @staticmethod
+    def shapes(member=Square):
+        """What moves holds a shape one level down; two groups, one inside
+        the other, hold the same shape beside others."""
+        shared = member()
+        moved = Group(Group(shared, Circle()), Dot().shift(2 * RIGHT))
+        diagram = Group(shared, Dot().shift(LEFT))
+        page = Group(diagram, Dot().shift(DOWN))
+        return moved, diagram, page
+
+    def hold(self, *groups):
+        """Each group's box against one reduced anew from its members'."""
+        for group in groups:
+            fresh = group.copy()
+            for mob in fresh.get_family():
+                if mob.submobjects:
+                    mob._needs_new_bounding_box = True
+            np.testing.assert_allclose(group.get_bounding_box(), fresh.get_bounding_box(), atol=1e-5)
+
+    def test_every_group_of_a_member_hears_of_a_move(self):
+        cloud = np.random.RandomState(1).rand(9, 3)
+        members = {"path": Square, "cloud": lambda: DotCloud(cloud), "group": lambda: VGroup(Square(), Dot().shift(UP))}
+        for name, move in self.MOVES.items():
+            for kind, member in members.items():
+                with self.subTest(move=name, member=kind):
+                    groups = self.shapes(member)
+                    self.hold(*groups)   # and every box has been read
+                    move(groups[0])
+                    self.hold(*groups)
+
+    def test_a_group_whose_inner_group_is_already_waiting_hears_of_it(self):
+        # Reading the outer box leaves the inner one unread, so the next move
+        # may not stop there.
+        moved, diagram, page = self.shapes()
+        self.hold(page)
+        for _ in range(3):
+            moved.shift(UP)
+            self.assertAlmostEqual(page.get_top()[1], max(m.get_top()[1] for m in (*diagram, page[1])), places=6)
+            self.assertTrue(diagram._needs_new_bounding_box)
+
+    def test_a_label_goes_by_where_a_row_is(self):
+        row = VGroup(*(Square() for _ in range(4))).arrange(RIGHT)
+        self.assertAlmostEqual(row.get_bottom()[1], -1)
+        row[1:].shift(3 * DOWN)
+        self.assertAlmostEqual(Dot().next_to(row, DOWN, buff=0).get_top()[1], -4)
+
+    def test_a_move_flags_each_group_once(self):
+        # Members keep the groups a LaggedStart made of them.
+        shapes = [Square() for _ in range(40)]
+        moved, others = VGroup(*shapes), [VGroup(*shapes) for _ in range(5)]
+        page = VGroup(*others)
+        for group in (moved, page, *others):
+            group.get_bounding_box()
+        flagged = []
+
+        class Watched(VGroup):
+            def __setattr__(self, name, value):
+                if name == "_needs_new_bounding_box" and value:
+                    flagged.append(self)
+                super().__setattr__(name, value)
+
+        for group in (page, *others):
+            group.__class__ = Watched
+        for move in (lambda: moved.shift(UP), lambda: moved.rotate(1)):
+            flagged.clear()
+            move()
+            self.assertEqual(sorted(map(id, flagged)), sorted(map(id, (page, *others))))
 
 
 if __name__ == "__main__":
