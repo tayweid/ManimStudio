@@ -5,6 +5,14 @@ deleted — with the reasoning, so none of it gets re-litigated by
 accident. The forward roadmap lives in `TODO.md`; the architecture as
 it stands lives in `CLAUDE.md`. Commit messages carry the finer grain.
 
+## Four faults in plays (2026-12-25)
+
+Found while a group's box was made to follow its members (the entry below).
+
+- **An arc goes straight along its axis.** Turning about an axis moves nothing
+  along it, so what the two ends differ by along it is added, `alpha` of it at
+  `alpha`. Nothing is added to a flat move, which writes the bytes it did.
+
 ## A group's box follows its members (2026-12-25)
 
 A shape can be in several groups. Each keeps a box, and two kinds of move did
@@ -770,6 +778,7 @@ day, the reload inside a running scene got the same treatment (the
 rebuild recovers from uv's cache, and the viewer shows the download
 offer), since the one place a new import is written is the open file.
 Left for later: declaring the packages that arrive with others.
+
 ## The frame and its bar, Knuth's and Plass's, without a rail (2026-10-02)
 
 Taylor: "eventually id like maniml to have the same kind of topbar as

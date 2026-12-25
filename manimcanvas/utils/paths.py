@@ -40,6 +40,9 @@ def path_along_arc(
     """
     If vect is vector from start to end, [vect[:,1], -vect[:,0]] is
     perpendicular to vect in the left direction.
+
+    The arc turns about the axis. What vect has along the axis is covered in
+    a straight line, alpha of the way at alpha.
     """
     if abs(arc_angle) < STRAIGHT_PATH_THRESHOLD:
         return straight_path
@@ -53,7 +56,12 @@ def path_along_arc(
         if arc_angle != np.pi:
             centers += np.cross(unit_axis, vects / 2.0) / math.tan(arc_angle / 2)
         rot_matrix_T = rotation_matrix_transpose(alpha * arc_angle, unit_axis)
-        return centers + np.dot(start_points - centers, rot_matrix_T)
+        result = centers + np.dot(start_points - centers, rot_matrix_T)
+        # Turning about the axis moves nothing along it.
+        along = np.dot(vects, unit_axis)
+        if np.any(along):
+            result = result + np.multiply.outer(alpha * along, unit_axis)
+        return result
 
     return path
 

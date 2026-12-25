@@ -1,5 +1,6 @@
 """Unit tests for manimcanvas-specific animations (no GL context needed)."""
 
+import math
 import os
 import unittest
 from unittest.mock import patch
@@ -7,11 +8,13 @@ from unittest.mock import patch
 import numpy as np
 
 from manimcanvas import (
-    DOWN, LEFT, RIGHT, UP, Animation, Annulus, FadeIn, FlickerIn, Polygon,
-    Rotating, ShowIncreasingSubsets, Square, Text, Transform, TurnInsideOut,
-    VGroup, VMobject, ValueTracker, always_redraw, there_and_back,
+    DOWN, LEFT, OUT, RIGHT, UP, Animation, Annulus, Dot, FadeIn, FlickerIn,
+    Polygon, Rotating, ShowIncreasingSubsets, Square, Swap, Text, Transform,
+    TurnInsideOut, VGroup, VMobject, ValueTracker, always_redraw, linear,
+    path_along_arc, there_and_back,
 )
 from manimcanvas.animation.fading import _flicker_schedule
+from manimcanvas.utils.space_ops import rotation_matrix_transpose
 
 
 class FlickerInTests(unittest.TestCase):
@@ -160,3 +163,58 @@ class TurnInsideOutTests(unittest.TestCase):
         group.reverse_points()
         np.testing.assert_array_equal(
             group[0].get_subpath_end_indices(), group[0].get_subpath_end_indices_from_points(group[0].get_points()))
+
+
+class ArcsInDepth(unittest.TestCase):
+    """A path along an arc turns about its axis, and moved nothing along it:
+    a shape sent right and toward the viewer went right."""
+
+    MOVES = {"about the view": (OUT, 3 * RIGHT + 2 * OUT), "about up": (UP, RIGHT + OUT - 4 * UP),
+             "about a slant": (RIGHT + UP + OUT, 3 * RIGHT - UP + 2 * OUT), "along the axis alone": (OUT, 2 * OUT)}
+
+    def test_an_arc_goes_as_far_along_its_axis_as_it_was_sent(self):
+        for name, (axis, move) in self.MOVES.items():
+            unit = axis / np.linalg.norm(axis)
+            depth = (move @ unit) * unit
+            for mode in ("off", "gpu"):
+                with self.subTest(name, mode=mode), patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+                    dot = Dot(LEFT + 0.5 * UP)
+                    start = dot.get_center().copy()
+                    play = Transform(dot, dot.copy().shift(move), path_arc=2.0, path_arc_axis=axis, rate_func=linear)
+                    play.begin()
+                    for alpha in (0.25, 0.5, 1.0):
+                        play.interpolate(alpha)
+                        # The arc of the move without its depth, and that much of the depth.
+                        flat = path_along_arc(2.0, axis)(np.zeros((1, 3)), (move - depth)[None], alpha)[0]
+                        np.testing.assert_allclose(dot.get_center() - start, flat + alpha * depth, atol=1e-5)
+                    play.finish()
+                    np.testing.assert_allclose(dot.get_center(), start + move, atol=1e-5)
+
+    def test_two_shapes_at_two_depths_change_places(self):
+        near, far = Square().shift(LEFT + 2 * OUT), Square().shift(RIGHT - OUT)
+        places = far.get_center().copy(), near.get_center().copy()
+        swap = Swap(near, far)
+        swap.begin()
+        swap.interpolate(1)
+        swap.finish()
+        for shape, place in zip((near, far), places):
+            np.testing.assert_allclose(shape.get_center(), place, atol=1e-5)
+
+    def test_a_flat_arc_keeps_its_bytes(self):
+        def as_before(angle, axis, start, end, alpha):
+            """The formula as it was, which is right where nothing goes along the axis."""
+            vects = end - start
+            centers = start + 0.5 * vects
+            if angle != np.pi:
+                centers += np.cross(axis, vects / 2.0) / math.tan(angle / 2)
+            return centers + np.dot(start - centers, rotation_matrix_transpose(alpha * angle, axis))
+
+        rng = np.random.RandomState(3)
+        for dtype in ("f4", "f8"):
+            start, end = (rng.uniform(-3, 3, (25, 3)).astype(dtype) for _ in range(2))
+            start[:, 2] = end[:, 2] = rng.uniform(-1, 1, 25)
+            for angle in (-2.5, 0.4, np.pi):
+                for alpha in (0, 0.3, 1):
+                    with self.subTest(dtype=dtype, angle=angle, alpha=alpha):
+                        self.assertEqual(path_along_arc(angle)(start, end, alpha).tobytes(),
+                                         as_before(angle, OUT, start, end, alpha).tobytes())

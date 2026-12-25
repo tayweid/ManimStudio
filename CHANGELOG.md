@@ -68,6 +68,8 @@ interfaces may still change before the first public release.
   things in a scene you already have:** look again at whatever is placed or
   sized by a group after such a move, above all where a position was adjusted
   by eye.
+- A `Transform` with a `path_arc` also gets to another depth. It went across
+  and stayed as near to the viewer as it was; `Swap` and `CyclicReplace` too.
 - `Rotating` turns a shape in place while something else is placed by it.
   The shape drifted away.
 - A 3D surface can become one of another size, by `Transform(Sphere(),
