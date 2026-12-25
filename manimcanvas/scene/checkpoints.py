@@ -367,17 +367,23 @@ class CheckpointMixin:
         module = self._reload_module()
         if module is None:
             return
-        # A function scene's parameter is on its def line, outside the body:
-        # the reloaded class may name it differently from the one running
+        # The edit may be in another method, in setup(), or in the name a
+        # function scene gives its parameter: all of them are the class's
         fresh = getattr(module, type(self).__name__, None)
-        if isinstance(fresh, type):
-            self._scene_handle = getattr(fresh, '_scene_handle', None)
+        if isinstance(fresh, type) and issubclass(fresh, CheckpointMixin):
+            self.__class__ = fresh
 
         self.animation_checkpoints = []
         self.current_animation_index = -1
         self.frontier_index = -1
         self._presentation_ready = False
-        self.clear()
+        self._start_over()
+        try:
+            self.setup()
+        except Exception as error:
+            print("Error in setup():")
+            traceback.print_exc()
+            self._load_error = {"message": f"{type(error).__name__}: {error}"}
         self._create_checkpoint_zero(namespace=vars(module))
         self.update_frame(dt=0, force_draw=True)
 

@@ -30,6 +30,11 @@ what they had named as still wrong put right.
   it is redrawn as was never added. So `become` takes a depth test on and never
   off, and members that come from a target or a new number get their shape's.
   `deactivate_depth_test` takes it off.
+- **An edit outside `construct()` starts from the new class**, with the clock,
+  the camera and the random numbers as at launch and `setup()` run again
+  (`_start_over`). Only the module's names were new: `self` was still of the old
+  class, so an edited method did nothing. Found while the ambient rotation was
+  put into the checkpoints.
 
 ## The watcher looks away while uv works (2026-12-25)
 

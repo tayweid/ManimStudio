@@ -167,8 +167,6 @@ class Scene(CheckpointMixin, InteractionMixin, PresentationMixin):
             **self.camera_config
         )
         self.frame: CameraFrame = self.camera.frame
-        self.frame.reorient(*self.default_frame_orientation)
-        self.frame.make_orientation_default()
 
         self.file_writer = SceneFileWriter(self, **self.file_writer_config)
         # CE keeps the camera out of the mobject list; ManimGL seeded the
@@ -199,11 +197,9 @@ class Scene(CheckpointMixin, InteractionMixin, PresentationMixin):
         self.hold_on_wait = self.presenter_mode
         self.quit_interaction = False
 
-        # Much nicer to work with deterministic scenes
-        if self.random_seed is not None:
-            random.seed(self.random_seed)
-            np.random.seed(self.random_seed)
-        
+        self._as_made = self.get_state()
+        self._start_over()
+
         # Checkpoint system for arrow key navigation
         self.animation_checkpoints = []  # List of dicts with {index, line_number, unit_index, state, namespace}
         self.current_animation_index = -1
@@ -294,6 +290,19 @@ class Scene(CheckpointMixin, InteractionMixin, PresentationMixin):
                 log.exception("Scene cleanup failed while handling an earlier error")
             raise
         self.tear_down()
+
+    def _start_over(self) -> None:
+        """Empty, its clock at zero and its camera where the class starts it,
+        as before setup()."""
+        with self.mobject_list_transaction():
+            self.clear()
+            self.restore_state(self._as_made)
+        self.frame.reorient(*self.default_frame_orientation)
+        self.frame.make_orientation_default()
+        # Much nicer to work with deterministic scenes
+        if self.random_seed is not None:
+            random.seed(self.random_seed)
+            np.random.seed(self.random_seed)
 
     def setup(self) -> None:
         """

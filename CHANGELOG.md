@@ -514,6 +514,10 @@ interfaces may still change before the first public release.
 - **A save made while a scene is opening is seen.** One that landed after
   the file was read and before the viewer was watching it was taken for the
   version on screen, and the viewer kept the old scene until the next save.
+- **An edit outside `construct()` starts the scene over as if it had just been
+  opened**, and goes back to where you were. An edited method of the scene went
+  on running as it had been until Restart. The camera stayed where it was, so a
+  zoom was taken twice, and what `setup()` had put in the scene was gone.
 - **All of what was saved is seen.** When a second save came before the
   viewer had taken in the first, when a save did not parse, and when one was
   made while presenting, the viewer could keep an old constant or helper

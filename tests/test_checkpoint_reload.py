@@ -5,13 +5,13 @@ a temp scene file, then simulates file saves the way the watcher thread
 reports them.
 """
 
+import contextlib
 import io
 import os
 import random
 import tempfile
 import textwrap
 import unittest
-from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -41,7 +41,7 @@ BASE = textwrap.dedent('''\
 ''')
 
 
-@contextmanager
+@contextlib.contextmanager
 def observe_playback(scene):
     """Run real animation interpolation without rendering or writing frames.
 
@@ -718,6 +718,80 @@ class TestFileChange(CheckpointSceneTest):
 
 CONSTANT = ("HELPER_SHIFT = 0.5", "HELPER_SHIFT = 2.0")
 BODY = ("        square = Square()\n", "        marker = 123\n        square = Square()\n")
+
+
+class TestEditOutsideConstruct(CheckpointSceneTest):
+    """It leaves what opening the edited file and going as far would. The
+    camera stayed where it was, so a zoom was taken twice, the clock went on,
+    what setup() had added was gone, and an edited method ran as it had been."""
+
+    scene_source = textwrap.dedent('''\
+        from manimcanvas import *
+
+        SIDE = 1
+
+        class EditScene(Scene):
+            def setup(self):
+                self.add(Dot())
+
+            def card(self):
+                return Square(side_length=SIDE).shift(np.random.rand() * RIGHT)
+
+            def construct(self):
+                card = self.card()
+                self.play(FadeIn(card), run_time=0.05)
+                self.play(self.camera.frame.animate.scale(0.5).shift(UP), run_time=0.05)
+                self.play(card.animate.shift(UP), run_time=0.05)
+    ''')
+
+    EDITS = {
+        "a constant": ("SIDE = 1", "SIDE = 2"),
+        "a method": ("return Square(side_length=SIDE)", "return Circle()"),
+        "setup": ("self.add(Dot())", "self.add(Triangle())"),
+        "the kind of scene": ("EditScene(Scene)", "EditScene(ThreeDScene)"),
+    }
+
+    def run_all(self):
+        for _ in range(3):
+            self.scene.run_next_animation()
+
+    @staticmethod
+    def look(scene):
+        frame = scene.camera.frame
+        return {
+            "shapes": [(type(shape).__name__, shape.depth_test, *shape.get_center().round(5), round(shape.get_width(), 5))
+                       for shape in scene.mobjects],
+            "camera": (*frame.get_center().round(5), *np.round(frame.get_shape(), 5), *np.round(frame.get_euler_angles(), 5)),
+            "clock": [(round(checkpoint["state"].time, 5), checkpoint["state"].num_plays, checkpoint["unit_index"])
+                      for checkpoint in scene.animation_checkpoints],
+        }
+
+    def test_it_is_as_if_the_file_had_just_been_opened(self):
+        for name, (old, new) in self.EDITS.items():
+            with self.subTest(name):
+                self.tearDown()
+                self.setUp()
+                self.run_all()
+                edited = self.scene_source.replace(old, new)
+                self.save(edited, edited.splitlines().index(next(line for line in edited.splitlines() if new in line)) + 1)
+                there, self.scene_source, source = self.look(self.scene), edited, self.scene_source
+                try:
+                    self.tearDown()
+                    self.setUp()
+                finally:
+                    self.scene_source = source
+                self.run_all()
+                self.assertEqual(there, self.look(self.scene))
+
+    def test_an_error_in_setup_is_told_and_the_scene_goes_on(self):
+        self.run_all()
+        with contextlib.redirect_stderr(io.StringIO()) as said:
+            self.save(self.scene_source.replace("self.add(Dot())", "self.add(Dto())"), 7)
+        self.assertIn("Dto", self.scene._load_error["message"])
+        self.assertIn("Dto", said.getvalue())
+        self.assertEqual(self.scene.current_animation_index, 3)
+        self.save(self.scene_source, 7)
+        self.assertIsNone(self.scene._load_error)
 
 
 class TestEverySaveCounts(CheckpointSceneTest):
