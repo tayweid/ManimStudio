@@ -9,6 +9,15 @@ it stands lives in `CLAUDE.md`. Commit messages carry the finer grain.
 
 Found while a group's box was made to follow its members (the entry below).
 
+- **A `Succession` gives each animation the time it asks for.** `Wait` raised
+  wherever it was written. It is now the animation of an empty path, which the
+  scene holds while it plays and then drops. To hold its second between two
+  others it needs its own share, and a `Succession` gave equal ones: an
+  animation of 1 s and one of 3 had 2 s each. Each has the part of the whole
+  that its `run_time` is, as in CE. The whole takes as long as it did. A step
+  can be longer than an animation, and a skipped play is one step, so every
+  animation passed on the way is begun and finished. Those in the middle never
+  ran, and their shapes stayed where they had been.
 - **An arc goes straight along its axis.** Turning about an axis moves nothing
   along it, so what the two ends differ by along it is added, `alpha` of it at
   `alpha`. Nothing is added to a flat move, which writes the bytes it did.

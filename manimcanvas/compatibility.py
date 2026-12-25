@@ -8,6 +8,7 @@ allowing CE code to run on the GL backend with minimal changes.
 from .animation.transform import Transform as _Transform
 from .animation.creation import ShowCreation
 from .animation.animation import Animation
+from .mobject.types.vectorized_mobject import VMobject
 
 
 # Animation Aliases
@@ -83,9 +84,12 @@ class Rotate(_Transform):
 
 # Special Animations
 class Wait(Animation):
-    """Wait animation - pauses for a duration."""
-    def __init__(self, duration=1.0, **kwargs):
-        super().__init__(None, run_time=duration, **kwargs)
+    """CE-compatible Wait: a time in which nothing moves, played alone or
+    between the animations of a Succession."""
+    def __init__(self, run_time=1.0, **kwargs):
+        # An animation has a mobject, which the scene holds while it plays:
+        # this one's is empty, and leaves with it.
+        super().__init__(VMobject(), run_time=run_time, remover=True, **kwargs)
 
 
 def Circumscribe(mobject, shape=None, time_width=0.3, buff=None,

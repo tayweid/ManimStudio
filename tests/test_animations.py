@@ -9,9 +9,9 @@ import numpy as np
 
 from manimcanvas import (
     DOWN, LEFT, OUT, RIGHT, UP, Animation, Annulus, Dot, FadeIn, FlickerIn,
-    Polygon, Rotating, ShowIncreasingSubsets, Square, Swap, Text, Transform,
-    TurnInsideOut, VGroup, VMobject, ValueTracker, always_redraw, linear,
-    path_along_arc, there_and_back,
+    Polygon, Rotating, Scene, ShowIncreasingSubsets, Square, Succession, Swap,
+    Text, Transform, TurnInsideOut, VGroup, VMobject, ValueTracker, Wait,
+    always_redraw, linear, path_along_arc, there_and_back,
 )
 from manimcanvas.animation.fading import _flicker_schedule
 from manimcanvas.utils.space_ops import rotation_matrix_transpose
@@ -218,3 +218,60 @@ class ArcsInDepth(unittest.TestCase):
                     with self.subTest(dtype=dtype, angle=angle, alpha=alpha):
                         self.assertEqual(path_along_arc(angle)(start, end, alpha).tobytes(),
                                          as_before(angle, OUT, start, end, alpha).tobytes())
+
+
+class Waiting(unittest.TestCase):
+    """``Wait`` raised wherever it was written. It is a time in which nothing
+    moves, played alone or between two animations."""
+
+    @staticmethod
+    def scene(skip=False):
+        scene = Scene(window=None)
+        scene.show_animation_progress = False
+        scene.skip_animations = scene.original_skipping_status = skip
+        scene.camera.fps = 10
+        return scene
+
+    def test_a_wait_takes_its_time_and_leaves_nothing(self):
+        for name, wait, time in (("bare", lambda: Wait(), 1), ("timed", lambda: Wait(0.5), 0.5),
+                                 ("by name", lambda: Wait(run_time=2), 2)):
+            for skip in (False, True):
+                with self.subTest(name, skip=skip):
+                    scene, square = self.scene(skip), Square()
+                    scene.add(square)
+                    before = square.get_points().copy()
+                    scene.play(wait())
+                    self.assertAlmostEqual(scene.get_time(), time, places=6)
+                    self.assertEqual(scene.mobjects, [square])
+                    np.testing.assert_array_equal(square.get_points(), before)
+
+    def test_a_succession_waits_between_two_animations(self):
+        for skip in (False, True):
+            with self.subTest(skip=skip):
+                scene, one, two = self.scene(skip), Square(), Dot()
+                scene.add(one, two)
+                scene.play(Succession(one.animate.shift(UP), Wait(2), two.animate.shift(DOWN)))
+                self.assertAlmostEqual(scene.get_time(), 4, places=6)
+                np.testing.assert_allclose([one.get_center(), two.get_center()], [UP, DOWN], atol=1e-6)
+                self.assertEqual(scene.mobjects, [one, two])
+
+    def test_each_part_of_a_succession_takes_its_own_time(self):
+        one, two = Square(), Dot()
+        turns = Succession(one.animate(rate_func=linear).shift(4 * UP), Wait(2),
+                           two.animate(run_time=0.5, rate_func=linear).shift(4 * DOWN))
+        self.assertEqual(turns.get_run_time(), 3.5)
+        turns.begin()
+        for time, up, down in ((0.25, 1, 0), (0.5, 2, 0), (1, 4, 0), (2, 4, 0), (3, 4, 0), (3.25, 4, 2), (3.5, 4, 4)):
+            turns.interpolate(time / 3.5)
+            with self.subTest(time=time):
+                np.testing.assert_allclose((one.get_center()[1], -two.get_center()[1]), (up, down), atol=1e-5)
+        turns.finish()
+
+    def test_a_skipped_succession_ends_as_a_played_one(self):
+        # A skipped play is one step, from the start to the end.
+        for skip in (False, True):
+            with self.subTest(skip=skip):
+                scene, shapes = self.scene(skip), [Square() for _ in range(4)]
+                scene.add(*shapes)
+                scene.play(Succession(*(shape.animate.shift(UP) for shape in shapes)), run_time=0.4)
+                np.testing.assert_allclose([shape.get_center() for shape in shapes], [UP] * 4, atol=1e-6)

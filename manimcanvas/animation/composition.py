@@ -6,7 +6,6 @@ from manimcanvas.mobject.mobject import _AnimationBuilder
 from manimcanvas.mobject.mobject import Group
 from manimcanvas.mobject.types.vectorized_mobject import VGroup
 from manimcanvas.mobject.types.vectorized_mobject import VMobject
-from manimcanvas.utils.bezier import integer_interpolate
 from manimcanvas.utils.bezier import interpolate
 from manimcanvas.utils.iterables import remove_list_redundancies
 from manimcanvas.utils.simple_functions import clip
@@ -132,25 +131,43 @@ class Succession(AnimationGroup):
 
     def begin(self) -> None:
         assert len(self.animations) > 0
+        self.active_index = 0
         self.active_animation = self.animations[0]
         self.active_animation.begin()
 
     def finish(self) -> None:
+        self._activate(len(self.animations) - 1)
         self.active_animation.finish()
 
     def update_mobjects(self, dt: float) -> None:
         self.active_animation.update_mobjects(dt)
 
     def interpolate(self, alpha: float) -> None:
-        index, subalpha = integer_interpolate(
-            0, len(self.animations), alpha
-        )
-        animation = self.animations[index]
-        if animation is not self.active_animation:
+        index, subalpha = self._turn_at(alpha)
+        self._activate(index)
+        self.active_animation.interpolate(subalpha)
+
+    def _turn_at(self, alpha: float) -> tuple[int, float]:
+        """Whose turn it is at ``alpha``, and how far into it: each has the
+        part of the whole that its own run time is."""
+        run_times = [anim.get_run_time() for anim in self.animations]
+        time = max(alpha, 0) * sum(run_times)
+        if alpha < 1:
+            for index, run_time in enumerate(run_times):
+                if time < run_time:
+                    return index, time / run_time
+                time -= run_time
+        return len(run_times) - 1, 1.0
+
+    def _activate(self, index: int) -> None:
+        """Finish the active animation and begin the one at ``index``, after
+        playing through any between them: a step can be longer than an
+        animation, and a skipped play is one step."""
+        while self.active_index != index:
             self.active_animation.finish()
-            animation.begin()
-            self.active_animation = animation
-        animation.interpolate(subalpha)
+            self.active_index = min(self.active_index + 1, index)
+            self.active_animation = self.animations[self.active_index]
+            self.active_animation.begin()
 
 
 class LaggedStart(AnimationGroup):

@@ -70,6 +70,13 @@ interfaces may still change before the first public release.
   by eye.
 - A `Transform` with a `path_arc` also gets to another depth. It went across
   and stayed as near to the viewer as it was; `Swap` and `CyclicReplace` too.
+- `Wait(2)` works in a `play` and between the animations of a `Succession`.
+  It stopped the scene with an error.
+- Each animation of a `Succession` takes its own `run_time`. They had equal
+  shares of the whole: one of 1 second and one of 3 took 2 each. **This
+  changes the timing of a `Succession` whose animations differ in length**, and
+  not how long it takes. A skipped one no longer leaves out the animations in
+  the middle.
 - `Rotating` turns a shape in place while something else is placed by it.
   The shape drifted away.
 - A 3D surface can become one of another size, by `Transform(Sphere(),
