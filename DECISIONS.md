@@ -26,6 +26,10 @@ what they had named as still wrong put right.
   and a play that was skipped turned it by 0.2 however long it was. The four
   scenes of the course that use it (`Part_B/Bx_Market_Animation`) ask for 0.08, 0.1
   and 1, which are rates by the second, and are not shown to anyone yet.
+- **A shape keeps a depth test it has.** `ThreeDScene.add` gives it one, and what
+  it is redrawn as was never added. So `become` takes a depth test on and never
+  off, and members that come from a target or a new number get their shape's.
+  `deactivate_depth_test` takes it off.
 
 ## The watcher looks away while uv works (2026-12-25)
 

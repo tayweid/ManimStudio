@@ -1029,11 +1029,12 @@ class Mobject(object):
     def _match_drawing(self, mobject: Mobject) -> None:
         """Draw the rows as the other's are, unless it is a group with none:
         its flags say nothing, and these would draw the shape it was wrong
-        when that returns."""
+        when that returns. A depth test stays: a ThreeDScene gave it to the
+        shape it was told to add, and what that is redrawn as knows of none."""
         if mobject.has_points():
             self.shader_folder = mobject.shader_folder
             self.texture_paths = mobject.texture_paths
-            self.depth_test = mobject.depth_test
+            self.depth_test = self.depth_test or mobject.depth_test
             self.render_primitive = mobject.render_primitive
 
     def looks_identical(self, mobject: Mobject) -> bool:

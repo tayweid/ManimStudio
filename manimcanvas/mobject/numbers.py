@@ -204,6 +204,8 @@ class DecimalNumber(VMobject):
         self.set_style(**style)
         for submob in self.get_family():
             submob.uniforms.update(self.uniforms)
+        if self.depth_test:   # new digits have none
+            self.apply_depth_test()
         return self
 
     def _handle_scale_side_effects(self, scale_factor: float) -> Self:

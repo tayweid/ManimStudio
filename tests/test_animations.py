@@ -14,10 +14,11 @@ from manimcanvas import (
     DotCloud, FadeIn, FadeOut, FlickerIn, Group, GrowFromCenter, PhaseFlow,
     Polygon, ReplacementTransform, Rotate, Rotating, Scene, ShowCreation,
     ShowCreationThenFadeOut, ShowIncreasingSubsets, ShowSubmobjectsOneByOne,
-    Sphere, Square, Succession, Swap, Text, Transform, TransformMatchingShapes,
-    Triangle, TurnInsideOut, UpdateFromAlphaFunc, VGroup, VMobject,
-    ValueTracker, Wait, always_redraw, cycle_animation, linear, path_along_arc,
-    rotate_vector, smooth, there_and_back, turn_animation_into_updater,
+    Sphere, Square, Succession, Swap, Text, ThreeDScene, Transform,
+    TransformMatchingShapes, Triangle, TurnInsideOut, UpdateFromAlphaFunc,
+    VGroup, VMobject, ValueTracker, Wait, always_redraw, cycle_animation,
+    linear, path_along_arc, rotate_vector, smooth, there_and_back,
+    turn_animation_into_updater,
 )
 from manimcanvas.animation.fading import _flicker_schedule
 from manimcanvas.camera.camera_frame import CameraFrame
@@ -228,9 +229,9 @@ class ArcsInDepth(unittest.TestCase):
                                          as_before(angle, OUT, start, end, alpha).tobytes())
 
 
-def still_scene(skip=False):
+def still_scene(skip=False, kind=Scene):
     """A scene that draws nothing, at four frames a second."""
-    scene = Scene(window=None)
+    scene = kind(window=None)
     scene.show_animation_progress, scene.camera.fps = False, 4
     scene.skip_animations = scene.original_skipping_status = skip
     scene.emit_frame = scene.camera.capture = lambda *args, **kwargs: None
@@ -688,6 +689,44 @@ class GroupsOfTwoKinds(unittest.TestCase):
                 for start, end in ((GlowDot(LEFT), Group(GlowDot(UP), GlowDot(DOWN))), (Group(GlowDot(UP), GlowDot(DOWN)), GlowDot(LEFT))):
                     still_scene().play(Transform(start, end))
                     np.testing.assert_allclose(start.get_bounding_box(), end.get_bounding_box(), atol=1e-6)
+
+
+class DepthOfAShapeDrawnAgain(unittest.TestCase):
+    """A ThreeDScene gives what it adds a depth test. A flat shape that was
+    drawn again, or became another, lost it, and lay over what is in front."""
+
+    CHANGES = {
+        "always_redraw": (lambda: always_redraw(lambda: VGroup(Square(), Dot())), lambda scene, shape: scene.wait(0.1)),
+        "become": (Square, lambda scene, shape: shape.become(VGroup(Circle(), Dot(), Square()))),
+        "restore": (lambda: Square().save_state(), lambda scene, shape: shape.shift(UP).restore()),
+        "a number": (lambda: DecimalNumber(1.5), lambda scene, shape: shape.set_value(123.75)),
+        "into another": (Square, lambda scene, shape: scene.play(Transform(shape, Circle()))),
+        "into a group": (Square, lambda scene, shape: scene.play(Transform(shape, VGroup(Circle(), Dot())))),
+        "into a plain group": (Square, lambda scene, shape: scene.play(Transform(shape, Group(Circle(), Dot())))),
+        "a group into more": (lambda: VGroup(Square(), Dot()),
+                              lambda scene, shape: scene.play(Transform(shape, VGroup(Circle(), Dot(), Square())))),
+        "a word": (lambda: Text("ab"), lambda scene, shape: scene.play(Transform(shape, Text("abcd")))),
+    }
+
+    def test_it_keeps_its_depth_test(self):
+        for name, (make, change) in self.CHANGES.items():
+            for kind, expected in ((ThreeDScene, True), (Scene, False)):
+                with self.subTest(name, scene=kind.__name__):
+                    scene, shape = still_scene(kind=kind), make()
+                    scene.add(shape)
+                    change(scene, shape)
+                    self.assertEqual({member.depth_test for member in shape.family_members_with_points()}, {expected})
+
+    def test_members_added_one_by_one_give_theirs_to_the_group(self):
+        scene, square, dot = still_scene(kind=ThreeDScene), Square(), Dot()
+        scene.add(square, dot)
+        both = VGroup(square, dot)
+        scene.play(Transform(both, VGroup(Circle(), Dot(), Square())))
+        self.assertTrue(all(member.depth_test for member in both.family_members_with_points()))
+
+    def test_it_can_be_taken_away(self):
+        square = Square().apply_depth_test().deactivate_depth_test()
+        self.assertFalse(square.become(Circle()).depth_test)
 
 
 class AnimationsFromAGenerator(unittest.TestCase):

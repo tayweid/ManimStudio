@@ -103,6 +103,9 @@ interfaces may still change before the first public release.
   in ManimCE. It turned by that much in every frame. **A scene that uses it turns
   about 30 times more slowly now.** A checkpoint keeps whether the camera turns,
   more than one angle can change at a time, and one of them can be stopped.
+- A flat shape in a 3D scene stays behind what is in front of it when it is
+  drawn again, by `always_redraw`, `become`, `restore` or as a number that
+  changes, and when it becomes a group. It lay over everything from then on.
 - A `Transform` of a group blends each member's lighting. A member kept the
   lighting it had if the group's own did not change.
 - `Wait(2)` works in a `play` and between the animations of a `Succession`.

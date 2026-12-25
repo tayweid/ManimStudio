@@ -114,6 +114,7 @@ class Transform(Animation):
         exactly as small as what is on screen.
         """
         mob = self.mobject
+        depth_test = any(member.depth_test for member in mob.family_members_with_points())
         target = self.target_mobject.copy()
         if mob.data.dtype != target.data.dtype and target.has_points():
             target.push_self_into_submobjects()  # as align_family did
@@ -122,6 +123,8 @@ class Transform(Animation):
         mob.set_uniforms(target.uniforms)
         mob.bounding_box[:] = target.bounding_box
         mob._match_drawing(target)
+        if depth_test:   # a ThreeDScene gave it one, and knows nothing of the target's members
+            mob.apply_depth_test()
         mob._needs_new_bounding_box = target._needs_new_bounding_box
         # Carry named family members over (axes.x_axis and the like),
         # mirroring become()
