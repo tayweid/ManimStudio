@@ -138,11 +138,7 @@ class Scene(CheckpointMixin, InteractionMixin, PresentationMixin):
         self.presenter_mode = presenter_mode
         self.default_wait_time = default_wait_time
 
-        self.camera_config = merge_dicts_recursively(
-            manim_config.camera,         # Global default
-            self.default_camera_config,  # Updated configuration that subclasses may specify
-            camera_config,               # Updated configuration from instantiation
-        )
+        self._given_camera_config = camera_config
         self.file_writer_config = merge_dicts_recursively(
             manim_config.file_writer,
             self.default_file_writer_config,
@@ -159,14 +155,9 @@ class Scene(CheckpointMixin, InteractionMixin, PresentationMixin):
         self._web_viewer = window if getattr(window, 'is_web_viewer', False) else None
         if self.window:
             self.window.init_for_scene(self)
-            self.camera_config["fps"] = 30
 
         # Core state of the scene
-        self.camera: Camera = self.camera_class(
-            samples=self.samples,
-            **self.camera_config
-        )
-        self.frame: CameraFrame = self.camera.frame
+        self._make_camera()
 
         self.file_writer = SceneFileWriter(self, **self.file_writer_config)
         # CE keeps the camera out of the mobject list; ManimGL seeded the
@@ -197,8 +188,7 @@ class Scene(CheckpointMixin, InteractionMixin, PresentationMixin):
         self.hold_on_wait = self.presenter_mode
         self.quit_interaction = False
 
-        self._as_made = self.get_state()
-        self._start_over()
+        self._seed()
 
         # Checkpoint system for arrow key navigation
         self.animation_checkpoints = []  # List of dicts with {index, line_number, unit_index, state, namespace}
@@ -292,18 +282,40 @@ class Scene(CheckpointMixin, InteractionMixin, PresentationMixin):
             raise
         self.tear_down()
 
-    def _start_over(self) -> None:
-        """Empty, its clock at zero and its camera where the class starts it,
-        as before setup()."""
-        with self.mobject_list_transaction():
-            self.clear()
-            self.restore_state(self._as_made)
+    def _make_camera(self) -> None:
+        self.camera_config = merge_dicts_recursively(
+            manim_config.camera,         # Global default
+            self.default_camera_config,  # Updated configuration that subclasses may specify
+            self._given_camera_config,   # Updated configuration from instantiation
+        )
+        if self.window:
+            self.camera_config["fps"] = 30
+        self.camera: Camera = self.camera_class(
+            samples=self.samples,
+            **self.camera_config
+        )
+        self.frame: CameraFrame = self.camera.frame
         self.frame.reorient(*self.default_frame_orientation)
         self.frame.make_orientation_default()
+
+    def _seed(self) -> None:
         # Much nicer to work with deterministic scenes
         if self.random_seed is not None:
             random.seed(self.random_seed)
             np.random.seed(self.random_seed)
+
+    def _start_over(self) -> None:
+        """As the class makes it, before setup(): empty, its clock at zero, and
+        with a camera that nothing has turned, lit or given an updater."""
+        with self.mobject_list_transaction():
+            self.clear()
+        self.time = self.skip_time = 0
+        self.num_plays = 0
+        self.undo_stack, self.redo_stack = [], []
+        self.__dict__.pop("ambient_rotation", None)
+        self.camera.release()
+        self._make_camera()
+        self._seed()
 
     def setup(self) -> None:
         """

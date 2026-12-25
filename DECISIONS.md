@@ -33,11 +33,13 @@ what they had named as still wrong put right.
   a depth test by its kind and tells nobody: a label beside a ball had got one
   from it in a flat scene, and was gone behind the ball. In the course one play
   shows it: in B4 a number was drawn over the bars that hid the word beside it.
-- **An edit outside `construct()` starts from the new class**, with the clock,
-  the camera and the random numbers as at launch and `setup()` run again
+- **An edit outside `construct()` starts from the new class**, with the clock and
+  the random numbers as at launch, a new camera, and `setup()` run again
   (`_start_over`). Only the module's names were new: `self` was still of the old
   class, so an edited method did nothing. Found while the ambient rotation was
-  put into the checkpoints.
+  put into the checkpoints. The camera is made anew, not put back: an updater,
+  the light and the order of its angles are part of it, and putting back its
+  place and direction left those.
 - **uv adds a package to a copy of the scene's file**, and only the header is
   moved into the file, as the file is by then. If the header itself was edited
   meanwhile, uv is asked again with the new one. The copy is out of the way,

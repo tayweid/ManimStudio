@@ -738,13 +738,18 @@ class TestEditOutsideConstruct(CheckpointSceneTest):
         SIDE = 1
 
         class EditScene(Scene):
+            default_camera_config = dict(background_color=BLACK)
+
             def setup(self):
                 self.add(Dot())
+                self.camera.light_source.shift(RIGHT)
+                self.frame.add_updater(lambda frame, dt: frame.shift(dt * LEFT))
 
             def card(self):
                 return Square(side_length=SIDE).shift(np.random.rand() * RIGHT)
 
             def construct(self):
+                self.camera.frame.set_euler_axes("zxy")
                 card = self.card()
                 self.play(FadeIn(card), run_time=0.05)
                 self.play(self.camera.frame.animate.scale(0.5).shift(UP), run_time=0.05)
@@ -755,6 +760,7 @@ class TestEditOutsideConstruct(CheckpointSceneTest):
         "a constant": ("SIDE = 1", "SIDE = 2"),
         "a method": ("return Square(side_length=SIDE)", "return Circle()"),
         "setup": ("self.add(Dot())", "self.add(Triangle())"),
+        "the background": ("background_color=BLACK", "background_color=BLUE"),
         "the kind of scene": ("EditScene(Scene)", "EditScene(ThreeDScene)"),
     }
 
@@ -768,7 +774,9 @@ class TestEditOutsideConstruct(CheckpointSceneTest):
         return {
             "shapes": [(type(shape).__name__, shape.depth_test, *shape.get_center().round(5), round(shape.get_width(), 5))
                        for shape in scene.mobjects],
-            "camera": (*frame.get_center().round(5), *np.round(frame.get_shape(), 5), *np.round(frame.get_euler_angles(), 5)),
+            "camera": (*frame.get_center().round(5), *np.round(frame.get_shape(), 5), *np.round(frame.get_euler_angles(), 5),
+                       frame.euler_axes, len(frame.updaters), *scene.camera.light_source.get_center().round(5),
+                       *scene.camera.background_rgba),
             "clock": [(round(checkpoint["state"].time, 5), checkpoint["state"].num_plays, checkpoint["unit_index"])
                       for checkpoint in scene.animation_checkpoints],
         }
