@@ -1,6 +1,6 @@
 """Surfaces as control nets (docs/phase_b2_plan.md): construction, the CPU
-grid the reference renderers draw, alignment, one surface made into another
-of another size, and what stays untouched."""
+grid the reference renderers draw, a normal on every row, alignment, one
+surface made into another of another size, and what stays untouched."""
 
 import itertools
 import os
@@ -14,11 +14,12 @@ from PIL import Image
 from manimcanvas.animation.creation import ShowCreation
 from manimcanvas.animation.fading import FadeIn
 from manimcanvas.animation.transform import Restore, Transform
-from manimcanvas.constants import BLUE, PI, RED, RIGHT
+from manimcanvas.constants import BLUE, DEGREES, LEFT, ORANGE, PI, RED, RIGHT, TAU
 from manimcanvas.mobject.mobject import Group
+from manimcanvas.mobject import three_dimensions
 from manimcanvas.mobject.mobject_update_utils import always_redraw
 from manimcanvas.mobject.three_dimensions import (
-    Cone, Cube, Cylinder, Sphere, Square3D, SurfaceMesh, Torus)
+    Cone, Cube, Cylinder, Disk3D, Line3D, Sphere, Square3D, SurfaceMesh, Torus)
 from manimcanvas.mobject.types.surface import ParametricSurface, SGroup, Surface, TexturedSurface
 from manimcanvas.mobject.types.vectorized_mobject import VMobject
 from manimcanvas.mobject.types.vmobject_3d import Circle3D, Text, VMobject3D
@@ -102,6 +103,77 @@ class NetConstruction(unittest.TestCase):
         self.assertFalse(surface.net)
         np.testing.assert_array_equal(surface.get_shader_data()["point"],
                                       surface.get_points()[surface.get_triangle_indices()])
+
+
+def around(radius_and_height, start=0, end=1, **kwargs):
+    """A curve turned about the z axis, sampled in polar coordinates."""
+    def uv_func(s, angle):
+        radius, height = radius_and_height(s)
+        return [radius * np.cos(angle), radius * np.sin(angle), height]
+    return ParametricSurface(uv_func, u_range=(start, end), v_range=(0, TAU), resolution=(21, 41), **kwargs)
+
+
+def bowl(**kwargs):
+    return around(lambda r: (r, r * r), **kwargs)
+
+
+@np.errstate(invalid="ignore")
+def sphere_by_height():
+    """A step past either pole is the square root of a negative number."""
+    return around(lambda z: (np.sqrt(1 - z * z), z), start=-1)
+
+
+# Surfaces that close up to a point, each with its true normal at (u, v).
+CLOSED_UP = {
+    "a tip, another normal on every side": (lambda: Cone(height=1), lambda u, v: (np.cos(u), np.sin(u), 1)),
+    "the centre of a disc": (Disk3D, lambda u, v: (0, 0, 1)),
+    "the pole of a bowl": (bowl, lambda r, t: (-2 * r * np.cos(t), -2 * r * np.sin(t), 1)),
+    "a bowl from its rim in": (lambda: bowl(start=1, end=0), lambda r, t: (-2 * r * np.cos(t), -2 * r * np.sin(t), 1)),
+    # Pi to eleven digits is a hair past the pole, where the product is tiny
+    # and points into the sphere.
+    "both poles, one typed by hand": (lambda: Sphere(v_range=(0, 3.14159265359), true_normals=False),
+                                      Sphere(resolution=(3, 3)).uv_func),
+    "both poles, a step past them no number": (
+        sphere_by_height, lambda z, t: (-np.sqrt(1 - z * z) * np.cos(t), -np.sqrt(1 - z * z) * np.sin(t), -z)),
+}
+
+
+class EveryRowHasANormal(unittest.TestCase):
+    """A normal is a small step along u crossed with one along v. Where a
+    surface closes up to a point one of them goes nowhere, and a row left
+    without a normal is lit white."""
+
+    def assert_has_normals(self, surface):
+        for rows in (surface.data, surface.get_grid_data()):
+            length = np.linalg.norm(rows["d_normal_point"].astype(float) - rows["point"], axis=1)
+            self.assertTrue(np.all(np.isfinite(length) & (length > 0)))
+
+    def test_on_every_stock_surface(self):
+        stock = [shape for shape in vars(three_dimensions).values() if isinstance(shape, type)
+                 and issubclass(shape, Surface) and shape.__module__ == three_dimensions.__name__]
+        self.assertIn(Cone, stock)
+        for shape in stock:
+            whole = shape(LEFT, RIGHT) if shape is Line3D else shape()
+            for surface in whole.family_members_with_points():
+                with self.subTest(shape.__name__):
+                    self.assert_has_normals(surface)
+
+    def test_on_a_scenes_own_surfaces(self):
+        for name, (build, _) in CLOSED_UP.items():
+            with self.subTest(name):
+                self.assert_has_normals(build())
+        with self.subTest("a fold, where the two steps are one"):
+            self.assert_has_normals(ParametricSurface(lambda u, v: [u + v, u * v, 0], resolution=(21, 21)))
+
+    def test_it_is_the_limit_at_that_row(self):
+        for name, (build, true_normal) in CLOSED_UP.items():
+            with self.subTest(name):
+                surface = build()
+                nu, nv = surface.resolution
+                true = np.array([true_normal(u, v) for u in np.linspace(*surface.u_range, nu)
+                                 for v in np.linspace(*surface.v_range, nv)], dtype=float)
+                cosines = (surface.get_grid_unit_normals() * true).sum(axis=1) / np.linalg.norm(true, axis=1)
+                self.assertGreater(cosines.min(), np.cos(5 * DEGREES))
 
 
 class NetAlignment(unittest.TestCase):
@@ -1056,6 +1128,20 @@ class NetEvaluationOnTheGpu(unittest.TestCase):
                     with self.subTest(name, first=str(first), way=way, **switches):
                         landed = take_over(first.copy(), second.copy())
                         self.assertLessEqual(np.abs(picture(landed) - wanted).max(), 1)
+
+    def test_a_surface_that_closes_up_has_no_white_in_it(self):
+        """EveryRowHasANormal, in the picture: from above, where the tip, the
+        middle and the pole are in plain sight, and from the side."""
+        from tests.surface_fixtures import viewed
+
+        shapes = {"cone": Cone, "disc": Disk3D, "bowl": bowl}
+        for (name, shape), phi, switches in itertools.product(shapes.items(), (0, 60), SURFACE_SWITCHES[::2]):
+            with self.subTest(name, phi=phi, **switches), patch.dict(os.environ, switches):
+                scene = viewed(shape(color=ORANGE), phi=phi, zoom=2.4, resolution=(480, 270))
+                header, payload = parse_geometry_message(serialize_scene(scene, GeometryCache()))
+                red, green, blue = np.moveaxis(np.asarray(self.driver.render(header, payload), dtype=int)[..., :3], 2, 0)
+                self.assertGreater(np.count_nonzero(red > blue + 50), 1000, "the shape is there, and orange")
+                self.assertEqual(np.count_nonzero(np.minimum(green, blue) > 200), 0)
 
     def test_camera_changes_resend_nothing_and_a_zoom_grows_the_reservation(self):
         from manimcanvas.web.geometry import GeometryCache

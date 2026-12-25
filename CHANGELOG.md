@@ -97,6 +97,11 @@ interfaces may still change before the first public release.
   data must be its net", or drew neither shape where both had as many
   points. A very coarse one that becomes a very dense one draws in the
   browser too.
+- A 3D surface keeps its colour where it closes up to a point: the tip of a
+  `Cone`, the middle of a `Disk3D`, the pole of a bowl in polar coordinates,
+  textured ones included. It was white there, and the lines a `SurfaceMesh`
+  runs to the point were thin or missing. A dome whose `np.sqrt` ends at its
+  rim draws; it stopped the scene.
 - A change made to a shape in the middle of its play, a colour set by an
   updater say, lasts. It showed for one frame.
 - `Write` finishes its last letter. For 2, 9 or 18 letters, among others, the
