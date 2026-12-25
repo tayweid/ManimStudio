@@ -16,7 +16,7 @@ isosurfaces==0.1.2
     # via manimcanvas
 manimpango==0.6.1
     # via manimcanvas
-mapbox-earcut==2.0.0
+mapbox-earcut==2.1.0
     # via manimcanvas
 numpy==2.4.6 ; python_full_version < '3.12'
     # via
