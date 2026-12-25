@@ -125,6 +125,23 @@ class ProgramGeometry(unittest.TestCase):
         painted[0, 9] += .5
         self.assertFalse(programs_geometry.ProgramRecipe([sources[0], painted]).uniform_fill)
 
+    def test_a_recipe_is_of_the_denser_endpoint_whichever_it_is(self):
+        # The last is past float32: its curves take every step there is.
+        small, large, vast = (programs_geometry.pack_rows(Circle(radius=radius, fill_opacity=1, stroke_width=2,
+                                                                 fill_border_width=2)) for radius in (.1, 3, 1e20))
+
+        def reserved(*sources):
+            with np.errstate(over="ignore"):
+                recipe = programs_geometry.ProgramRecipe(sources)
+            return recipe.density, recipe.capped, recipe.stroke_vertices(8.0), recipe.border_capacity(8.0)
+        few, more, most = (reserved(rows) for rows in (small, large, vast))
+        self.assertTrue(all(less < greater for less, greater in zip(few[2:], more[2:])))
+        self.assertTrue(all(less < greater for less, greater in zip(more[2:], most[2:])))
+        for first, second in ((small, large), (large, small)):
+            self.assertEqual(reserved(first, second), more)
+        for first, second in ((small, vast), (vast, small)):
+            self.assertEqual(reserved(first, second), (few[0], *most[1:]))
+
 
 class ProgramMobject(unittest.TestCase):
     def setUp(self):

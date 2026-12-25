@@ -318,11 +318,22 @@ class NetCacheAccounting(unittest.TestCase):
                 self.assertEqual(cache.nbytes, sum(held.net.nbytes for held in cache.entries.values()))
 
 
-
 class NetCacheSweep(unittest.TestCase):
     """finish_frame sweeps only where an entry went unused (B5.5: a frame
     that used every entry, the still frame's case, sweeps nothing), and
     the reservation's rules give what they gave before their memos."""
+
+    def test_a_net_that_is_not_all_numbers_is_refused_and_not_held(self):
+        from manimcanvas.web.gpu_net_geometry import NetRecipeCache
+        for field in Surface(resolution=(3, 3)).data.dtype.names:
+            for value in (np.nan, np.inf, -np.inf):
+                with self.subTest(field=field, value=value):
+                    cache, surface = NetRecipeCache(), Surface(resolution=(3, 3))
+                    surface.data[field][4, -1] = value
+                    cache.begin_frame()
+                    with self.assertRaisesRegex(ValueError, "net control points must be finite"):
+                        cache.source(surface, revision=surface.revision, pixels_per_unit=100, frame_scale=1)
+                    self.assertEqual((len(cache.entries), cache.nbytes), (0, 0))
 
     def test_an_unused_entry_is_swept_and_a_frame_that_used_all_is_not(self):
         from manimcanvas.web.gpu_net_geometry import NetRecipeCache
@@ -395,6 +406,13 @@ class NetEvaluationPlan(unittest.TestCase):
     """What both drivers decide before the net stage's one dispatch
     (docs/phase_b4_plan.md, B5.5): the steps, and the grouping."""
 
+    def test_a_reservation_stands_while_it_fits_and_is_then_twice_the_need(self):
+        from manimcanvas.web.gpu_net_geometry import reserve_steps
+        for needed, previous, cap, reserved in ((3, None, 32, 6), (3, 8, 32, 8), (8, 8, 32, 8), (9, 8, 32, 18),
+                                                (20, None, 12, 12), (20, 8, 12, 12), (20, 12, 12, 12)):
+            with self.subTest(needed=needed, previous=previous, cap=cap):
+                self.assertEqual(reserve_steps(needed, previous, cap), reserved)
+
     def test_steps_follow_the_kernels_rule_and_stay_within_the_capacity(self):
         from manimcanvas.web.gpu_net_geometry import evaluation_steps
         # 90 pixels per unit at frame scale 1 (180 rows, rescale 1).
@@ -408,6 +426,17 @@ class NetEvaluationPlan(unittest.TestCase):
         self.assertEqual(evaluation_steps(float("nan"), 1.0, 180, 1.0, 8), 2)
         with self.assertRaises(ValueError):
             evaluation_steps(.2, 1.0, 180, 1.0, 40)
+
+    def test_a_dispatch_is_filled_to_the_budget_and_no_further(self):
+        from manimcanvas.web.gpu_net_geometry import plan_evaluation
+        # (source, its bytes, output bytes, patches): what is read, what is
+        # written, and a source read twice, which is gathered once.
+        for name, nets, budget in (("read", [("a", 100, 40, 1), ("b", 60, 40, 1)], 160),
+                                   ("written", [("a", 100, 400, 2), ("b", 60, 440, 3)], 840),
+                                   ("read twice", [("a", 100, 40, 1), ("a", 100, 40, 1)], 100)):
+            with self.subTest(name):
+                self.assertEqual(len(plan_evaluation(nets, budget=budget)), 1)
+                self.assertEqual(len(plan_evaluation(nets, budget=budget - 1)), 2)
 
     def test_a_frames_nets_group_into_dispatches_within_the_budget(self):
         from manimcanvas.web.gpu_net_geometry import dispatch_shape, pack_table, plan_evaluation
@@ -427,7 +456,6 @@ class NetEvaluationPlan(unittest.TestCase):
         self.assertEqual(table.tolist(), [2, 3, 0, 0, 0, 0, 3, 3, 10, 2, 2, 0, 9, 90, 3, 5, 10, 4, 3, 1])
         self.assertEqual(dispatch_shape(7, 65535), (7, 1))
         self.assertEqual(dispatch_shape(70000, 65535), (65535, 2))
-
 
 
 class NetRuns(unittest.TestCase):
@@ -510,6 +538,19 @@ class NetRuns(unittest.TestCase):
         swapped = encode_draw(coalesce_draws(nets[::-1])[0], {"shading": [0, 0, 0]}, MessageParts(None))
         self.assertNotEqual(swapped["hash"], batch["hash"], "the members' order is the layout")
 
+    def test_the_switch_changes_nothing_where_there_are_no_nets(self):
+        from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+        from tests.renderer_fixtures import build_scene
+        scene, cache = build_scene(Sphere(radius=.5, resolution=(9, 7))), GeometryCache()
+        messages = []
+        for value in ("1", "0", "1"):
+            with patch.dict(os.environ, {"MANIMS_SURFACE": "grids", "MANIMS_NET_RUNS": value}):
+                messages.append(parse_geometry_message(serialize_scene(scene, cache, renderer="triangles")))
+        self.assertTrue(messages[0][1])
+        for header, raw in messages[1:]:
+            self.assertEqual(raw, b"", "what was sent is held")
+            self.assertTrue(all(batch["cached"] for batch in header["batches"]))
+
     def test_the_switch(self):
         from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
         from tests.renderer_fixtures import build_scene
@@ -528,7 +569,6 @@ class NetRuns(unittest.TestCase):
                 self.assertEqual(cache.net_runs, value != "0")
         with patch.dict(os.environ, {"MANIMS_SURFACE": "nets", "MANIMS_NET_RUNS": "yes"}), self.assertRaises(ValueError):
             serialize_scene(scene, GeometryCache(), renderer="triangles")
-
 
 
 def triangle_scene_module():

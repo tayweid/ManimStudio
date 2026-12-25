@@ -4,6 +4,7 @@ paths without fill an episode draws with; composition with CPU writes; and,
 with MANIMS_TEST_GPU=1, pixels against the CPU path at several alphas, and
 against Phase A's picture of it (tests/phase_a)."""
 
+import itertools
 import os
 import unittest
 from unittest.mock import patch
@@ -326,6 +327,34 @@ class ProgramSources(unittest.TestCase):
                 between = rows((1 - alpha) * ends[0] + alpha * ends[1])
                 np.testing.assert_allclose((1 - alpha) * based[0][0::2, 13:16] + alpha * based[1][0::2, 13:16],
                                            between[0::2, 13:16], atol=1e-6)
+
+    def test_a_blend_breaks_where_its_own_rows_do(self):
+        # Every way a curve of the one end meets one of the other: (handle,
+        # next anchor) from its anchor. A subpath ends where the handle is at
+        # rest in both and the next anchor is elsewhere in either; one a
+        # hair away is not.
+        curves = {"moving": ([.5, 1, 0], [1, .5, 0]), "moving up": ([0, 1, 0], [0, 2, 0]), "null": ([0, 0, 0], [0, 0, 0]),
+                  "a hair": ([0, 0, 0], [5e-5, 0, 0]), "across": ([0, 0, 0], [2, 0, 0]), "up": ([0, 0, 0], [0, 3, 0])}
+
+        def path(names, corner):
+            """Each named curve from a corner of its own, and one to the next's."""
+            points = []
+            for index, name in enumerate(names):
+                start = np.array([index % 7, index % 5, 0.]) + corner
+                handle, end = (start + step for step in curves[name])
+                points += [start, handle, end, end + [.25, .75, 0]]
+            return np.array([*points, corner])
+
+        def rows(points):
+            return self.rows(VMobject(fill_opacity=1).set_points(points))
+        pairs = list(itertools.product(curves, repeat=2))
+        ends = [path(names, corner) for names, corner in zip(zip(*pairs), ([0, 0, 0], [.5, 8, 0]))]
+        based = programs_geometry.blend_sources(*map(rows, ends))
+        for alpha in (.25, .5):
+            between = rows((1 - alpha) * ends[0] + alpha * ends[1])
+            self.assertEqual(len(np.unique(between[0::2, 13:16], axis=0)), 1 + 4 * 4 - 2 * 2, "subpaths")
+            np.testing.assert_allclose((1 - alpha) * based[0][0::2, 13:16] + alpha * based[1][0::2, 13:16],
+                                       between[0::2, 13:16], atol=2e-6)
 
     def test_every_animation_readies_its_sources(self):
         # A program is drawn from its sources' joint angles, unit normals and

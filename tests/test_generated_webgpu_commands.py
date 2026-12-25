@@ -69,6 +69,9 @@ class GeneratedWebGPUCommands(unittest.TestCase):
     def test_a_failed_frame_leaves_the_uniform_sets_at_the_submitted_camera(self):
         self.run_case("failedFramesKeepTheCamera")
 
+    def test_a_uniform_set_is_written_only_where_its_bits_move(self):
+        self.run_case("uniformsAreWrittenWhereTheyMove")
+
     def test_camera_position_and_net_density_evaluate_what_reads_them(self):
         self.run_case("generationFollowsItsInputs")
 
@@ -81,11 +84,20 @@ class GeneratedWebGPUCommands(unittest.TestCase):
     def test_rows_and_program_sources_share_one_table(self):
         self.run_case("rowsAndProgramsShareOneTable")
 
+    def test_a_held_definition_sent_again_with_other_bytes_is_refused(self):
+        self.run_case("definitionsKeepTheirBytes")
+
     def test_retained_frames_draw_what_a_fresh_driver_draws_from_each_frame(self):
         self.run_case("retainedFramesDrawWhatFreshDriversDraw")
 
     def test_a_delta_applies_only_to_its_base_and_a_failed_one_is_rolled_back(self):
         self.run_case("deltasApplyOnlyToTheirBase")
+
+    def test_a_delta_of_another_epoch_draws_nothing_though_its_base_matches(self):
+        self.run_case("deltasOfAnotherEpochDrawNothing")
+
+    def test_a_deltas_scalars_move_only_the_programs_it_keeps(self):
+        self.run_case("scalarsMoveOnlyKeptPrograms")
 
     def test_gpu_border_failure_rolls_back_buffers_and_preserves_generation_state(self):
         self.run_case("borderComputeFailures")

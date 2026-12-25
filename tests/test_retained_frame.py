@@ -1583,6 +1583,13 @@ class RetainedFrameLockstep(GoldenCase):
         def sorted_faces(side):
             side.globe.sort_faces_back_to_front(RIGHT)
 
+        def renamed(side):
+            # The square's fill and stroke columns under each other's name.
+            other = {"fill_rgba": "stroke_rgba", "stroke_rgba": "fill_rgba"}
+            columns = side.box.data.dtype
+            side.box.data = side.box.data.view([(other.get(name, name), *columns[name].subdtype) for name in columns.names])
+            side.box.note_changed_data()
+
         def steps(renderer):
             # (step, what it does, prepared, compared). The globe is a grid
             # under the default stack here, and a net under Phase B.
@@ -1621,6 +1628,7 @@ class RetainedFrameLockstep(GoldenCase):
                 # Its rows unchanged, its triangles reordered in place: a
                 # grid draws them in the new order, a net draws no triangles.
                 (sorted_faces, "its faces sorted", 1 if grids else 0, 0 if grids else 1),
+                (renamed, "the same bytes under other names", 1, 0),
             )
 
         for renderer in STACKS:

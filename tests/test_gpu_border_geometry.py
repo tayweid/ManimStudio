@@ -391,6 +391,25 @@ class GpuBorderRecipe(unittest.TestCase):
                     self.assertEqual(hidden.shape, (4, CURVE_WORDS))
                     self.assertFalse(hidden[:, 37].any(), "no curve of it has a border")
 
+    def test_records_take_a_new_color_though_their_source_is_the_one_held(self):
+        """A source is a path's geometry, which a change of paint may keep, so
+        the color is compared beside it. Staged: today's read compares the
+        color with the rest of the path's data, and returns another source."""
+        shape = Square(fill_color=RED, fill_opacity=.5, stroke_width=0, fill_border_width=4)
+        cache = BorderRecipeCache()
+        cache.begin_frame()
+        packed = cache.source(shape, UNIFORMS, revision=shape.revision)
+        changes = ({"color": BLUE}, 2), ({"opacity": .25}, 3), ({"color": BLUE}, 3), ({"color": RED}, 4)
+        with patch.object(BorderSource, "read", side_effect=lambda path, *, previous, **_: previous) as read:
+            for change, updates in changes:
+                with self.subTest(change=change):
+                    shape.set_fill(**change)
+                    curves = cache.source(shape, UNIFORMS, revision=shape.revision)
+                    np.testing.assert_array_equal(curves[:, 40:44], np.tile(shape.data["fill_rgba"][0], (4, 1)))
+                    np.testing.assert_array_equal(curves[:, :40], packed[:, :40])
+                    self.assertEqual(cache.source_updates, updates)
+        self.assertEqual(read.call_count, len(changes), "every change moves the revision, so none is trusted")
+
     def test_invalid_source_or_uniforms_cannot_reuse_a_valid_recipe(self):
         for read in READS:
             shape = Square(fill_opacity=.5, stroke_width=0, fill_border_width=4)
@@ -928,6 +947,29 @@ class GpuBorderRecipe(unittest.TestCase):
                     cache.max_bytes = cache.nbytes - 1
                     cache.finish_frame()
                     self.assertEqual(list(cache.runs), [key])
+
+    def test_a_run_is_of_its_objects_and_not_of_where_their_arrays_lay(self):
+        # A run is filed under its arrays' addresses, which are given to
+        # others once they are gone. Staged: a run is filed under the key of
+        # one that has another array in one place.
+        for rows, index, array in itertools.product((False, True), (0, 1), (0, 2)):
+            with self.subTest(rows=rows, object=index, array=("curves", "record")[array // 2]):
+                parts = [patch_part(rows=rows), patch_part(rows=rows)]
+                others = [list(each) for each in parts]
+                others[index][array] = patch_part((0, 0, 1, 1), rows=rows, reach=-1)[array]
+                cache, fresh = BorderRecipeCache(), BorderRecipeCache()
+                for each in (cache, fresh):
+                    each.begin_frame()
+                old = cache.assemble_patches(parts, rows=rows)
+                cache.runs[cache.patch_run_key(others, rows=rows)] = cache.runs.pop(cache.patch_run_key(parts, rows=rows))
+                for _ in range(2):
+                    curves, _, layout, objects = cache.assemble_patches(others, rows=rows)
+                    expected, _, groups, table = fresh.assemble_patches(others, rows=rows)
+                    self.assertNotEqual((layout, objects.tobytes()), (old[2], old[3].tobytes()))
+                    self.assertEqual((layout, objects.tobytes()), (groups, table.tobytes()))
+                    for made, right in zip(curves, expected, strict=True):
+                        np.testing.assert_array_equal(made, right)
+                self.assertEqual(cache.assemblies, 2, "and it is kept then as any run is")
 
     def test_current_frame_retention_budget_empty_frame_and_collected_owner(self):
         for read in READS:

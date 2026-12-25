@@ -569,6 +569,31 @@ class GeneratedWgpuCommands(unittest.TestCase):
         self.assertFalse(self.renderer._border_outputs)
         self.assertTrue(all(buffer.destroyed for buffer in outputs))
 
+    def test_a_border_follows_the_cameras_position_unless_its_stroke_is_flat_or_fixed(self):
+        """A stroke that faces the camera is built toward where it stands,
+        so a move of the camera makes that border again, from the new
+        position. A flat one and one fixed in the frame do not read it."""
+        header, raw, _, _ = _border_wire(copies=3, capacity=8)
+        for batch, uniforms in zip(header["batches"], ({}, {"flat_stroke": 1}, {"is_fixed_in_frame": 1})):
+            batch["uniforms"].update(uniforms)
+        self.draw((header, raw))
+        facing, _, _ = self.renderer._border_outputs.values()
+        header["border_data"] = {}
+        for batch in header["batches"]:
+            batch["cached"] = True
+        for position in ([1, 0, 10], [1, 2, 10], [1, 2, 11], [1, 2, 11]):
+            moved = position != header["camera"]["camera_position"]
+            header["camera"]["camera_position"] = position
+            groups = [event[1:] for event in self.draw((header, b"")) if event[0] == "set_bind_group"
+                      and event[2]["layout"] in (("compute", 0), ("compute", 1))]
+            with self.subTest(position=position, moved=moved):
+                self.assertEqual([index for index, _ in groups], [0, 1] * moved, "one border, or none")
+                if moved:
+                    (_, read), (_, written) = groups
+                    self.assertIs(written, facing["binding"])
+                    camera = np.frombuffer(read["entries"][0]["resource"]["buffer"].data, dtype="<f4")
+                    self.assertEqual(camera[20:23].tolist(), position)
+
     def test_format_6_border_runs_expand_indices_locally_and_rekey_by_occurrence(self):
         import struct
         from manimcanvas.web.gpu_border_geometry import expand_run_indices, indices_per_curve
@@ -705,6 +730,28 @@ class GeneratedWgpuCommands(unittest.TestCase):
         self.assertEqual(float(packed[31]), 2.5)
         self.assertEqual(header, before)
 
+    def test_spatial_resolve_scales_a_patchs_uniforms_as_any_draws(self):
+        from manimcanvas.mobject.geometry import Square
+        square = Square(fill_opacity=1, stroke_width=0, fill_border_width=4)
+        header, raw = parse_geometry_message(serialize_scene(build_scene(square), GeometryCache(), renderer="triangles"))
+        batch, = header["batches"]
+        self.assertEqual(batch["pipeline"], "patch")
+        batch["uniforms"].update(pixel_size=.02, anti_alias_width=1.25)
+        for supersample in (1, 2):
+            header["supersample"] = supersample
+            before = deepcopy(header)
+            self.draw((header, raw))
+            # What its marks and its cover read, and what its strips' do.
+            for name, count in (("_patch_uniforms", 1), ("_generated_uniforms", 2)):
+                bound = getattr(self.renderer, name).values()
+                self.assertEqual(len(bound), count)
+                for buffer, _ in bound:
+                    packed = np.frombuffer(buffer.data, dtype="f4")
+                    with self.subTest(supersample=supersample, read_by=name):
+                        self.assertAlmostEqual(float(packed[27]), .02 / supersample)
+                        self.assertEqual(float(packed[31]), 1.25 * supersample)
+            self.assertEqual(header, before)
+
     def test_coverage_rollover_loads_color_and_depth_and_replays_depth_only(self):
         draw = _mesh(pipeline="surface_depth")
         draw.coverage = True
@@ -723,6 +770,40 @@ class GeneratedWgpuCommands(unittest.TestCase):
         self.assertEqual(names, ["generated_surface_depth_coverage", "generated_surface_depth_depth_only"] * 256)
         self.assertEqual(len(self.renderer._generated_geometry), 1)
         self.assertEqual(len(self.renderer._generated_uniforms), 2)
+
+    def test_a_patch_after_coverage_starts_on_a_clear_stencil(self):
+        """A patch counts its winding on the stencil that an old recording's
+        meshes leave their references on, so it opens a pass over the same
+        colour and depth with the stencil cleared. A patch after a patch,
+        and a mesh after one, draw on in the same pass."""
+        from manimcanvas.mobject.geometry import Square
+        covered = _mesh()
+        covered.coverage = True
+        mesh, drawn = _mesh_message(covered)
+        square = Square(fill_opacity=1, stroke_width=0, fill_border_width=0)
+        header, raw = parse_geometry_message(serialize_scene(build_scene(square), GeometryCache(), renderer="triangles"))
+        (mesh,), (fill,) = mesh["batches"], header["batches"]
+        self.assertEqual(fill["pipeline"], "patch")
+        for offset in ("offset", "index_offset"):
+            mesh[offset] += len(raw)
+        header.update(batches=[deepcopy(batch) for batch in (mesh, mesh, fill, fill, mesh, fill)], supersample=1)
+        passes = []
+        for name, *args in self.draw((header, raw + drawn)):
+            if name == "begin_render_pass":
+                passes.append((args[0], [], []))
+            elif passes and name == "set_pipeline":
+                passes[-1][1].append(args[0].name)
+            elif passes and name == "set_stencil_reference":
+                passes[-1][2].append(args[0])
+        mesh, fill = ["generated_surface_coverage"], [("patch", kind, False) for kind in ("mark_fan", "mark_patch", "cover")]
+        self.assertEqual([names for _, names, _ in passes], [2 * mesh, 2 * fill + mesh, fill])
+        self.assertEqual([references for _, _, references in passes], [[1, 2], [0, 0, 1], [0]])
+        for number, (descriptor, _, _) in enumerate(passes):
+            target = descriptor["depth_stencil_attachment"]
+            with self.subTest(number=number):
+                self.assertEqual(target["stencil_load_op"], "clear")
+                self.assertEqual({target["depth_load_op"], descriptor["color_attachments"][0]["load_op"]},
+                                 {"load" if number else "clear"})
 
     def test_texture_storage_and_bindings_retire_on_empty_frame_then_rehydrate(self):
         from PIL import Image
@@ -1099,6 +1180,35 @@ class GeneratedWgpuCommands(unittest.TestCase):
                         self.assertIs(getattr(self.renderer, name)[key], output)
                 self.assertEqual(len(self.renderer._border_outputs), 3)
                 frame()
+
+    def test_a_patchs_larger_reservation_replaces_its_strip_pattern(self):
+        """A zoom past what is reserved sends nothing and draws the patch's
+        strips by a longer pattern; the one it replaces goes once the frame
+        is submitted, or every zoom would leave one behind."""
+        from manimcanvas.mobject.geometry import Circle
+        from manimcanvas.web.gpu_border_geometry import border_indices
+        circle = Circle(radius=.2, fill_opacity=1, stroke_width=0, fill_border_width=4)
+        scene, cache = build_scene(circle, resolution=(480, 270)), GeometryCache()
+
+        def frame():
+            message = parse_geometry_message(serialize_scene(scene, cache, renderer="triangles"))
+            batch, = message[0]["batches"]
+            return batch, self.draw(message)
+        first, _ = frame()
+        resources = self.renderer._generated_geometry[first["hash"]]
+        for _ in range(2):
+            (capacity, pattern), = resources["index_buffers"].items()
+            scene.camera.frame.scale(1 / 4)
+            batch, events = frame()
+            (reserved, longer), = resources["index_buffers"].items()
+            self.assertTrue(batch["cached"])
+            self.assertEqual(reserved, batch["border"]["capacity"])
+            self.assertGreater(reserved, capacity)
+            self.assertEqual(longer.data, border_indices(batch["border"]["num_curves"], 0, reserved).tobytes())
+            self.assertIn(("set_index_buffer", longer, "uint32"), events)
+            self.assertTrue(pattern.destroyed)
+            submitted = next(i for i, event in enumerate(events) if event[0] == "submit")
+            self.assertGreater(events.index(("destroy", pattern)), submitted)
 
     def test_a_patchs_paint_is_one_buffer_its_cover_and_strips_read(self):
         from manimcanvas.constants import BLUE, GREEN, RED, YELLOW

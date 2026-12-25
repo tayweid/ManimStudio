@@ -1530,6 +1530,27 @@ const cases = {
       assert.ok(d.buffers.every(buffer => buffer.destroyed));
     }
   },
+  // A uniform set is written only where its bits move. A camera's zoom
+  // packs again the set of a batch that overrides the frame scale, to the
+  // values its buffer holds; so does the frame after one that failed, for
+  // every set. Neither writes them.
+  async uniformsAreWrittenWhereTheyMove() {
+    const d = await driver();
+    const batches = [{pipeline: "surface", hash: "follows", num_verts: 3, count: 3},
+                     {pipeline: "surface", hash: "stands", num_verts: 3, count: 3, uniforms: {frame_scale: 2}}];
+    const zoomed = {camera: {...CAMERA, frame_scale: .5}};
+    const written = async message => {
+      const before = d.counts(), passes = await d.renderBytes(message);
+      return [sceneDraws(passes).map(draw => uniform(draw)[23]), countsDelta(before, d.counts()).uniform_writes];
+    };
+    await d.renderBytes(formatSeven(batches));
+    assert.deepEqual(await written(formatSeven(cached(batches), {}, zoomed)), [[.5, 2], 1], "the set that follows the camera");
+    await assert.rejects(d.renderBytes(formatSeven([{pipeline: "invalid", hash: "invalid", num_verts: 3, count: 3}], {}, zoomed)),
+      /unsupported generated pipeline/);
+    assert.deepEqual(await written(formatSeven(cached(batches), {}, zoomed)), [[.5, 2], 0], "the values both sets hold");
+    await d.destroy();
+    assert.ok(d.buffers.every(buffer => buffer.destroyed));
+  },
   // A border's generation reads the camera position unless its stroke is
   // flat, and a net's reads its steps (B5.5), which follow its density and
   // the frame scale: moving what an output reads evaluates it again with
@@ -1742,6 +1763,44 @@ const cases = {
     await e.renderBytes(formatSeven([program], {program_data: {[H("2")]: sources[H("2")]}}));
     assert.equal(e.cacheMisses(), 0, "the program's source a path's rows held");
     for (const x of [d, e]) { await x.destroy(); assert.ok(x.buffers.every(buffer => buffer.destroyed)); }
+  },
+  // A hash names the bytes it came with for as long as the driver holds
+  // them. In every table a definition sent again under one with other bytes,
+  // a value moved or more of them after the same ones, is refused, and its
+  // frame with it, which leaves everything as it was; the same bytes again
+  // are taken. (Paint's are paintDefinitionFailures'.)
+  async definitionsKeepTheirBytes() {
+    const d = await driver(), K = pair => pair.repeat(16);
+    const batches = [borderRunFixture(3, 40, H("c")).spec, netBatch("net", H("e")),
+      patchRun("patch-program", 4, H("f"), H("9"), {program: blend([H("1"), H("2")], .25, 9, 17)}),
+      {pipeline: "stroke", hash: "rows", stride: 68, num_verts: 6, count: 4, instances: 2, fill_num_verts: 0,
+       rows: [K("40")], row_paints: [K("43")]}];
+    const tables = {border_data: {[H("c")]: curveRecords(3)}, object_data: {[H("f")]: objectTable([[4, 1]])},
+      net_data: {[H("e")]: floats(90, 1)},
+      program_data: {[H("1")]: floats(153, 1), [H("2")]: floats(153, 2), [K("40")]: floats(45, 1), [K("43")]: floats(8, .25)}};
+    const record = {border_data: 176, object_data: 32, net_data: 4, program_data: 4};
+    const drawn = sceneDraws(await d.renderBytes(formatSeven(batches, tables))).length;
+    const live = () => d.buffers.filter(buffer => !buffer.destroyed), held = live();
+    for (const [table, definitions] of Object.entries(tables)) {
+      for (const [hash, bytes] of Object.entries(definitions)) {
+        const moved = Buffer.from(bytes), last = bytes.length - 4;
+        moved.writeFloatLE(bytes.readFloatLE(last) + 1, last);
+        const longer = Buffer.concat([bytes, bytes.subarray(0, record[table])]);
+        for (const [what, other] of [["its last value moved", moved], ["one record more", longer]]) {
+          await assert.rejects(d.renderBytes(formatSeven(cached(batches), {[table]: {[hash]: other}})), /hash redefined/,
+                               `${table} ${hash}, ${what}`);
+        }
+      }
+    }
+    assert.equal(d.submissions.length, 1, "none of them drew");
+    assert.ok(live().length === held.length && live().every((buffer, i) => buffer === held[i]));
+    const before = d.counts();
+    assert.equal(sceneDraws(await d.renderBytes(formatSeven(cached(batches), tables))).length, drawn);
+    const again = countsDelta(before, d.counts());
+    assert.deepEqual([again.buffers_created, again.compute_dispatches], [0, 0], "the same bytes are what is held");
+    assert.equal(d.cacheMisses(), 0);
+    await d.destroy();
+    assert.ok(d.buffers.every(buffer => buffer.destroyed));
   },
   // The retained frame draws what a driver with nothing retained draws from
   // the same frame whole. Over full frames that resend a message byte for
@@ -1988,6 +2047,61 @@ const cases = {
     assert.equal(failing.cacheMisses(), 1);
     await failing.destroy();
     assert.ok(failing.buffers.every(buffer => buffer.destroyed));
+  },
+  // A frame's number says which frame only within its epoch. A delta of the
+  // epoch before or after, whose base is the number the driver stands at,
+  // was taken against another picture: whatever it carries, it draws and
+  // makes nothing and asks for a full frame, once an epoch, and the stream
+  // goes on from where it stood.
+  async deltasOfAnotherEpochDrawNothing() {
+    const d = await driver();
+    const plain = (hash, value) => ({pipeline: "surface", hash, num_verts: 3, count: 3, fill_value: value});
+    await d.renderBytes(fullEight(formatSeven([plain("a", 1), plain("b", 2)]), 5));
+    await d.renderBytes(deltaEight(formatSeven([plain("c", 3)]), 5, 1, 0, [[1, 1, 1]]));
+    const before = d.counts();
+    for (const [asked, epoch] of [[1, 4], [2, 6]]) {
+      for (const [message, splices, fields] of [
+        [formatSeven([]), [], {}], [formatSeven([plain("d", 4)]), [[0, 1, 1]], {}],
+        [formatSeven([]), [], {camera: {...CAMERA, frame_scale: .5}}],
+      ]) {
+        assert.equal(await d.renderer.render(deltaEight(message, epoch, 2, 1, splices, fields)), null);
+      }
+      assert.equal(d.cacheMisses(), asked, `epoch ${epoch} asks once`);
+    }
+    assert.ok(Object.values(countsDelta(before, d.counts())).every(count => count === 0));
+    const passes = await d.renderBytes(deltaEight(formatSeven([plain("e", 5)]), 5, 2, 1, [[2, 0, 1]]));
+    assert.deepEqual(sceneDraws(passes).map(draw => new Uint8Array(draw.vertices[0].bytes)[0]), [1, 3, 5],
+      "the frame its own epoch's delta was taken against");
+    assert.equal(uniform(sceneDraws(passes)[0])[23], 1);
+    await d.destroy();
+    assert.ok(d.buffers.every(buffer => buffer.destroyed));
+  },
+  // A delta's scalars go to the programs of batches it keeps, each by its
+  // index in the new frame, the first included. A batch the delta carries
+  // brings its own, so an op that names one is malformed, as is one that
+  // names no batch, and the delta is refused with nothing evaluated.
+  async scalarsMoveOnlyKeptPrograms() {
+    const d = await driver();
+    const plain = (hash, value) => ({pipeline: "surface", hash, num_verts: 3, count: 3, fill_value: value});
+    const program = (hash, alpha) => patchRun(hash, 4, H("f"), H("9"), {program: blend([H("1"), H("2")], alpha, 9, 17)});
+    const tables = {object_data: {[H("f")]: objectTable([[4, 1]])},
+      program_data: {[H("1")]: floats(153, 1), [H("2")]: floats(153, 2)}};
+    const alphas = passes => computePasses(passes, "BlendParams")
+      .map(pass => new Float32Array(pass.draws[0].bindings.get(0).entries[0].resource.buffer.bytes)[1]);
+    await d.renderBytes(fullEight(formatSeven([program("kept", .25), plain("a", 1)], tables), 1));
+    assert.deepEqual(alphas(await d.renderBytes(deltaEight(formatSeven([]), 1, 1, 0, [], {scalars: [[0, [.5]]]}))), [.5]);
+    // The new frame: kept, the carried program, a.
+    const carrying = formatSeven([program("carried", .75)]), before = d.counts();
+    for (const index of [1, 2, 3, -1, .5, "0", null]) {
+      await assert.rejects(d.renderer.render(deltaEight(carrying, 1, 2, 1, [[1, 0, 1]], {scalars: [[index, [.125]]]})),
+                           /invalid geometry delta scalars/, `an op at ${index}`);
+    }
+    assert.equal(countsDelta(before, d.counts()).compute_dispatches, 0);
+    // A batch before the kept program moves its index, not what it is.
+    const shifted = await d.renderBytes(deltaEight(formatSeven([program("carried", .75)]), 1, 2, 1, [[0, 0, 1]], {scalars: [[1, [.125]]]}));
+    assert.deepEqual(alphas(shifted), [.75, .125], "the carried program's own, the kept one's moved");
+    await d.destroy();
+    assert.ok(d.buffers.every(buffer => buffer.destroyed));
   },
   // Format 8 (docs/phase_b4_plan.md, B4.8): a stream of deltas draws what
   // the same frames sent whole draw. Two recordings of one history

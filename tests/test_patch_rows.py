@@ -22,7 +22,7 @@ from manimcanvas.mobject.types.vectorized_mobject import VMobject
 from manimcanvas.web.border_geometry import BorderSource, _border_density
 from manimcanvas.web.generated_geometry import serialize_generated_frame
 from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
-from manimcanvas.web.gpu_border_geometry import pack_source
+from manimcanvas.web.gpu_border_geometry import pack_source, rows_winding_reach
 from manimcanvas.web.gpu_program_geometry import (
     GEOMETRY_FLOATS, PAINT_FLOATS, join_rows, rows_hash, rows_key, split_rows,
 )
@@ -160,6 +160,24 @@ class PatchRowsPreparation(unittest.TestCase):
         self.assertEqual(rows.fill_objects[:, 6].tolist(), [1, -1, 0, 1])
         self.assertEqual(rows.fill_objects[:, 6].tolist(), records.fill_objects[:, 6].tolist())
         self.assertEqual(rows.patch_layout, records.patch_layout)
+
+    def test_only_a_path_that_may_share_a_count_is_read_for_its_sign(self):
+        # Following a path's winding is work, and a painted, shaded,
+        # translucent or depth-tested fill shares its count with no one.
+        def painted(square):
+            square.data["fill_rgba"][0] = [0, 0, 1, 1]
+
+        for name, change, read in (
+                ("opaque", lambda square: None, 1), ("painted", painted, 0),
+                ("shaded", lambda square: square.set_shading(.2, 0, 0), 0),
+                ("translucent", lambda square: square.set_fill(opacity=.5), 0),
+                ("depth", lambda square: square.apply_depth_test(), 0)):
+            square = Square(fill_color=RED, fill_opacity=1, stroke_width=0, fill_border_width=2)
+            change(square)
+            with self.subTest(name), patch("manimcanvas.web.gpu_border_geometry.rows_winding_reach",
+                                           wraps=rows_winding_reach) as reach:
+                drawn, = _prepare(build_scene(square), LeafCache(), patch_rows=True).draws
+                self.assertEqual((reach.call_count, abs(drawn.fill_objects[0, 6])), (read, read))
 
     def test_a_moved_path_sends_its_rows_and_its_descriptors_alone(self):
         shapes = _shapes()
@@ -431,6 +449,67 @@ class PatchRowsCommands(unittest.TestCase):
         later = self.renderer.device.events[before:]
         write, = [event for event in later if event[0] == "write_buffer"]
         self.assertEqual(len(self.table(write)[1]), sum(len(batch["rows"]) for batch in header["batches"]))
+
+    def test_rows_that_outgrow_a_scratch_are_read_and_written_in_the_new_one(self):
+        """The finalize's two scratch buffers stand, with what binds them,
+        while a frame's rows fit. One outgrown alone is replaced alone: the
+        dispatch binds the new one beside the other, and the old goes once
+        the frame is submitted."""
+        held, sizes = {}, []
+        # The records outgrow theirs first (176 bytes a curve), then the rows (72).
+        for curves in (300, 800, 1000):
+            angles = np.linspace(0, 2 * np.pi, curves + 1)
+            path = VMobject(fill_color=RED, fill_opacity=.5, stroke_width=0, fill_border_width=2)
+            path.set_points_as_corners(np.stack([np.cos(angles), np.sin(angles), 0 * angles], axis=1))
+            self.scene = build_scene(path, resolution=(480, 270))
+            self.renderer.device.events.clear()
+            self.renderer.render(*self.frame())
+            events = self.renderer.device.events
+            scratch = {name: self.renderer._row_scratch[name] for name in ("input", "output")}
+            sizes.append(tuple(buffer.size for buffer in scratch.values()))
+            with self.subTest(curves=curves):
+                start = events.index(("set_pipeline", self.renderer._row_finalize_pipeline))
+                bound = [event[2]["entries"][0]["resource"]["buffer"] for event in events[start:]
+                         if event[0] == "set_bind_group"][:2]
+                self.assertEqual(bound, list(scratch.values()))
+                (write,), (copy,) = self.events("write_buffer"), self.events("copy_buffer_to_buffer")
+                self.assertEqual([write[1], copy[1]], list(scratch.values()))
+                submitted = next(i for i, event in enumerate(events) if event[0] == "submit")
+                for name, buffer in held.items():
+                    if buffer is not scratch[name]:
+                        self.assertGreater(events.index(("destroy", buffer)), submitted)
+                self.assertFalse(any(buffer.destroyed for buffer in scratch.values()))
+            held = scratch
+        self.assertEqual(sizes, [(1 << 16, 1 << 16), (1 << 16, 1 << 18), (1 << 17, 1 << 18)], "one at a time")
+
+    def test_members_leave_the_scratch_together_only_where_they_lie_end_to_end(self):
+        """One copy takes consecutive members where each follows the last in
+        the scratch and in its batch's output. A gap on either side, or
+        another output, ends it: bytes between would be copied over what
+        stands there."""
+        from manimcanvas.web import gpu_program_geometry as programs
+        plan, size = programs.plan_row_finalize, 4 * programs.RECORD_WORDS
+
+        def spread(*args):
+            dispatch, = plan(*args)
+            dispatch["entries"][1][4] += programs.RECORD_WORDS
+            return [dispatch]
+        run, other = object(), object()
+        self.renderer._row_sources = {"geometry": bytes(4 * 27), "paint": bytes(4 * 8)}
+        for name, planned, members, copies in (
+            ("end to end", plan, [(run, 0), (run, size), (run, 2 * size)], [(0, run, 0, 3 * size)]),
+            ("a gap in the output", plan, [(run, 0), (run, 2 * size), (run, 3 * size)],
+             [(0, run, 0, size), (size, run, 2 * size, 2 * size)]),
+            ("a gap in the scratch", spread, [(run, 0), (run, size)], [(0, run, 0, size), (2 * size, run, size, size)]),
+            ("another output", plan, [(run, 0), (other, size), (other, 2 * size)],
+             [(0, run, 0, size), (size, other, size, 2 * size)]),
+        ):
+            self.renderer.device.events.clear()
+            with self.subTest(name), patch.object(programs, "plan_row_finalize", planned):
+                self.renderer._finalize_rows(
+                    [(("geometry", 27, "paint", 8, 1, 0), output, offset) for output, offset in members],
+                    self.renderer.device.create_command_encoder(), [], 1 << 20, 1 << 16)
+                self.assertEqual([event[2:] for event in self.events("copy_buffer_to_buffer")], copies)
 
     def test_null_row_paints_are_not_a_recording_before_b58(self):
         """Only a batch without the key names seventeen-column rows: one

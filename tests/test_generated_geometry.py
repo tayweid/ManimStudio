@@ -799,6 +799,27 @@ class GeneratedGeometryWire(unittest.TestCase):
                         self.assertEqual(getattr(cache, f"generated_{memo}"), {})
                     self.assertEqual(encode([draw], cache), first)
 
+    def test_a_digest_is_remembered_of_an_array_not_of_where_it_lay(self):
+        # An array's address is given to another once it is gone. Staged:
+        # what is remembered of each is filed under the one drawn after it.
+        for name, draw in self.draws.items():
+            for index, (table, array, put) in enumerate(arrays(draw)):
+                with self.subTest(kind=name, table=table, array=index):
+                    cache, receiver = GeometryCache(), Receiver()
+                    held, other = readonly(array), readonly(edit(array.copy()))
+                    receiver.read(*parse_geometry_message(encode([put(held)], cache)))
+                    moved = 0
+                    for memo in (getattr(cache, f"generated_{memo}") for memo in MEMOS):
+                        for key in [key for key, entry in memo.items() if entry[0] is held]:
+                            parts = key if isinstance(key, tuple) else (key,)
+                            there = tuple(id(other) if part == id(held) else part for part in parts)
+                            memo[there if isinstance(key, tuple) else there[0]] = memo.pop(key)
+                            moved += 1
+                    self.assertEqual(moved, 1)
+                    changed = put(other)
+                    self.assertEqual(receiver.read(*parse_geometry_message(encode([changed], cache))),
+                                     [told(changed)])
+
     @bytes_policy
     def test_nine_production_fills_reuse_digests_only_for_immutable_draws(self):
         # A patch run is assembled once and kept, so its arrays are hashed
