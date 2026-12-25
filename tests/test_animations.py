@@ -284,6 +284,19 @@ class Turning(unittest.TestCase):
         # No edge is its middle.
         np.testing.assert_array_equal(Rotate(square, PI, OUT, None, None).about_edge, [0, 0, 0])
 
+    def test_with_no_point_given_it_turns_in_place(self):
+        # Rotating went round the middle of the scene.
+        for turn in (Rotate, Rotating):
+            for how in ({}, dict(about_edge=None), dict(lag_ratio=0.5)):
+                with self.subTest(turn.__name__, **how):
+                    square = Square().shift(3 * RIGHT)
+                    animation = turn(square, PI / 2, rate_func=linear, **how)
+                    animation.begin()
+                    for alpha in (0.3, 0.6, 1):
+                        animation.interpolate(alpha)
+                        np.testing.assert_allclose(square.get_center(), 3 * RIGHT, atol=1e-6)
+                    animation.finish()
+
     def test_it_starts_from_where_the_shape_is_by_then(self):
         square = Square()
         turn = Rotate(square, PI / 2)

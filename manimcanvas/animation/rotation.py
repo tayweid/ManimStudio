@@ -17,6 +17,9 @@ if TYPE_CHECKING:
 
 
 class Rotating(Animation):
+    """A turn that takes the shape round at its own size, about its centre
+    unless ``about_point`` or ``about_edge`` says otherwise."""
+
     def __init__(
         self,
         mobject: Mobject,
@@ -32,7 +35,7 @@ class Rotating(Animation):
         self.angle = angle
         self.axis = axis
         self.about_point = about_point
-        self.about_edge = about_edge
+        self.about_edge = ORIGIN if about_edge is None else about_edge
         super().__init__(
             mobject,
             run_time=run_time,
@@ -142,7 +145,7 @@ class Rotating(Animation):
         turning = {member for member, _ in self._pairs}
         others = [(member, member.copy()) for member in self.mobject.get_family() if member not in turning]
         about_point = self.about_point
-        if about_point is None and self.about_edge is not None:
+        if about_point is None:
             about_point = self.starting_mobject.get_bounding_box_point(self.about_edge)
         alpha = self.time_spanned_alpha(alpha)
         for index, (member, start) in enumerate(self._pairs):
@@ -165,7 +168,7 @@ class Rotating(Animation):
                 and programs.admits(mode, self, sm) for sm, start in pairs):
             return False
         about_point = self.about_point
-        if about_point is None and self.about_edge is not None:
+        if about_point is None:
             # The first frame reads the mobject's own box as the CPU path
             # does (nothing is pending yet, so the read costs nothing);
             # every later frame's CPU box is recomputed from the start's
@@ -180,9 +183,6 @@ class Rotating(Animation):
 
 
 class Rotate(Rotating):
-    """A turn that takes the shape round at its own size, about its centre
-    unless ``about_point`` or ``about_edge`` says otherwise."""
-
     def __init__(
         self,
         mobject: Mobject,
@@ -198,8 +198,7 @@ class Rotate(Rotating):
         for name in ("path_arc", "path_arc_axis", "path_func"):
             kwargs.pop(name, None)
         super().__init__(
-            mobject, angle, OUT if axis is None else axis, about_point,
-            ORIGIN if about_edge is None else about_edge,
+            mobject, angle, OUT if axis is None else axis, about_point, about_edge,
             run_time=run_time,
             rate_func=rate_func,
             **kwargs

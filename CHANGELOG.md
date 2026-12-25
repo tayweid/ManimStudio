@@ -110,6 +110,8 @@ interfaces may still change before the first public release.
   the middle.
 - `Rotating` turns a shape in place while something else is placed by it.
   The shape drifted away.
+- `Rotating` turns a shape about its own middle unless it is given a point or
+  an edge, as `Rotate` does. It went round the middle of the scene.
 - A 3D surface can become a shape made of several, as a `Cube` is, or a flat
   3D one, and back: `Transform(Sphere(), Cube())`, `Transform(Circle3D(),
   Sphere())`, 3D `Text`, with `become`, `restore` and `Restore` too. One

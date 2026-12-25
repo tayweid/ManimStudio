@@ -5,6 +5,14 @@ deleted — with the reasoning, so none of it gets re-litigated by
 accident. The forward roadmap lives in `TODO.md`; the architecture as
 it stands lives in `CLAUDE.md`. Commit messages carry the finer grain.
 
+## What the side sessions had left open (2026-12-25)
+
+Taylor had the sessions that were fixing the engine side by side closed, and
+what they had named as still wrong put right.
+
+- **`Rotating` turns in place**, as ManimCE's does and as `Rotate` did already.
+  Nothing in the course calls it without a point.
+
 ## The watcher looks away while uv works (2026-12-25)
 
 To add a package, uv is given the scene's own file with a header in it, and the
