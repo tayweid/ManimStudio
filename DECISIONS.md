@@ -5,6 +5,23 @@ deleted — with the reasoning, so none of it gets re-litigated by
 accident. The forward roadmap lives in `TODO.md`; the architecture as
 it stands lives in `CLAUDE.md`. Commit messages carry the finer grain.
 
+## The watcher looks away while uv works (2026-12-25)
+
+To add a package, uv is given the scene's own file with a header in it, and the
+header is taken back if uv says no. Offline uv answers within the second in
+which the watcher looks again. A real download, or a Mac with a lot to do, takes
+longer, and then the watcher took the header for a save. The reload for that
+tried the package again and wrote the header again, and so on. In the viewer
+"there's no package named ..." gave way to the Download button after a second
+or two, and the file was written over and over.
+
+- **No poll while the file holds a header uv has not agreed to**
+  (`looking_away`). What uv added is the version last seen, as before. What it
+  did not is gone again, and the file is as the watcher knew it.
+- A save made while `uv add` runs is still lost, whether it adds the package or
+  not: uv puts back the text it read as it started. To keep the save, uv would
+  have to be given a copy, and the header moved over from that.
+
 ## Older faults in plays (2026-12-25)
 
 Found while the four below were fixed. They were there before.

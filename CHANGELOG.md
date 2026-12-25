@@ -265,6 +265,9 @@ interfaces may still change before the first public release.
   file is installed on the watcher's reload when uv has it, and otherwise
   the viewer shows why the file did not load, with a Download button that
   adds the package and reloads in place, checkpoints and all.
+- The viewer says that a package does not exist and leaves it at that. If uv
+  took longer than a second, the answer gave way to the Download button again,
+  and the scene file was written over and over.
 
 ### Shared renderer
 

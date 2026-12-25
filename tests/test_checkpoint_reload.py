@@ -641,6 +641,55 @@ class TestFileChange(CheckpointSceneTest):
         with open(self.scene_file) as f:
             self.assertEqual(f.read(), edited)
 
+    def test_the_header_uv_is_asked_with_is_no_save(self):
+        """The file holds a header until uv has answered, longer than the
+        watcher takes to look again. Neither answer reloads the scene, or
+        the package was tried again, and the header written, for good."""
+        import subprocess
+        import threading
+        from unittest import mock
+        from manimcanvas import environment
+        self.run_all()
+        scene = self.scene
+        scene._setup_file_watcher()
+        self.addCleanup(scene._file_watcher.stop)
+        edited = "import not_a_real_module_xyz\n" + BASE
+        with open(self.scene_file, "w") as f:
+            f.write(edited)
+        scene._file_watcher.poll()
+        self.assertTrue(scene._file_changed_flag)
+        scene._file_changed_flag = False
+        looks, asked = [], []
+
+        def slow_uv(args, **kwargs):
+            with open(self.scene_file) as f:
+                asked.append(f.read().startswith("# /// script"))
+            looks.append(threading.Thread(target=scene._file_watcher.poll))
+            looks[-1].start()
+            looks[-1].join(.2)
+            return subprocess.CompletedProcess(args, 1, "", (
+                "not found in the cache" if "--offline" in args
+                else "not found in the package registry"))
+
+        with mock.patch.object(environment, "run_uv", slow_uv), \
+                mock.patch.object(environment, "find_uv", return_value="uv"):
+            self.assertIsNone(scene._reload_module())
+            self.assertTrue(scene._load_error["download"])
+            looks[-1].join()
+            self.assertFalse(scene._file_changed_flag)
+            self.assertFalse(scene.install_missing("not_a_real_module_xyz"))
+            looks[-1].join()
+        self.assertEqual(asked, [True, True])
+        self.assertFalse(scene._file_changed_flag)
+        self.assertIn("no package named", scene._load_error["hint"])
+        with open(self.scene_file) as f:
+            self.assertEqual(f.read(), edited)
+        # A save is still seen.
+        with open(self.scene_file, "w") as f:
+            f.write("import still_not_a_real_module_xyz\n" + BASE)
+        scene._file_watcher.poll()
+        self.assertTrue(scene._file_changed_flag)
+
     def test_adding_the_first_pause_rebuilds_pause_anchored(self):
         """The first authored pause inserts a unit boundary and flips the
         anchoring mode, so the save rebuilds the scene rather than

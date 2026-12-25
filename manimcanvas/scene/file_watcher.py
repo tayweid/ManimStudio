@@ -7,6 +7,7 @@ import logging
 import os
 import threading
 import time
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
@@ -164,11 +165,16 @@ class SimpleFileWatcher:
             except Exception as e:
                 logger.error(f"[FileWatcher] Error in file watcher: {e}", exc_info=True)
     
+    @contextmanager
+    def looking_away(self):
+        """No poll meanwhile: what is written and taken back is never seen."""
+        with self._lock:
+            yield
+
     def sync(self):
         """Take the file as it is now for the last version seen: a write
         the engine made itself (a header line, environment.py) is not an
-        edit to reload for. A poll already under way may still report it;
-        that costs a look at a file the scene has already taken in."""
+        edit to reload for."""
         try:
             self._last_mtime, self._last_content, _ = file_version(self.filepath)
         except (OSError, UnicodeError):
@@ -209,6 +215,10 @@ class FileWatcher:
         """Look at the file now, not up to a second from now."""
         if self.watcher:
             self.watcher.poll()
+
+    def looking_away(self):
+        """A block in which nobody looks at the file."""
+        return self.watcher.looking_away() if self.watcher else nullcontext()
 
     def sync(self):
         """The file as it is now is the version last seen (an own write)."""

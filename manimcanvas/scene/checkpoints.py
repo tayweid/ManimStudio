@@ -17,7 +17,7 @@ import os
 import random
 import traceback
 import weakref
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 
 import numpy as np
 
@@ -441,11 +441,9 @@ class CheckpointMixin:
                     + (f": {hint}" if hint else ""))
                 self._load_error = failure
                 return None
-            ok, reason, download = environment.add_dependency(
-                path, distribution, offline=True)
+            ok, reason, download = self._add_dependency(distribution, offline=True)
             if ok:
                 added.add(distribution)
-                self._note_own_write()
                 print(f"manimcanvas: added {distribution} to {os.path.basename(path)}",
                       flush=True)
                 continue
@@ -466,26 +464,32 @@ class CheckpointMixin:
         reload was missing, downloading now, then reload. Only what was
         offered: the name is checked against `_load_error`, never taken
         from the wire alone. True when the file then loads."""
-        from manimcanvas import environment
-
         offered = (self._load_error or {}).get("distribution")
         if not offered or distribution != offered:
             return False
-        path = self._scene_filepath
-        ok, reason, _download = environment.add_dependency(
-            path, distribution, offline=False, on_progress=on_progress)
+        ok, reason, _download = self._add_dependency(
+            distribution, offline=False, on_progress=on_progress)
         if not ok:
             self._load_error = {**self._load_error, "hint": reason, "download": False}
             return False
-        self._note_own_write()
-        print(f"manimcanvas: added {distribution} to {os.path.basename(path)}", flush=True)
+        print(f"manimcanvas: added {distribution} to {os.path.basename(self._scene_filepath)}",
+              flush=True)
         self._restart_from_source()
         return self._load_error is None
 
-    def _note_own_write(self) -> None:
+    def _add_dependency(self, distribution: str, **options) -> tuple[bool, str | None, bool]:
+        """environment.add_dependency on the scene's file, which holds the
+        header it writes for uv until uv has answered. A watcher that looked
+        meanwhile took that for a save. The reload for it tried the package
+        again, and wrote the header again."""
+        from manimcanvas import environment
+
         watcher = getattr(self, "_file_watcher", None)
-        if watcher is not None:
-            watcher.sync()
+        with watcher.looking_away() if watcher is not None else nullcontext():
+            answer = environment.add_dependency(self._scene_filepath, distribution, **options)
+            if answer[0] and watcher is not None:
+                watcher.sync()
+        return answer
 
     # Run modes
 
