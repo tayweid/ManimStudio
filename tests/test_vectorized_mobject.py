@@ -14,12 +14,14 @@ import numpy as np
 from manimcanvas.animation.creation import ShowCreation
 from manimcanvas.animation.growing import GrowFromCenter
 from manimcanvas.animation.indication import ShowPassingFlash
+from manimcanvas.animation.rotation import Rotating
 from manimcanvas.animation.transform import Transform
 from manimcanvas.compatibility import Uncreate
 from manimcanvas.constants import DL, DOWN, LEFT, PI, RIGHT, UP
 from manimcanvas.mobject.functions import ParametricCurve
 from manimcanvas.mobject.geometry import Circle, Dot, Square
 from manimcanvas.mobject.mobject import Group, Mobject
+from manimcanvas.mobject.numbers import DecimalNumber
 from manimcanvas.mobject.types.dot_cloud import DotCloud
 from manimcanvas.mobject.types.vectorized_mobject import VGroup, VMobject
 from manimcanvas.utils.iterables import resize_array
@@ -527,6 +529,61 @@ class ContourEnds(unittest.TestCase):
                         morph.finish()
                         np.testing.assert_array_equal(path.get_subpath_end_indices(), expected.get_subpath_end_indices())
                         np.testing.assert_allclose(path.get_joint_angles(), expected.get_joint_angles(), atol=1e-6)
+
+
+class ShapesHeldTwice(unittest.TestCase):
+    """In ``VGroup(VGroup(a, b), VGroup(b, c))`` the family names ``b`` twice,
+    once for each group that holds it, and a move reached it twice: a shift
+    took it twice as far as the others. The same shapes held once say where
+    each belongs."""
+
+    MOVES = {name: move for name, move in GroupsThatShareAMember.MOVES.items() if name != "arrange"} | {
+        "wag": lambda g: g.wag(),
+        "backwards": lambda g: g.reverse_points(),
+        "stretch about an edge": lambda g: g.stretch(2, 0, about_edge=LEFT),
+    }
+
+    @staticmethod
+    def shapes(member):
+        """The same three shapes, with the middle one held twice, and once."""
+        groups = []
+        for second in (lambda b, c: (b, c), lambda b, c: (c,)):
+            a, b, c = Square(), member().shift(2 * RIGHT + UP), Dot().shift(5 * RIGHT)
+            groups.append(Group(Group(a, b), Group(*second(b, c))))
+        return groups
+
+    def same(self, twice, once):
+        for shape, other in zip(dict.fromkeys(twice.family_members_with_points()), once.family_members_with_points()):
+            np.testing.assert_allclose(shape.get_points(), other.get_points(), atol=1e-5)
+            np.testing.assert_allclose(shape.get_bounding_box(), other.get_bounding_box(), atol=1e-5)
+
+    def test_a_move_takes_each_shape_once(self):
+        cloud = np.random.RandomState(1).rand(9, 3)
+        for kind, member in {"path": Square, "cloud": lambda: DotCloud(cloud), "group": lambda: VGroup(Circle())}.items():
+            for name, move in self.MOVES.items():
+                with self.subTest(move=name, member=kind):
+                    twice, once = self.shapes(member)
+                    move(twice)
+                    move(once)
+                    self.same(twice, once)
+
+    def test_a_number_keeps_the_size_it_is_drawn_at(self):
+        twice, once = self.shapes(lambda: DecimalNumber(2.5))
+        for group in (twice, once):
+            group.scale(2)
+            group[0][1].set_value(7.25)   # set again at its own font size
+        self.assertEqual(twice[0][1].font_size, once[0][1].font_size)
+        self.same(twice, once)
+
+    def test_a_turn_draws_the_same_in_every_mode(self):
+        for mode in ("off", "shadow", "gpu"):
+            with self.subTest(mode=mode), patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+                twice, once = self.shapes(Square)
+                for group in (twice, once):
+                    turn = Rotating(group, PI / 2)
+                    turn.begin()
+                    turn.interpolate(0.5)
+                self.same(twice, once)
 
 
 if __name__ == "__main__":

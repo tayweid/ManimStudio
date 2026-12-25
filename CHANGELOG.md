@@ -68,6 +68,8 @@ interfaces may still change before the first public release.
   things in a scene you already have:** look again at whatever is placed or
   sized by a group after such a move, above all where a position was adjusted
   by eye.
+- A shape that two groups of one group hold moves with them once. A shift
+  took it twice as far as the rest, and `scale(2)` made it four times as large.
 - A `Transform` with a `path_arc` also gets to another depth. It went across
   and stayed as near to the viewer as it was; `Swap` and `CyclicReplace` too.
 - A shape morphed into another with as many points has the other's corners.

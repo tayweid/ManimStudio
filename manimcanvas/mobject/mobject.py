@@ -398,7 +398,7 @@ class Mobject(object):
 
     @affects_family_data
     def reverse_points(self) -> Self:
-        for mob in self.get_family():
+        for mob in dict.fromkeys(self.get_family()):
             mob.data[:] = mob.data[::-1]
         return self
 
@@ -413,7 +413,8 @@ class Mobject(object):
         if about_point is None and about_edge is not None:
             about_point = self.get_bounding_box_point(about_edge)
 
-        for mob in self.get_family():
+        # Once each: a shape that two groups in here hold is in the family twice.
+        for mob in dict.fromkeys(self.get_family()):
             arrs = [mob.data[key] for key in mob.pointlike_data_keys if mob.has_points()]
             if works_on_bounding_box:
                 arrs.append(mob.get_bounding_box())
@@ -1266,7 +1267,7 @@ class Mobject(object):
             about_edge=about_edge,
             works_on_bounding_box=True,
         )
-        for mob in self.get_family():
+        for mob in dict.fromkeys(self.get_family()):
             mob._handle_scale_side_effects(scale_factor)
         return self
 
@@ -1355,7 +1356,7 @@ class Mobject(object):
         axis: Vect3 = DOWN,
         wag_factor: float = 1.0
     ) -> Self:
-        for mob in self.family_members_with_points():
+        for mob in dict.fromkeys(self.family_members_with_points()):
             alphas = np.dot(mob.get_points(), np.transpose(axis))
             alphas -= min(alphas)
             alphas /= max(alphas)

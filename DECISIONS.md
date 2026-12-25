@@ -29,6 +29,17 @@ Found while a group's box was made to follow its members (the entry below).
   point repeats exactly. So it lands on the end's own points where the two
   shapes' contours end elsewhere, and only there: every other arc keeps its
   bytes.
+- **A move takes each member of a family once.** `get_family` still names a
+  shape twice when two groups in it hold the shape: `align_family`, `become`,
+  the pairs of a `Transform`, the checkpoints and the drawing order count on
+  that list. What changed is the loops that do more when they meet a shape
+  again: the moves, the font size `scale` keeps, `reverse_points` and `wag`. A
+  copy holds such a shape as two, so `.animate` was right already.
+
+None of it shows in the course as far as it was replayed: in 4,021 plays of
+22 scene files no move meets a shape twice, no play ends on another shape's
+contour ends, no arc has a part along its axis, and the one `Succession` (C2's)
+has equal times.
 
 ## A group's box follows its members (2026-12-25)
 
@@ -795,7 +806,6 @@ day, the reload inside a running scene got the same treatment (the
 rebuild recovers from uv's cache, and the viewer shows the download
 offer), since the one place a new import is written is the open file.
 Left for later: declaring the packages that arrive with others.
-
 ## The frame and its bar, Knuth's and Plass's, without a rail (2026-10-02)
 
 Taylor: "eventually id like maniml to have the same kind of topbar as

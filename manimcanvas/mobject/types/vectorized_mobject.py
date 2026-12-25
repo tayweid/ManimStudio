@@ -1310,7 +1310,7 @@ class VMobject(Mobject):
     def reverse_points(self, recurse: bool = True) -> Self:
         # This will reset which anchors are
         # considered path ends
-        for mob in self.get_family(recurse):
+        for mob in dict.fromkeys(self.get_family(recurse)):
             if not mob.has_points():
                 continue
             inner_ends = mob.get_subpath_end_indices()[:-1]
