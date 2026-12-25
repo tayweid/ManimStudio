@@ -21,6 +21,14 @@ Found while a group's box was made to follow its members (the entry below).
 - **An arc goes straight along its axis.** Turning about an axis moves nothing
   along it, so what the two ends differ by along it is added, `alpha` of it at
   `alpha`. Nothing is added to a flat move, which writes the bytes it did.
+- **A path forgets where its contours end when its points are written.** It
+  keeps the answer, and a play wrote the points past it. A program makes it
+  forget when it is recorded, not when its rows are written: asked in between,
+  a path answers from what it keeps. An arc needed one thing more. It comes a
+  rounding short of its ends, and contours are apart, and closed, only where a
+  point repeats exactly. So it lands on the end's own points where the two
+  shapes' contours end elsewhere, and only there: every other arc keeps its
+  bytes.
 
 ## A group's box follows its members (2026-12-25)
 

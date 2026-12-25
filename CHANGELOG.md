@@ -70,6 +70,9 @@ interfaces may still change before the first public release.
   by eye.
 - A `Transform` with a `path_arc` also gets to another depth. It went across
   and stayed as near to the viewer as it was; `Swap` and `CyclicReplace` too.
+- A shape morphed into another with as many points has the other's corners.
+  Where the two have outlines of different lengths, a corner of each was left
+  open or cut.
 - `Wait(2)` works in a `play` and between the animations of a `Succession`.
   It stopped the scene with an error.
 - Each animation of a `Succession` takes its own `run_time`. They had equal

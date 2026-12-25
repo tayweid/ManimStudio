@@ -5,10 +5,17 @@ particular, each scalar line starts at a float32 *stored* anchor even when
 the caller supplies float64 endpoints.
 """
 
+import os
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
+from manimcanvas.animation.creation import ShowCreation
+from manimcanvas.animation.growing import GrowFromCenter
+from manimcanvas.animation.indication import ShowPassingFlash
+from manimcanvas.animation.transform import Transform
+from manimcanvas.compatibility import Uncreate
 from manimcanvas.constants import DL, DOWN, LEFT, PI, RIGHT, UP
 from manimcanvas.mobject.functions import ParametricCurve
 from manimcanvas.mobject.geometry import Circle, Dot, Square
@@ -16,6 +23,7 @@ from manimcanvas.mobject.mobject import Group, Mobject
 from manimcanvas.mobject.types.dot_cloud import DotCloud
 from manimcanvas.mobject.types.vectorized_mobject import VGroup, VMobject
 from manimcanvas.utils.iterables import resize_array
+from manimcanvas.utils.rate_functions import linear, there_and_back
 
 
 def add_corners_scalar(mobject, points):
@@ -453,6 +461,72 @@ class GroupsThatShareAMember(unittest.TestCase):
             flagged.clear()
             move()
             self.assertEqual(sorted(map(id, flagged)), sorted(map(id, (page, *others))))
+
+
+class ContourEnds(unittest.TestCase):
+    """A path keeps where its contours end once it has read it off its
+    points. A play that wrote the points left it: a shape morphed into one
+    of as many points, whose contours end elsewhere, kept its own ends, and
+    turned its joints at them."""
+
+    PLAYS = {
+        "morph": lambda start, end: Transform(start, end),
+        "along an arc": lambda start, end: Transform(start, end, path_arc=1),
+        "drawn": lambda start, end: ShowCreation(start),
+        "undrawn": lambda start, end: Uncreate(start),
+        "flash": lambda start, end: ShowPassingFlash(start),
+        "grown": lambda start, end: GrowFromCenter(start),
+    }
+
+    @staticmethod
+    def shapes():
+        """Two paths of two contours: a triangle and a square, a square and a triangle."""
+        def corners(count, x):
+            ring = [[x, 0, 0], [x + 1, 0, 0], [x + 1, 1, 0], [x, 1, 0]][:count]
+            return np.array([*ring, ring[0]], dtype=float)
+        paths = []
+        for first, second in ((3, 4), (4, 3)):
+            path = VMobject().set_points_as_corners(corners(first, 0))
+            path.start_new_path(corners(second, 2)[0])
+            paths.append(path.add_points_as_corners(corners(second, 2)[1:]))
+        return paths
+
+    def test_the_two_have_as_many_points_and_other_ends(self):
+        start, end = self.shapes()
+        self.assertEqual(start.get_num_points(), end.get_num_points())
+        self.assertNotEqual(list(start.get_subpath_end_indices()), list(end.get_subpath_end_indices()))
+
+    def test_a_play_leaves_the_ends_its_points_have(self):
+        for mode in ("off", "shadow", "gpu"):
+            for name, play in self.PLAYS.items():
+                with self.subTest(name, mode=mode), patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+                    start, end = self.shapes()
+                    animation = play(start, end)
+                    animation.begin()
+                    steps = [lambda alpha=alpha: animation.interpolate(alpha) for alpha in (0, 0.3, 0.7, 1)]
+                    for step in (*steps, animation.finish):
+                        step()
+                        np.testing.assert_array_equal(
+                            start.get_subpath_end_indices(),
+                            start.get_subpath_end_indices_from_points(start.get_points()))
+
+    def test_a_morphed_path_has_the_contours_of_what_it_became(self):
+        # Along an arc too, which comes a rounding short of where it ends:
+        # contours are apart, and closed, where a point repeats exactly.
+        for mode in ("off", "shadow", "gpu"):
+            for arc in (0, 1, -2, PI):
+                for rate, lands in ((linear, 1), (there_and_back, 0)):
+                    with self.subTest(mode=mode, arc=arc, lands=lands), patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+                        shapes = [path.scale(3.37).shift(0.77 * UP) for path in self.shapes()]
+                        path, expected = shapes[0], shapes[lands].copy()
+                        morph = Transform(*shapes, path_arc=arc, rate_func=rate)
+                        morph.begin()
+                        morph.interpolate(0.4)
+                        morph.interpolate(1)
+                        np.testing.assert_array_equal(path.get_points(), expected.get_points())
+                        morph.finish()
+                        np.testing.assert_array_equal(path.get_subpath_end_indices(), expected.get_subpath_end_indices())
+                        np.testing.assert_allclose(path.get_joint_angles(), expected.get_joint_angles(), atol=1e-6)
 
 
 if __name__ == "__main__":

@@ -32,6 +32,7 @@ from manimcanvas.utils.iterables import make_even
 from manimcanvas.utils.iterables import resize_array
 from manimcanvas.utils.iterables import resize_with_interpolation
 from manimcanvas.utils.iterables import resize_preserving_order
+from manimcanvas.utils.paths import straight_path
 from manimcanvas.utils.space_ops import angle_between_vectors
 from manimcanvas.utils.space_ops import cross2d
 from manimcanvas.utils.space_ops import earclip_triangulation
@@ -1058,6 +1059,22 @@ class VMobject(Mobject):
         self.set_points(new_points, refresh=False)
         return self
 
+    def _interpolate_data(self, mobject1, mobject2, alpha, path_func, keys) -> None:
+        super()._interpolate_data(mobject1, mobject2, alpha, path_func, keys)
+        self.subpath_end_indices = None
+        # Contours are apart, and closed, where a point repeats exactly, and
+        # an arc comes a rounding short of its ends. Where the two ends repeat
+        # the same points so does the arc; where they do not, it has to land.
+        if alpha in (0, 1) and path_func is not straight_path and not np.array_equal(
+                mobject1.get_subpath_end_indices(), mobject2.get_subpath_end_indices()):
+            self._data["point"] = (mobject1, mobject2)[int(alpha)]._data["point"]
+
+    def record_program(self, *args, **kwargs) -> Self:
+        # Dropped now, and not when the rows are written: asked for the ends
+        # in between, a path answers from the ones it keeps.
+        self.subpath_end_indices = None
+        return super().record_program(*args, **kwargs)
+
     # Programs (docs/phase_b3_plan.md): each records what the GPU draws
     # and an ``evaluate`` that writes the same rows with the CPU path's
     # arithmetic. Each returns False, touching nothing, when the source
@@ -1273,8 +1290,8 @@ class VMobject(Mobject):
         @wraps(func)
         def wrapper(self, *args, refresh=True, **kwargs):
             func(self, *args, **kwargs)
+            self.subpath_end_indices = None  # the points' own, whoever wrote them
             if refresh:
-                self.subpath_end_indices = None
                 self.refresh_joint_angles()
                 self.refresh_unit_normal()
             return self
