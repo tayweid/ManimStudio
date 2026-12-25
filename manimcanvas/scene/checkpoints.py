@@ -1274,6 +1274,15 @@ def _count_family(mobjects) -> int:
     return sum(len(mob.get_family()) for mob in mobjects)
 
 
+def _stands_for(frozen: Mobject, live: Mobject, ledger) -> bool:
+    """Whether ``frozen`` is what a checkpoint holds for ``live``: its last
+    frozen copy, or itself where it is kept by reference."""
+    if live.checkpoint_by_reference:
+        return frozen is live
+    entry = ledger.entries.get(live)
+    return entry is not None and entry.frozen is frozen
+
+
 def _values_differ(a, b, ledger=None) -> bool:
     if isinstance(a, np.ndarray) or isinstance(b, np.ndarray):
         try:
@@ -1283,8 +1292,7 @@ def _values_differ(a, b, ledger=None) -> bool:
     if isinstance(a, Mobject) or isinstance(b, Mobject):
         if ledger is None or not (isinstance(a, Mobject) and isinstance(b, Mobject)):
             return ledger is not None
-        entry = ledger.entries.get(a)
-        return entry is None or entry.frozen is not b
+        return not _stands_for(b, a, ledger)
     if isinstance(a, (list, tuple)):
         if not isinstance(b, (list, tuple)) or len(a) != len(b):
             return True
@@ -1340,8 +1348,7 @@ def ledger_stale_attribute(live: Mobject, frozen: Mobject, memo: dict | None = N
             if memo.get(id(sub_live)) is not sub_frozen:
                 return "submobjects"
         elif ledger is not None:
-            entry = ledger.entries.get(sub_live)
-            if entry is None or entry.frozen is not sub_frozen:
+            if not _stands_for(sub_frozen, sub_live, ledger):
                 return "submobjects"
         else:
             inner = ledger_stale_attribute(sub_live, sub_frozen)

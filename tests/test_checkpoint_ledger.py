@@ -12,8 +12,10 @@ from unittest.mock import patch
 
 import numpy as np
 
+from manimcanvas.camera.camera_frame import CameraFrame
 from manimcanvas.constants import RED
 from manimcanvas.mobject.geometry import Circle
+from manimcanvas.mobject.mobject import Group
 from manimcanvas.mobject.mobject import Mobject
 from manimcanvas.mobject.geometry import Square
 from manimcanvas.mobject.three_dimensions import Sphere
@@ -597,6 +599,25 @@ class VerifyModeCatchesABypass(unittest.TestCase):
             self.assertIs(first[name], second[name], name)
         self.assertIs(first['dots'][0], second['dots'][0])
         self.assertIs(first['group'].target, second['group'].target)
+
+    def test_a_group_with_the_camera_in_it_is_no_bypass(self):
+        # A checkpoint holds the camera's frame itself, not a copy of it, and
+        # the group was said to have changed in what it holds. An
+        # AnimationGroup that moves the camera makes such a group.
+        frame, square = CameraFrame(), Square()
+        square.follows = frame
+        ns = {'group': Group(frame, square), 'square': square}
+        with patch.dict(os.environ, MANIMS_VERIFY_LEDGER="1"):
+            ledger = CheckpointLedger()
+            first = deepcopy_namespace(ns, ledger=ledger, mode="freeze")
+            second = deepcopy_namespace(ns, ledger=ledger, mode="freeze")
+            thawed = deepcopy_namespace(second, ledger=ledger, mode="thaw")
+            self.assertIs(first['group'], second['group'])
+            self.assertIs(thawed['group'], ns['group'])
+            self.assertIs(second['group'].submobjects[0], frame)
+            ns['group'].submobjects[0] = CameraFrame()   # and this is one
+            with self.assertRaisesRegex(LedgerStale, "submobjects"):
+                deepcopy_namespace(ns, ledger=ledger, mode="freeze")
 
     def test_a_mobject_reached_through_a_nested_container_is_followed(self):
         # Table keeps mob_table, a list of lists of its entries; an entry
