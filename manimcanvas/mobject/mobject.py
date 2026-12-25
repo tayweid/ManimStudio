@@ -348,6 +348,9 @@ class Mobject(object):
         self.data[:] = data
         return self
 
+    def match_data(self, mobject: Mobject) -> Self:
+        return self.set_data(mobject.data)   # a Surface takes over the size too
+
     @affects_data
     def resize_points(
         self,
@@ -966,7 +969,7 @@ class Mobject(object):
         family1 = self.get_family()
         family2 = mobject.get_family()
         for sm1, sm2 in zip(family1, family2):
-            sm1.set_data(sm2.data)
+            sm1.match_data(sm2)
             sm1.set_uniforms(sm2.uniforms)
             sm1.bounding_box[:] = sm2.bounding_box
             sm1.shader_folder = sm2.shader_folder

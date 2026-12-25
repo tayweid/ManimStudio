@@ -169,8 +169,10 @@ def reserve_steps(needed, previous=None, cap=MAX_NET_STEPS):
 
 def _reserve(needed, previous, cap):
     """reserve_steps for step counts the cache made itself (valid by
-    construction), without checking them again on every camera move."""
-    if previous is not None and previous >= min(needed, cap):
+    construction), without checking them again on every camera move. A
+    reservation over the cap was made for fewer patches, before the
+    surface took another's size."""
+    if previous is not None and min(needed, cap) <= previous <= cap:
         return previous
     return min(cap, 2 * needed)
 

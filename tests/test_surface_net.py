@@ -1,6 +1,8 @@
 """Surfaces as control nets (docs/phase_b2_plan.md): construction, the CPU
-grid the reference renderers draw, alignment, and what stays untouched."""
+grid the reference renderers draw, alignment, one surface made into another
+of another size, and what stays untouched."""
 
+import itertools
 import os
 import tempfile
 import unittest
@@ -9,12 +11,19 @@ from unittest.mock import patch
 import numpy as np
 from PIL import Image
 
-from manimcanvas.constants import RIGHT
-from manimcanvas.mobject.three_dimensions import Sphere, Square3D, SurfaceMesh, Torus
+from manimcanvas.animation.creation import ShowCreation
+from manimcanvas.animation.fading import FadeIn
+from manimcanvas.animation.transform import Restore, Transform
+from manimcanvas.constants import RED, RIGHT
+from manimcanvas.mobject.mobject import Group
+from manimcanvas.mobject.mobject_update_utils import always_redraw
+from manimcanvas.mobject.three_dimensions import Cone, Cylinder, Sphere, Square3D, SurfaceMesh, Torus
 from manimcanvas.mobject.types.surface import ParametricSurface, Surface, TexturedSurface
 from manimcanvas.mobject.types.vectorized_mobject import VMobject
-from manimcanvas.mobject.types.vmobject_3d import VMobject3D
+from manimcanvas.mobject.types.vmobject_3d import Circle3D, VMobject3D
 from manimcanvas.utils import bezier_net
+from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
+from tests.renderer_fixtures import build_scene
 
 
 def sampled(surface):
@@ -112,6 +121,170 @@ class NetAlignment(unittest.TestCase):
         self.assertEqual(coarse.get_num_points(), fine.get_num_points())
 
 
+def textured(surface):
+    from tests.surface_fixtures import image_path
+    return TexturedSurface(surface, image_path())
+
+
+# Two surfaces of different sizes each, to make either into the other.
+UNLIKE_SIZES = {
+    # The three reported, at the sizes they are built with: the sphere has
+    # rows the cylinder and the cone lack, and the torus rows the sphere lacks.
+    "sphere and cylinder": lambda: (Sphere(), Cylinder(color=RED)),
+    "sphere and cone": lambda: (Sphere(), Cone(color=RED)),
+    "torus and sphere": lambda: (Torus(), Sphere(color=RED)),
+    # As many rows, in another shape: nothing stops, and what is drawn is
+    # neither surface.
+    "as many rows": lambda: (Sphere(resolution=(9, 5)), Torus(resolution=(5, 9), color=RED)),
+    "textured": lambda: (textured(Sphere(resolution=(21, 11))), textured(Cylinder(resolution=(21, 5)))),
+    "in a group": lambda: (Group(Sphere(resolution=(21, 11)), Group(Torus(resolution=(9, 9)))),
+                           Group(Cylinder(resolution=(21, 5)), Group(Cone(resolution=(5, 21), color=RED)))),
+    # An explicit mesh has its triangles for a size.
+    "a net and a mesh": lambda: (Sphere(resolution=(9, 9)), Circle3D(color=RED)),
+    "two meshes": lambda: (Circle3D(resolution=20), Circle3D(resolution=90, radius=2, color=RED)),
+}
+SURFACE_SWITCHES = [dict(MANIMS_SURFACE=surface, MANIMS_PROGRAMS=programs)
+                    for surface in ("nets", "grids") for programs in ("off", "gpu")]
+
+
+def play(animation):
+    """``animation`` played and landed, every frame and the landing
+    serialized through one cache, as a viewer's are; its mobject."""
+    scene, wire = build_scene(animation.mobject), GeometryCache()
+    animation.begin()
+    for alpha in (0, .4, .8):
+        animation.interpolate(alpha)
+        serialize_scene(scene, wire)
+    animation.finish()
+    serialize_scene(scene, wire)
+    return animation.mobject
+
+
+def saved_and_changed(state, other):
+    """A copy of ``state`` that saved it and has since become ``other``."""
+    mobject = state.copy().save_state()
+    return mobject.become(other)
+
+
+# The ways one mobject takes over another's rows, each given the two and
+# returning the one that should now draw as the second.
+TAKING_OVER = {
+    "Transform": lambda mobject, target: play(Transform(mobject, target)),
+    "become": lambda mobject, target: mobject.become(target),
+    "Restore": lambda mobject, target: play(Restore(saved_and_changed(target, mobject))),
+    "restore": lambda mobject, target: saved_and_changed(target, mobject).restore(),
+}
+
+
+class SizeGoesWithTheRows(unittest.TestCase):
+    """A surface that takes over another's rows takes over the size they
+    are read at. The landing of a Transform and become(), and so Restore and
+    restore(), left it: a sphere that became a cylinder held the cylinder's
+    1,111 rows, said its net was (101, 51), and stopped the scene at the
+    next frame."""
+
+    def drawn(self, *mobjects):
+        """What the message for a scene of ``mobjects`` draws: each batch's
+        pipeline, uniforms and textures, and the shape and numbers of its
+        nets' control points or of its grid's vertices."""
+        header, payload = parse_geometry_message(serialize_scene(build_scene(*mobjects), GeometryCache()))
+        batches = []
+        for batch in header["batches"]:
+            nets = batch.get("net", [])
+            nets = nets if isinstance(nets, list) else [nets]
+            parts = [((net["nu"], net["nv"], net["channels"]), header["net_data"][net["hash"]]) for net in nets]
+            parts = parts or [(batch["count"], dict(offset=batch["offset"], nbytes=batch["num_verts"] * batch["stride"]))]
+            batches.append((batch["pipeline"], batch["uniforms"], batch.get("textures"),
+                            [(shape, np.frombuffer(payload, "<f4", data["nbytes"] // 4, data["offset"]))
+                             for shape, data in parts]))
+        return batches
+
+    def assert_draws_as(self, landed, target):
+        landed, target = self.drawn(landed), self.drawn(target)
+        self.assertEqual([batch[:3] for batch in landed], [batch[:3] for batch in target])
+        for (*_, ours), (*_, theirs) in zip(landed, target):
+            self.assertEqual([shape for shape, _ in ours], [shape for shape, _ in theirs])
+            for (_, mine), (_, wanted) in zip(ours, theirs):
+                # Numbers, not bytes: a blend at its end can turn -0 to 0.
+                np.testing.assert_array_equal(mine, wanted)
+
+    def test_a_surface_made_into_another_draws_as_it(self):
+        for name, pair in UNLIKE_SIZES.items():
+            pair = pair()
+            for (first, second), (way, take_over), switches in itertools.product(
+                    (pair, pair[::-1]), TAKING_OVER.items(), SURFACE_SWITCHES):
+                with self.subTest(name, first=str(first), way=way, **switches), patch.dict(os.environ, switches):
+                    target = second.copy()
+                    landed = take_over(first.copy(), target)
+                    self.assert_draws_as(landed, second)
+                    self.assert_draws_as(target, second)   # and the target is left as it was
+
+    def test_one_surface_is_made_into_others_in_turn(self):
+        shapes = [Cylinder(resolution=(21, 5)), Torus(resolution=(21, 21)), Circle3D(), Sphere(resolution=(21, 11)),
+                  Cone(resolution=(5, 21))]
+        for switches in SURFACE_SWITCHES:
+            for way in ("Transform", "become"):
+                surface = Sphere(resolution=(9, 5))
+                for shape in shapes:
+                    with self.subTest(way=way, shape=str(shape), **switches), patch.dict(os.environ, switches):
+                        TAKING_OVER[way](surface, shape)
+                        self.assert_draws_as(surface, shape)
+                        self.assert_draws_as(surface.copy(), shape)
+
+    def test_the_size_is_a_copy(self):
+        # Sorting a surface's faces reorders its triangles in place.
+        sphere, cylinder = Sphere(resolution=(9, 5)), Cylinder(resolution=(9, 9))
+        cylinder.sort_faces_back_to_front(RIGHT)
+        order = cylinder.get_triangle_indices().copy()
+        sphere.become(cylinder)
+        np.testing.assert_array_equal(sphere.get_triangle_indices(), order)
+        sphere.sort_faces_back_to_front(-RIGHT)
+        self.assertFalse(np.array_equal(sphere.get_triangle_indices(), order))
+        np.testing.assert_array_equal(cylinder.get_triangle_indices(), order)
+
+    def test_matched_points_are_read_at_their_own_size(self):
+        for name in ("sphere and cylinder", "as many rows", "a net and a mesh"):
+            pair = UNLIKE_SIZES[name]()
+            for first, second in (pair, pair[::-1]):
+                for way, match in (("match_points", lambda mob: mob.match_points(second)),
+                                   ("whole", lambda mob: mob.pointwise_become_partial(second, 0, 1))):
+                    with self.subTest(name, first=str(first), way=way):
+                        surface = match(first.copy())
+                        self.assertEqual(surface.resolution, second.resolution)
+                        np.testing.assert_array_equal(surface.get_shader_data()["point"],
+                                                      second.get_shader_data()["point"])
+
+    def test_a_surface_rebuilt_in_a_play_is_drawn_at_the_plays_size(self):
+        # The endpoint copies carry an always_redraw's updater, which
+        # rebuilds the original between two frames. What the frame draws is
+        # the endpoints', as it is of a surface nothing rebuilds; after
+        # the play the surface is the updater's again.
+        def sheet(resolution):
+            return ParametricSurface(lambda u, v: [u, v, u * v], resolution=resolution)
+
+        for size, animate, switches in itertools.product(((9, 9), (3, 5), (5, 9)), (FadeIn, ShowCreation), SURFACE_SWITCHES):
+            with self.subTest(size=size, animation=animate.__name__, **switches), patch.dict(os.environ, switches):
+                sizes = [(9, 5)]
+                surface, still = always_redraw(lambda: sheet(sizes[0])), sheet((9, 5))
+                scene, wire = build_scene(surface), GeometryCache()
+                rebuilt, plain = animate(surface), animate(still)
+                rebuilt.begin(), plain.begin()
+                sizes[0] = size
+                for alpha in (.4, .8):
+                    rebuilt.update_mobjects(1 / 30)
+                    self.assertEqual(surface.resolution, size)
+                    rebuilt.interpolate(alpha), plain.interpolate(alpha)
+                    serialize_scene(scene, wire)
+                    self.assertEqual(surface.resolution, still.resolution)
+                    # To rounding: a column a surface with an updater
+                    # blends, one without leaves alone where it is still.
+                    np.testing.assert_allclose(surface.get_net(), still.get_net(), atol=1e-6)
+                rebuilt.finish()
+                serialize_scene(scene, wire)
+                surface.update(1 / 30)
+                self.assert_draws_as(surface, sheet(size))
+
+
 class NetCacheAccounting(unittest.TestCase):
     def test_a_dead_surfaces_entry_is_taken_off_when_its_id_comes_back(self):
         # CPython hands a dead object's id to the next one made, so a
@@ -143,6 +316,7 @@ class NetCacheAccounting(unittest.TestCase):
                 self.assertEqual(cache.nbytes, sum(held.net.nbytes for held in cache.entries.values()))
                 cache.finish_frame()
                 self.assertEqual(cache.nbytes, sum(held.net.nbytes for held in cache.entries.values()))
+
 
 
 class NetCacheSweep(unittest.TestCase):
@@ -180,6 +354,26 @@ class NetCacheSweep(unittest.TestCase):
         self.assertEqual(set(cache.entries), {id(a), id(b)})
         self.assertEqual(cache.nbytes, sum(entry.net.nbytes for entry in cache.entries.values()))
 
+    def test_a_surface_that_takes_a_denser_size_reserves_within_its_cap(self):
+        # The reservation is the surface's, kept from frame to frame. One
+        # patch's 32 steps over a dense net's patches passed what a browser
+        # allows a buffer, and the frame did not draw.
+        from manimcanvas.web.gpu_net_geometry import MAX_NET_STEPS, NetRecipeCache, steps_cap
+        cache, surface = NetRecipeCache(), Sphere(resolution=(3, 3))
+
+        def reserved():
+            cache.begin_frame()
+            entry = cache.source(surface, revision=surface.revision, pixels_per_unit=2000, frame_scale=1)
+            cache.finish_frame()
+            return entry.capacity, steps_cap(entry.patches, entry.channels * 4)
+
+        self.assertEqual(reserved(), (MAX_NET_STEPS, MAX_NET_STEPS))
+        surface.become(Sphere(resolution=(101, 101)))
+        capacity, cap = reserved()
+        self.assertLess(cap, MAX_NET_STEPS)
+        self.assertLessEqual(capacity, cap)
+        self.assertEqual(reserved(), (capacity, cap), "and is kept from there")
+
     def test_the_memoized_rules_are_the_rules(self):
         import numpy as np
         from manimcanvas.web import gpu_net_geometry as g
@@ -193,7 +387,7 @@ class NetCacheSweep(unittest.TestCase):
         uniforms = {"frame_rescale_factors": np.array([.25, 1 / 3, 1.0], dtype=np.float32)}
         self.assertEqual(g.pixels_per_unit(uniforms, (960, 540)),
                          float(np.asarray(uniforms["frame_rescale_factors"], dtype=float)[1]) * 540 / 2.0)
-        for needed, previous, cap in ((3, None, 32), (3, 8, 32), (9, 8, 32), (20, None, 12), (20, 12, 12)):
+        for needed, previous, cap in ((3, None, 32), (3, 8, 32), (9, 8, 32), (20, None, 12), (20, 12, 12), (3, 32, 12)):
             self.assertEqual(g._reserve(needed, previous, cap), g.reserve_steps(needed, previous, cap))
 
 
@@ -233,6 +427,7 @@ class NetEvaluationPlan(unittest.TestCase):
         self.assertEqual(table.tolist(), [2, 3, 0, 0, 0, 0, 3, 3, 10, 2, 2, 0, 9, 90, 3, 5, 10, 4, 3, 1])
         self.assertEqual(dispatch_shape(7, 65535), (7, 1))
         self.assertEqual(dispatch_shape(70000, 65535), (65535, 2))
+
 
 
 class NetRuns(unittest.TestCase):
@@ -333,6 +528,7 @@ class NetRuns(unittest.TestCase):
                 self.assertEqual(cache.net_runs, value != "0")
         with patch.dict(os.environ, {"MANIMS_SURFACE": "nets", "MANIMS_NET_RUNS": "yes"}), self.assertRaises(ValueError):
             serialize_scene(scene, GeometryCache(), renderer="triangles")
+
 
 
 def triangle_scene_module():
@@ -679,6 +875,25 @@ class NetEvaluationOnTheGpu(unittest.TestCase):
         finally:
             for driver in drivers.values():
                 driver.close()
+
+    def test_a_surface_made_into_another_has_its_picture(self):
+        """Every way and both ways round (SizeGoesWithTheRows), the frame
+        after is the second surface's own, to a level of a channel."""
+        def picture(mobject):
+            header, payload = parse_geometry_message(serialize_scene(
+                build_scene(mobject, resolution=(480, 270), samples=4), GeometryCache()))
+            return np.asarray(self.driver.render(header, payload), dtype=int)
+
+        for (name, pair), switches in itertools.product(UNLIKE_SIZES.items(), SURFACE_SWITCHES[::2]):
+            pair = pair()
+            with patch.dict(os.environ, switches):
+                pictures = [picture(surface) for surface in pair]
+                self.assertGreater((np.abs(pictures[0] - pictures[1]).max(axis=2) > 24).sum(), 1000)
+                for (first, second, wanted), (way, take_over) in itertools.product(
+                        ((*pair, pictures[1]), (*pair[::-1], pictures[0])), TAKING_OVER.items()):
+                    with self.subTest(name, first=str(first), way=way, **switches):
+                        landed = take_over(first.copy(), second.copy())
+                        self.assertLessEqual(np.abs(picture(landed) - wanted).max(), 1)
 
     def test_camera_changes_resend_nothing_and_a_zoom_grows_the_reservation(self):
         from manimcanvas.web.geometry import GeometryCache

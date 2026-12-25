@@ -162,6 +162,49 @@ class Surface(Mobject):
         self.compute_triangle_indices()
         self._grid_cache = None
 
+    # The size: what the rows are read at. A net's is its resolution; an
+    # explicit mesh's is its triangles. The rows alone do not say it.
+
+    def _has_size_of(self, surface: Surface) -> bool:
+        if self.net != surface.net or self.resolution != surface.resolution:
+            return False
+        return self.net or np.array_equal(self.triangle_indices, surface.triangle_indices)
+
+    def _take_size(self, surface: Surface) -> None:
+        self.net = surface.net
+        self.resolution = surface.resolution
+        # In the other's order, and a copy: sorting faces reorders in place.
+        self.triangle_indices = surface.triangle_indices.copy()
+        self._grid_cache = None
+
+    @Mobject.affects_data
+    def match_data(self, mobject: Mobject) -> Self:
+        """Take over another surface's rows and the size they are read at:
+        what become() and a Transform's landing do."""
+        super().match_data(mobject)
+        if isinstance(mobject, Surface):
+            self._take_size(mobject)
+        return self
+
+    @Mobject.affects_data
+    def match_points(self, mobject: Mobject) -> Self:
+        super().match_points(mobject)
+        if isinstance(mobject, Surface) and not self._has_size_of(mobject):
+            self._take_size(mobject)
+        return self
+
+    def is_aligned_with(self, mobject: Mobject) -> bool:
+        """As many rows are not enough: (9, 5) and (5, 9) have the same."""
+        return ((not isinstance(mobject, Surface) or self._has_size_of(mobject))
+                and super().is_aligned_with(mobject))
+
+    def _interpolate_data(self, mobject1, mobject2, alpha, path_func, keys) -> None:
+        # The blend has the endpoints' size. An updater can have rebuilt
+        # this surface at another since they were aligned.
+        if isinstance(mobject1, Surface) and not self._has_size_of(mobject1):
+            self.match_data(mobject1)
+        super()._interpolate_data(mobject1, mobject2, alpha, path_func, keys)
+
     def get_grid_data(self) -> np.ndarray:
         """The net evaluated at two steps per patch: a grid of the data
         dtype with the net's own shape, whose anchors and midpoints are the
@@ -263,6 +306,8 @@ class Surface(Mobject):
         if a <= 0 and b >= 1:
             self.match_points(smobject)
             return self
+        if not self._has_size_of(smobject):
+            self.match_points(smobject)
 
         nu, nv = smobject.resolution
         self.data['point'][:] = self.get_partial_points_array(

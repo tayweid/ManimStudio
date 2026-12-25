@@ -58,6 +58,12 @@ interfaces may still change before the first public release.
   it was given.
 - `Rotating` turns a shape in place while something else is placed by it.
   The shape drifted away.
+- A 3D surface can become one of another size, by `Transform(Sphere(),
+  Cylinder())`, `become`, `restore` or `Restore`, textured surfaces and
+  surfaces inside a group included. It stopped the scene with "a surface's
+  data must be its net", or drew neither shape where both had as many
+  points. A very coarse one that becomes a very dense one draws in the
+  browser too.
 - A change made to a shape in the middle of its play, a colour set by an
   updater say, lasts. It showed for one frame.
 - `Write` finishes its last letter. For 2, 9 or 18 letters, among others, the

@@ -105,7 +105,7 @@ class Transform(Animation):
         target = self.target_mobject.copy()
         if mob.data.dtype != target.data.dtype:
             return  # different data layouts; leave the aligned form in place
-        mob.set_data(target.data)
+        mob.match_data(target)
         mob.set_submobjects(list(target.submobjects))
         mob.set_uniforms(target.uniforms)
         mob.bounding_box[:] = target.bounding_box

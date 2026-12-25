@@ -1046,7 +1046,8 @@ class RetainedFrame:
         if kind is ROWS:
             verdict = compare_rows(sm, entry)
         else:
-            verdict = SAME if kind is NET or same_plain(sm, entry) else None
+            # One drawn as a net that has taken over an explicit mesh is none.
+            verdict = SAME if (kind is NET and sm.net) or same_plain(sm, entry) else None
         if verdict is None or entry.text is None or (override_text(sm)[1] if text is None else text) != entry.text:
             return None
         return verdict
