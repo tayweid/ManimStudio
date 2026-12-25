@@ -939,6 +939,17 @@ class TestEverySaveCounts(CheckpointSceneTest):
         circle = scene.animation_checkpoints[1]['namespace']['circle']
         self.assertAlmostEqual(circle.get_width(), 2.0, places=4)
 
+    def test_a_save_that_does_not_parse_is_told_until_one_does(self):
+        self.run_all()
+        before = self.serials()
+        for saved, error in ((BASE + "    def (\n", {"message": "SyntaxError: invalid syntax", "line": BASE.count("\n") + 1}),
+                             (BASE, None)):
+            self.poll_save(saved)
+            self.handle()
+            self.assertEqual(self.scene._save_error, error)
+            self.assertIsNone(self.scene._load_error)
+            self.assertEqual(self.serials(), before)
+
     def test_a_save_that_does_not_load_then_is_taken_back(self):
         self.run_all()
         before = self.serials()

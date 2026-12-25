@@ -1218,7 +1218,7 @@ function handleMessage(data) {
     if (restartPending && data.current === 0) setRestartPending(false);
     if (data.render_error) setRenderError(data.render_error);
     setLoadError(data.load_error || null);
-    setSceneError(data.unit_error || data.load_error || null);
+    setSceneError(data.unit_error || data.load_error || null, data.save_error);
     // During playback the recording owns the presenter; the engine's
     // states keep the badges fresh but never touch the rail.
     if (stageSource !== "playback") {
@@ -1741,13 +1741,15 @@ function setConsole(open) {
 // console opens itself the moment a new error arrives — the one time it
 // opens unasked (Taylor, 2026-10-04) — unless a presentation is on (present
 // mode, recorded playback, full screen), where nothing may appear by
-// itself; there the dot alone says.
+// itself; there the dot alone says. A save that does not parse (save_error)
+// is often a line half typed: the dot, and no console.
 let sceneError = null;
-function setSceneError(error) {
-  const text = error
-    ? (error.message || "Error") + (error.line ? " (line " + error.line + ")" : "")
+function setSceneError(error, unread) {
+  const told = error || unread;
+  const text = told
+    ? (told.message || "Error") + (told.line ? " (line " + told.line + ")" : "")
     : null;
-  const arrived = !!text && text !== sceneError;
+  const arrived = !!error && text !== sceneError;
   sceneError = text;
   document.body.classList.toggle("scene-error", !!text);
   consoleToggle.title = text ? "Console (C) \u2014 " + text : "Console (C)";

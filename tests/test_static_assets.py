@@ -179,7 +179,8 @@ class ViewerTests(unittest.TestCase):
                       "lastLiveState.present"):
             self.assertIn(guard, error, guard)
         self.assertIn("body.scene-error #console-toggle::after {", viewer)
-        self.assertIn("setSceneError(data.unit_error || data.load_error || null);", viewer)
+        self.assertIn("setSceneError(data.unit_error || data.load_error || null, data.save_error);", viewer)
+        self.assertIn("const arrived = !!error && ", error, "a line half typed does not open it")
         appended = viewer.index("function appendLog")
         block = viewer[appended:viewer.index("consoleToggle.onclick", appended)]
         self.assertNotIn("setConsole", block, "appendLog must not open the panel")

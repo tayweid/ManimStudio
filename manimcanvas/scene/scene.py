@@ -233,6 +233,7 @@ class Scene(CheckpointMixin, InteractionMixin, PresentationMixin):
         self._file_watcher = None
         self._file_changed_flag = False  # Thread-safe flag for file changes
         self._load_error = None  # why the last reload failed, for the viewer (checkpoints._reload_module)
+        self._save_error = None  # why the last save could not be read, for the viewer (_apply_file_change)
         self._replaying_edit = False  # the watcher's replay is running (checkpoints._handle_file_change)
         self.auto_reload_enabled = True  # Can be disabled if needed
 

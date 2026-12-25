@@ -169,6 +169,8 @@ interfaces may still change before the first public release.
   plane is refused as before.
 - `ShowSubmobjectsOneByOne` comes to the last member. It ended on the one before.
 - Two scenes can draw the same text at the same time. One of them could stop.
+- A save that has a syntax error shows as the red dot on the console's toggle,
+  with the error and its line in the title. The next good save clears it.
 - `Circle3D`, 3D `Text` and other flat 3D shapes are lit evenly, as a `Disk3D`
   is. One side was darker than the other.
 - A surface whose function goes no further than its range draws, as a dome

@@ -72,6 +72,10 @@ what they had named as still wrong put right.
   kept, so it is refused in the first frame after a play that leaves it bent.
 - **`ShowSubmobjectsOneByOne` shows the last member**, as in ManimCE. ManimGL
   stops one short.
+- **A save that does not parse lights the dot and opens nothing.** It was told on
+  the console alone, which is closed. The other errors open the console once. An
+  editor that saves by itself writes a line half typed, and the console would
+  come up as one types.
 
 ## The watcher looks away while uv works (2026-12-25)
 

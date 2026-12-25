@@ -46,12 +46,17 @@ _checkpoint_serial = itertools.count(1)
 def describe_scene_error(error: BaseException, path: str | None) -> dict:
     """What the page shows for a unit that raised: the error's name and
     message, and the line of the scene file it was raised from (the last
-    frame of the traceback in that file), when there is one."""
+    frame of the traceback in that file), when there is one. The file itself,
+    where it does not parse, says which line."""
     line = None
     for frame in traceback.extract_tb(error.__traceback__):
         if path and frame.filename == path:
             line = frame.lineno
-    return {"message": f"{type(error).__name__}: {error}", "line": line}
+    if line is None and isinstance(error, SyntaxError):
+        error, line = f"{type(error).__name__}: {error.msg}", error.lineno
+    else:
+        error = f"{type(error).__name__}: {error}"
+    return {"message": error, "line": line}
 
 
 class _ReplayComplete(BaseException):
@@ -244,7 +249,9 @@ class CheckpointMixin:
         except (OSError, UnicodeError, SyntaxError, SourceMapError) as e:
             log.warning(f"Could not map scene source: {e}")
             print("Scene file has errors; fix them and save again")
+            self._save_error = describe_scene_error(e, self._scene_filepath)
             return
+        self._save_error = None
 
         if getattr(self, '_flat_scene', False):
             # The whole file is the scene's body (docs/flat_cells_plan.md,

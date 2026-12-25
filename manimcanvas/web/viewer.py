@@ -1148,6 +1148,8 @@ class WebViewer:
             # The last unit that raised (checkpoints.run_next_animation),
             # until one runs clean: the page's console toggle shows it.
             "unit_error": getattr(scene, "_unit_error", None),
+            # The last save, where it does not parse: the dot alone.
+            "save_error": getattr(scene, "_save_error", None),
             "scene": type(scene).__name__,
             "scenes": self.scene_names(),
             "file": Path(raw_source).name if raw_source else "scene.py",

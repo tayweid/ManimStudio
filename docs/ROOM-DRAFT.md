@@ -341,7 +341,9 @@ window's basic setup kept. Built on the branch:
    centre (`body.scene-error #console-toggle::after`, the glyph stepped
    back) and the error in its title, and the console opens itself once
    when a new error arrives — never in present mode, recorded playback
-   or full screen, where the dot alone says. Checked in the pane on a
+   or full screen, where the dot alone says. A save that does not parse
+   (`save_error`, 2026-12-25) is the dot alone too: an editor that saves
+   by itself writes lines half typed. Checked in the pane on a
    scene whose second unit raises NameError: the dot, the title
    "NameError: name 'undefined_name' is not defined (line 8)", the
    console open on the traceback; the file mended, the watcher's replay
