@@ -88,6 +88,7 @@ class Mobject(object):
     ])
     aligned_data_keys = ['point']
     pointlike_data_keys = ['point']
+    derived_data_keys: tuple[str, ...] = ()   # what is worked out from the points
 
     def __init__(
         self,
@@ -2242,11 +2243,16 @@ class Mobject(object):
         n = len(mobject1._data)
         if len(self._data) != n and len(mobject2._data) == n:
             self.resize_points(n)
+            self._data[:] = mobject1._data   # the locked columns are another animation's by now
         data = self._data
+        if "point" in keys:
+            for key in self.derived_data_keys:
+                if key not in keys:   # as are these, where another has moved the points
+                    data[key] = mobject1._data[key]
         for key in keys:
             md1 = mobject1._data[key]
             md2 = mobject2._data[key]
-            if key in self.const_data_keys:
+            if key in self.const_data_keys and n:
                 md1 = md1[0]
                 md2 = md2[0]
             if key in self.pointlike_data_keys:
@@ -2409,8 +2415,8 @@ class Mobject(object):
 
         return self
 
-    def unlock_data(self) -> Self:
-        for mob in self.get_family():
+    def unlock_data(self, recurse: bool = True) -> Self:
+        for mob in self.get_family(recurse):
             mob.locked_data_keys = set()
             mob.const_data_keys = set()
             mob.locked_uniform_keys = set()

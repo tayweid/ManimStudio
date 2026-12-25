@@ -29,7 +29,8 @@ what they had named as still wrong put right.
 - **A shape keeps a depth test it has.** `ThreeDScene.add` gives it one, and what
   it is redrawn as was never added. So `become` takes a depth test on and never
   off, and members that come from a target or a new number get their shape's.
-  `deactivate_depth_test` takes it off.
+  `deactivate_depth_test` takes it off. In the course one play shows it: in B4 a
+  number was drawn over the bars that hid the word beside it.
 - **An edit outside `construct()` starts from the new class**, with the clock,
   the camera and the random numbers as at launch and `setup()` run again
   (`_start_over`). Only the module's names were new: `self` was still of the old
@@ -72,6 +73,23 @@ what they had named as still wrong put right.
   kept, so it is refused in the first frame after a play that leaves it bent.
 - **`ShowSubmobjectsOneByOne` shows the last member**, as in ManimCE. ManimGL
   stops one short.
+- **A `Transform` lifts its own locks as it ends**, and no other's. It locks the
+  columns that it does not change. The first of two to finish lifted those of
+  the second, whose last frame then wrote the points it had begun with: a group
+  that turned while it and one of its members changed colour jumped back. So a
+  locked column can be another animation's to the end. Where that one gave the
+  shape other rows, the later takes all of its own back, and with the points it
+  always writes what is worked out from them, or a triangle that became a square
+  while it changed colour kept a gap.
+- **A `Transform` leaves its target's members only where it had added some**, or
+  where the target has others by then, as a number that counts meanwhile has. Any
+  other difference is a member's, from another `Transform` of the play that is
+  still to end. A group that moved while its label became a longer one was
+  given copies of its target's members, the old label among them, and what a
+  scene calls `label` was on screen no more. With the group's animation listed
+  last the group has the shape, as in ManimCE, and the label stays the old one.
+- **A path can be written while a `Transform` gives it more points.** It
+  wrote its own into as many rows as there had been.
 - **A save that does not parse lights the dot and opens nothing.** It was told on
   the console alone, which is closed. The other errors open the console once. An
   editor that saves by itself writes a line half typed, and the console would
@@ -129,13 +147,17 @@ Found while the four below were fixed. They were there before.
     still has the points, as in CE: the shape turns at its full size, and is not
     seen to grow.
   - A `Transform` beside a turn gives the shape other members as it begins, and
-    its target's as it ends. If the turn is the later one, all of the shape is
-    put back before each step, or "12,345" that is to be 9 would end as "12,3",
-    turned. Otherwise only the points are, and a colour that changes beside the
-    turn does change. Once the `Transform` is done the shape gets back the
-    members it had, the very ones.
+    its target's as it ends. If the turn is the later one, all of what the
+    `Transform` is of is put back before each step, or "12,345" that is to be 9
+    would end as "12,3", turned. Once the `Transform` is done it gets back the
+    members it had, the very ones. That may be one of a group that turns
+    (`RECUT` in `transform.py`). Of the others only the points are put back, so
+    a colour that changes beside the turn does change, and what fades in fades in.
   - A reveal beside a turn takes members and gives them back, and an updater may
     add one. Neither has the shape: each member then turns by itself.
+  - The GPU program of a turn draws the start's rows. Its first frame is one only
+    where the shape still has them, or it would hide what an animation that began
+    before has written.
   - A shape with an updater is turned on the CPU. The updater moves the start on,
     and a number gets another digit, with other rows than those the GPU was told
     to turn.

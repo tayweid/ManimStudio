@@ -64,6 +64,7 @@ class VMobject(Mobject):
         ('base_normal', np.float32, (3,)),  # Base points and unit normal vectors are interleaved in this array
         ('fill_border_width', np.float32, (1,)),
     ])
+    derived_data_keys = ("joint_angle", "base_normal")
     pre_function_handle_to_anchor_scale_factor: float = 0.01
     make_smooth_after_applying_functions: bool = False
     # TODO, do we care about accounting for varying zoom levels?
@@ -1058,6 +1059,8 @@ class VMobject(Mobject):
     def pointwise_become_partial(self, vmobject: VMobject, a: float, b: float) -> Self:
         assert isinstance(vmobject, VMobject)
         vm_points = vmobject.get_points()
+        if len(self.data) != len(vmobject.data):   # a Transform of it, in the same play
+            self.resize_points(len(vmobject.data))
         self.data["joint_angle"] = vmobject.data["joint_angle"]
         # The derived columns are the source's, the unit normal as well as
         # the joint angles: computed from a partial path they are not the

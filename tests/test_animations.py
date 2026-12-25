@@ -10,15 +10,15 @@ import numpy as np
 
 from manimcanvas import (
     BLUE, DOWN, GREEN, LEFT, ORIGIN, OUT, PI, RED, RIGHT, TAU, UP, Animation,
-    AnimationGroup, Annulus, ApplyMethod, Axes, Circle, DecimalNumber, Dot,
-    DotCloud, FadeIn, FadeOut, FlickerIn, Group, GrowFromCenter, PhaseFlow,
-    Polygon, ReplacementTransform, Rotate, Rotating, Scene, ShowCreation,
-    ShowCreationThenFadeOut, ShowIncreasingSubsets, ShowSubmobjectsOneByOne,
-    Sphere, Square, Succession, Swap, Text, ThreeDScene, Transform,
-    TransformMatchingShapes, Triangle, TurnInsideOut, UpdateFromAlphaFunc,
-    VGroup, VMobject, ValueTracker, Wait, always_redraw, cycle_animation,
-    linear, path_along_arc, rotate_vector, smooth, there_and_back,
-    turn_animation_into_updater,
+    AnimationGroup, Annulus, ApplyMethod, Arrow, Axes, Circle, DecimalNumber,
+    Dot, DotCloud, FadeIn, FadeOut, FlickerIn, Group, GrowFromCenter,
+    PhaseFlow, Polygon, ReplacementTransform, Rotate, Rotating, Scene,
+    ShowCreation, ShowCreationThenFadeOut, ShowIncreasingSubsets,
+    ShowSubmobjectsOneByOne, Sphere, Square, Succession, Swap, Text,
+    ThreeDScene, Transform, TransformMatchingShapes, Triangle, TurnInsideOut,
+    Uncreate, UpdateFromAlphaFunc, VGroup, VMobject, ValueTracker, Wait, Write,
+    always_redraw, cycle_animation, linear, path_along_arc, rotate_vector,
+    smooth, there_and_back, turn_animation_into_updater,
 )
 from manimcanvas.animation.fading import _flicker_schedule
 from manimcanvas.camera.camera_frame import CameraFrame
@@ -475,6 +475,71 @@ class Turning(unittest.TestCase):
                 self.assertEqual(square.get_stroke_color(), RED)
                 self.assert_same_points(square, Square().rotate(PI))
 
+    def test_only_what_became_something_else_is_put_back_whole(self):
+        """One of a group becomes something else as the group turns. All of them
+        lost their colours by it, and one that faded in was there at once."""
+        for order, mode in itertools.product(itertools.permutations(range(4)), ("off", "gpu")):
+            with self.subTest(order=order, mode=mode), patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+                row, scene, seen = VGroup(*(Square(0.8, fill_opacity=1).shift(i * RIGHT) for i in (1, 2, 3))), still_scene(), []
+                scene.emit_frame = lambda: seen.append((row[1].get_center().copy(), row[1].get_fill_opacity(), row[2].get_center().copy()))
+                plays = (Rotate(row, PI / 2, about_point=ORIGIN), Transform(row[0], Text("abc")),
+                         FadeIn(row[1]), row[2].animate.set_color(RED))
+                scene.play(*(plays[i] for i in order))
+                for time, (faded, opacity, coloured) in zip((0.25, 0.5, 0.75, 1), seen, strict=True):
+                    np.testing.assert_allclose(faded, 2 * rotate_vector(RIGHT, smooth(time) * PI / 2), atol=1e-5)
+                    np.testing.assert_allclose(coloured, 3 * rotate_vector(RIGHT, smooth(time) * PI / 2), atol=1e-5)
+                    self.assertAlmostEqual(opacity, smooth(time), places=5)
+                np.testing.assert_allclose(row[2].get_center(), 3 * UP, atol=1e-5)
+                self.assertEqual((row[1].get_fill_opacity(), row[2].get_fill_color()), (1, RED))
+
+    def test_two_others_beside_it_leave_it_turned(self):
+        """The first of the two to finish lifted the locks of the other, which then
+        wrote the points it had begun with."""
+        group = lambda: VGroup(Square(), Square().shift(3 * RIGHT))
+        plays = {
+            "a fade, a colour": (group, lambda g, turn: (turn, FadeIn(g), g.animate.set_color(RED))),
+            "a fade, then it, a colour": (group, lambda g, turn: (FadeIn(g), turn, g.animate.set_color(RED))),
+            "one of them grown": (group, lambda g, turn: (GrowFromCenter(g[0]), turn, g.animate.set_color(RED))),
+            "of all, of one": (group, lambda g, turn: (turn, g.animate.set_opacity(0.3), g[1].animate.set_color(RED))),
+            "one a circle": (group, lambda g, turn: (Transform(g[0], Circle()), turn, g.animate.set_color(RED))),
+            # Its letters have the points, and none is left in the square's place
+            "a text a square": (lambda: VGroup(Text("ab"), Circle()), lambda g, turn: (Transform(g[0], Square()), turn, g.animate.set_color(RED))),
+        }
+        for (name, (make, animations)), mode in itertools.product(plays.items(), ("off", "shadow", "gpu")):
+            with self.subTest(name, mode=mode), patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+                shape = make()
+                still_scene().play(*animations(shape, Rotate(shape, PI / 2)))
+                self.assert_same_points(shape, make().rotate(PI / 2))
+                self.assertEqual(shape[1].get_stroke_color(), RED)
+
+    def test_beside_a_colour_it_turns_about_any_point(self):
+        # A turn of nothing rounded the points, and the other took them for changed.
+        for lag, mode in itertools.product((0, 0.5), ("off", "gpu")):
+            with self.subTest(lag=lag, mode=mode), patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+                arrow, scene, seen = Arrow([0.3, 0.1, 0], [2.3, 0.7, 0]), still_scene(), []
+                start, about = arrow.copy(), arrow.get_start()
+                scene.emit_frame = lambda: seen.append(arrow.copy())
+                scene.play(Rotate(arrow, PI / 2, about_point=about, lag_ratio=lag), arrow.animate.set_color(RED))
+                if not lag:
+                    self.assert_same_points(seen[1], start.copy().rotate(PI / 4, about_point=about))
+                self.assert_same_points(arrow, start.rotate(PI / 2, about_point=about))
+                self.assertEqual(arrow.get_fill_color(), RED)
+
+    def test_it_is_put_back_in_more_than_its_points(self):
+        square, scene, seen = Square().set_shading(0.1, 0.2, 0.3), still_scene(), []
+        scene.emit_frame = lambda: seen.append(square.get_shading())
+        scene.play(Transform(square, Circle().set_shading(0.7, 0.8, 0.9)), Rotate(square))
+        np.testing.assert_allclose([*seen, square.get_shading()], [(0.1, 0.2, 0.3)] * 5)
+
+    def test_one_with_a_start_of_its_own(self):
+        class FromTheLeft(Rotating):
+            def create_starting_mobject(self):
+                return self.mobject.copy().shift(LEFT)
+        for others in (lambda shape: (), lambda shape: (shape.animate.set_color(RED),)):
+            square = Square()
+            still_scene().play(*others(square), FromTheLeft(square, PI / 2, run_time=1))
+            self.assert_same_points(square, Square().shift(LEFT).rotate(PI / 2))
+
     def test_a_number_may_get_longer_meanwhile(self):
         value = ValueTracker(8)
         for skip in (False, True):
@@ -552,6 +617,65 @@ class KindsOfJoint(unittest.TestCase):
         for alpha, kind in ((0, 0), (.3, 0), (.7, 1), (1, 1)):
             animation.interpolate(alpha)
             self.assertEqual(square.uniforms["joint_type"], kinds[kind])
+
+
+class OneShapeInTwoAnimations(unittest.TestCase):
+    def test_a_group_has_what_one_of_it_became(self):
+        """The group's animation ended first, found a member with another number of
+        letters than its own target had, and gave the group copies of the target's."""
+        groups = {
+            "moved": lambda group: group.animate.shift(UP), "coloured": lambda group: group.animate.set_color(RED),
+            "faded in": FadeIn,
+        }
+        for name, animate in groups.items():
+            for text in ("abcd", "a"):
+                with self.subTest(name, text=text):
+                    group = VGroup(Square(), Text("ab"), Circle())
+                    members, target = list(group), Text(text).shift(2 * DOWN)
+                    still_scene().play(animate(group), Transform(group[1], target))
+                    self.assertEqual(list(group), members)
+                    self.assertEqual(len(group[1]), len(target))
+                    np.testing.assert_allclose(group[1].get_center(), target.get_center(), atol=1e-5)
+
+    def test_the_later_of_two_leaves_no_gap(self):
+        """What the later one had not to change stayed as the other left it: in rows
+        of another number, or with the middle that belongs to other points."""
+        shape = lambda *corners: Polygon(*corners, fill_opacity=1)
+        triangle, plays = lambda: shape(ORIGIN, 2 * RIGHT, 2 * UP), {}
+        plays["more corners"] = (lambda one: one.animate.set_color(GREEN), lambda: shape(ORIGIN, 2 * RIGHT, 2 * RIGHT + 2 * UP, 2 * UP))
+        plays["as many"] = (lambda one: one.animate.shift(3 * LEFT), lambda: shape(ORIGIN, 2 * RIGHT, RIGHT + 3 * UP))
+        plays["fading in"] = (FadeIn, lambda: shape(ORIGIN, 2 * RIGHT, 2 * RIGHT + 2 * UP, 2 * UP))
+        for (name, (other, end)), mode, skip in itertools.product(plays.items(), ("off", "gpu"), (False, True)):
+            with self.subTest(name, mode=mode, skip=skip), patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+                both, alone = triangle(), triangle()
+                still_scene(skip).play(other(both), Transform(both, end()))
+                still_scene(skip).play(Transform(alone, end()))
+                for key in both.data.dtype.names:
+                    if "rgba" not in key:
+                        np.testing.assert_allclose(both.data[key], alone.data[key], atol=1e-5, err_msg=key)
+
+    def test_a_target_that_changes_meanwhile_is_what_it_becomes(self):
+        for skip in (False, True):
+            with self.subTest(skip=skip):
+                value = ValueTracker(7)
+                live = DecimalNumber(7).shift(2 * RIGHT).add_updater(lambda number: number.set_value(value.get_value()))
+                number, scene = DecimalNumber(7).shift(2 * LEFT), still_scene(skip)
+                scene.add(number, live)
+                scene.play(Transform(number, live), value.animate.set_value(12345))
+                self.assertEqual(len(number.family_members_with_points()), len("12,345.00"))
+                np.testing.assert_allclose(number.get_center(), live.get_center(), atol=1e-5)
+
+    def test_a_shape_is_drawn_as_it_becomes_another(self):
+        # The one wrote its points into the rows that the other had made more of.
+        for mode, draw, make, end in itertools.product(("off", "gpu"), (ShowCreation, Uncreate, Write), (Square, lambda: Text("ab")),
+                                                       (Circle, lambda: Text("abc"))):
+            with self.subTest(draw.__name__, mode=mode), patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+                shape, target = make(), end()
+                still_scene().play(draw(shape), Transform(shape, target))
+                shapes, there = shape.family_members_with_points(), target.family_members_with_points()
+                self.assertEqual(len(shapes), len(there))
+                for got, wanted in zip(shapes, there):
+                    np.testing.assert_allclose(got.get_points(), wanted.get_points(), atol=1e-5)
 
 
 class ShorterThanItsPlay(unittest.TestCase):

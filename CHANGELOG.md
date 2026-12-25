@@ -81,6 +81,12 @@ interfaces may still change before the first public release.
   did not move. With a `lag_ratio` the members turn one after the other, in
   `Rotating` too, and `Rotating` turns the camera's frame as far as it is told,
   and no further.
+- A group that moves, changes colour or fades in while one of its members becomes
+  something else has the new one afterwards, and the members it had. If the two
+  had different numbers of parts the old one came back as the play ended, and
+  the group was left with copies.
+- A shape can be written or created while it becomes another. It stopped the
+  scene.
 - An animation that is shorter than its play stays at its end. `Rotating`,
   `UpdateFromAlphaFunc` and `PhaseFlow` went on past it.
 - What an animation of a `Succession` brings in comes in at its turn, and what
@@ -116,7 +122,8 @@ interfaces may still change before the first public release.
   not how long it takes. A skipped one no longer leaves out the animations in
   the middle.
 - What moves by itself is in the same place after a skipped play as after one
-  that was watched. The plays before a change are skipped when a file is saved,
+  that was watched, unless two animations of the play have it one after the
+  other. The plays before a change are skipped when a file is saved,
   and all of them before a presentation. An updater that is told the time was
   told it twice, so a dot that drifts had gone twice as far.
 - `Rotating` turns a shape in place while something else is placed by it.

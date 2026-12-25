@@ -389,6 +389,12 @@ with the orbit gesture (CHANGELOG, "The viewer"; the demo is
   fill colour inside its outline. Depth testing is what lets the border
   through: the same shape in a `Scene` has none, nor has one with no border.
   Phase A shows it too (2026-12-24).
+- **A `Transform` whose target changes in the same play.** Into a number that
+  gets other digits meanwhile it stops the scene where the two had as many to
+  begin with. In `Transform(a, b), Transform(b, c)` a follows b to c's place, or
+  stops if c has other points; ManimCE takes b as it was (2026-12-25).
+- **Two that finish on one shape.** `Transform(square, words), Indicate(square)`
+  in that order leaves both the square and the words (2026-12-25).
 - **`AddTextWordByWord`** groups label/isolate spans rather than words.
   Fix if a course scene uses it; diagnosis in `docs/performance_2026-08.md`.
 - **Typography drift vs CE** for multi-part `MathTex` joins. Cosmetic.

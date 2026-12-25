@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import inspect
+from weakref import WeakSet
 
 import numpy as np
 
@@ -19,10 +20,16 @@ from manimcanvas.utils.paths import straight_path
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from typing import Callable
+    from typing import Callable, Sequence
     import numpy.typing as npt
     from manimcanvas.scene.scene import Scene
     from manimcanvas.typing import ManimColor
+
+
+# The shapes that another animation has given other points or members, and their
+# members. A turn of one in the same play puts back all of it before each step,
+# and not its points alone (rotation.py).
+RECUT: WeakSet[Mobject] = WeakSet()
 
 
 def _members_for(mobject: Mobject, group: Mobject) -> list[Mobject]:
@@ -39,6 +46,7 @@ def _members_for(mobject: Mobject, group: Mobject) -> list[Mobject]:
 
 class Transform(Animation):
     replace_mobject_with_target_in_scene: bool = False
+    _locks: Sequence[tuple[Mobject, set[str]]] = ()   # those of its own begin, which FadeTransform does without
 
     def __init__(
         self,
@@ -71,6 +79,7 @@ class Transform(Animation):
         self.target_mobject = self.create_target()
         self.check_target_mobject_validity()
 
+        self._target_rows = self._rows_of(self.target_mobject)
         if self.mobject.is_aligned_with(self.target_mobject):
             self.target_copy = self.target_mobject
         else:
@@ -80,19 +89,25 @@ class Transform(Animation):
             # change the structure of both arguments
             self.target_copy = self.target_mobject.copy()
         self.mobject.align_data_and_family(self.target_copy)
+        if self.target_copy is not self.target_mobject:
+            RECUT.update(self.mobject.get_family())
         super().begin()
         programs.begin(self.starting_mobject, self.target_copy)
+        self._locks = []
         if not self.mobject.has_updaters():
             self.mobject.lock_matching_data(
                 self.starting_mobject,
                 self.target_copy,
             )
+            self._locks = [(member, member.locked_data_keys) for member in self.mobject.get_family()]
         # Last, since the locks move the revisions too.
         programs.stamp(self)
 
     def finish(self) -> None:
         super().finish()
-        self.mobject.unlock_data()
+        for member, keys in self._locks:
+            if member.locked_data_keys is keys:   # and not another's, whose last frame is to come
+                member.unlock_data(recurse=False)
         # align_data_and_family in begin() pads self.mobject with subdivided
         # points and duplicated submobjects. Left in place, every subsequent
         # Transform compounds the padding, so a scene that repeatedly
@@ -105,8 +120,14 @@ class Transform(Animation):
             and self.mobject is not self.target_mobject
             and abs(self.rate_func(1) - 1) < 1e-6
             and not self.mobject.is_aligned_with(self.target_mobject)
+            # If they were aligned and the target is as it was, a member has a new structure from another Transform.
+            and (self.target_copy is not self.target_mobject or self._rows_of(self.target_mobject) != self._target_rows)
         ):
             self._adopt_target_structure()
+
+    @staticmethod
+    def _rows_of(mobject: Mobject) -> list[int]:
+        return [len(member._data) for member in mobject.get_family()]
 
     def _adopt_target_structure(self) -> None:
         """Give self.mobject the pristine target's data and submobject tree.
@@ -123,6 +144,7 @@ class Transform(Animation):
             target.push_self_into_submobjects()  # as align_family did
         mob.match_data(target)
         mob.set_submobjects(_members_for(mob, target))
+        RECUT.update(mob.get_family())
         mob.set_uniforms(target.uniforms)
         mob.bounding_box[:] = target.bounding_box
         mob._match_drawing(target)
