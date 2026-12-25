@@ -37,7 +37,7 @@ jobs:
           "$python" -m pip check
           "$python" -I "$GITHUB_WORKSPACE/tests/check_install.py"
           "$python" -I -m unittest discover -s "$GITHUB_WORKSPACE/tests" -p 'test_portable*.py'
-          "$python" -I -m unittest discover -s "$GITHUB_WORKSPACE/tests" -p 'test_plotting.py'
+          "$python" -I -m unittest discover -s "$GITHUB_WORKSPACE/tests" -p 'test_plotting*.py'
 
   syntax-build:
     name: Syntax and package (macOS 15, Python ${{ matrix.python }})
@@ -240,9 +240,11 @@ jobs:
           tests.test_flat_scene
           tests.test_stills
           tests.test_plotting
+          tests.test_plotting_models
           tests.test_ce_conformance
           tests.test_checkpoint_reload
           tests.test_transform_matching
+          tests.test_transform_plot
           tests.test_live_interrupt
           tests.test_checkpoint_ledger
           tests.test_modes

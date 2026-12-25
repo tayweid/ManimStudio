@@ -418,10 +418,11 @@ with the orbit gesture (CHANGELOG, "The viewer"; the demo is
 - **Notebook graphics** ([plan](docs/notebook_graphics_plan.md)). Named
   graphics imports are independent of animation. Next come portable text
   and a lightweight install for Colab and Knuth, before more model features.
-- **The rest of flexplot** (docs/plot_package_plan.md, "What of flexplot
-  is not here"): a categorical outcome against a predictor, ghost lines,
-  two models side by side, a model's band, residual plots. And for
-  stills: a light theme, images in the SVG writer.
+- **The rest of the plots** (docs/model_plots_plan.md, "What is built" and
+  what it leaves): regression discontinuity, a categorical outcome of
+  several levels against a number, ghost lines, paired differences, a
+  correlogram, colours of the caller's choosing by level. And images in the
+  SVG writer, and PNG from `save`.
 - **Typst text backend** for Tex/MathTex via mitex: kills the texlive
   install burden, faster builds, the same engine as Plass. Independent
   of everything above; do whenever — except that the app above needs it

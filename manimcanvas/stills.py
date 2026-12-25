@@ -2,6 +2,7 @@
 
     svg = to_svg(axes, dots)          # SVG text
     save_svg("figure.svg", plot)      # or plot.save("figure.svg")
+    plot.save("figure.svg", light=True)   # the same, for a white page
 
 A VMobject's points are quadratic Béziers stored anchor, handle, anchor,
 which is SVG's ``Q`` path command one for one, so a flat figure needs
@@ -17,6 +18,7 @@ tests/test_stills.py keeps its imports to that.
 
 from __future__ import annotations
 
+from functools import lru_cache
 from xml.sax.saxutils import escape
 
 import numpy as np
@@ -30,6 +32,13 @@ STROKE_WIDTH_CONVERSION = 0.01
 PIXELS_PER_UNIT = 100.0
 
 DEFAULT_PADDING = 0.25
+
+# The lightest ground the pictures are drawn on (the default config's is
+# #1a1a1a, a plot's rings and halos are cut in #212121)
+GROUND = 0x21 / 255
+
+# A background nobody named: clear, or the page itself with light=True
+_UNSET = object()
 
 JOINS = {"auto": "miter", "miter": "miter", "bevel": "bevel", "no_joint": "bevel"}
 
@@ -46,6 +55,31 @@ def _number(value: float) -> str:
 def _hex(rgb) -> str:
     r, g, b = (int(round(float(np.clip(c, 0.0, 1.0)) * 255)) for c in rgb[:3])
     return f"#{r:02x}{g:02x}{b:02x}"
+
+
+@lru_cache(maxsize=4096)
+def _on_white(color: str) -> str:
+    """This colour as the print stills move it for a white page
+    (utils/print_colors.py), but for the ground's own.
+
+    A ring or a plate in the ground's colour is there to cut one mark
+    from another and is not itself seen, so on a white page it is the
+    page. The print rule turns a grey over by its lightness, which makes
+    white of black alone: #212121 comes out a mid grey, and every ring an
+    outline.
+    """
+    from manimcanvas.utils.print_colors import map_colors
+
+    rgb = np.array([int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)])
+    if rgb.max() <= GROUND:
+        return "#ffffff"
+    return _hex(map_colors(rgb[None])[0])
+
+
+def _light_hex(rgb) -> str:
+    # By way of the eight bits the picture would hold, as the print stills
+    # map a pixel, so that the two agree and a colour is worked out once
+    return _on_white(_hex(rgb))
 
 
 def _flat(points: np.ndarray, mobject) -> np.ndarray:
@@ -75,7 +109,7 @@ def _path_data(mobject) -> str:
     return "".join(parts)
 
 
-def _vmobject_element(mobject) -> str | None:
+def _vmobject_element(mobject, ink) -> str | None:
     data = _path_data(mobject)
     if not data:
         return None
@@ -83,7 +117,7 @@ def _vmobject_element(mobject) -> str | None:
 
     fill_rgba = np.asarray(mobject.data["fill_rgba"][0], dtype=float)
     if fill_rgba[3] > 0:
-        attributes.append(f'fill="{_hex(fill_rgba)}"')
+        attributes.append(f'fill="{ink(fill_rgba)}"')
         if fill_rgba[3] < 1:
             attributes.append(f'fill-opacity="{_number(fill_rgba[3])}"')
     else:
@@ -92,7 +126,7 @@ def _vmobject_element(mobject) -> str | None:
     stroke_rgba = np.asarray(mobject.data["stroke_rgba"][0], dtype=float)
     width = float(np.max(mobject.data["stroke_width"])) * STROKE_WIDTH_CONVERSION
     if width > 0 and stroke_rgba[3] > 0:
-        attributes.append(f'stroke="{_hex(stroke_rgba)}"')
+        attributes.append(f'stroke="{ink(stroke_rgba)}"')
         attributes.append(f'stroke-width="{_number(width)}"')
         if stroke_rgba[3] < 1:
             attributes.append(f'stroke-opacity="{_number(stroke_rgba[3])}"')
@@ -105,7 +139,7 @@ def _vmobject_element(mobject) -> str | None:
     return f'<path {" ".join(attributes)}/>'
 
 
-def _dot_cloud_elements(mobject) -> list[str]:
+def _dot_cloud_elements(mobject, ink) -> list[str]:
     points = _flat(np.asarray(mobject.get_points(), dtype=float), mobject)
     radii = np.asarray(mobject.data["radius"], dtype=float).reshape(-1)
     rgbas = np.asarray(mobject.data["rgba"], dtype=float)
@@ -116,19 +150,20 @@ def _dot_cloud_elements(mobject) -> list[str]:
         opacity = "" if rgba[3] >= 1 else f' fill-opacity="{_number(rgba[3])}"'
         elements.append(
             f'<circle cx="{_number(point[0])}" cy="{_number(-point[1])}" '
-            f'r="{_number(radius)}" fill="{_hex(rgba)}"{opacity}/>')
+            f'r="{_number(radius)}" fill="{ink(rgba)}"{opacity}/>')
     return elements
 
 
-def _elements(mobject) -> list[str]:
+def _elements(mobject, ink=_hex) -> list[str]:
+    """The SVG elements of one mobject, its colours written by `ink`."""
     from manimcanvas.mobject.types.dot_cloud import DotCloud
     from manimcanvas.mobject.types.vectorized_mobject import VMobject
 
     if isinstance(mobject, VMobject):
-        element = _vmobject_element(mobject)
+        element = _vmobject_element(mobject, ink)
         return [element] if element else []
     if isinstance(mobject, DotCloud):
-        return _dot_cloud_elements(mobject)
+        return _dot_cloud_elements(mobject, ink)
     raise StillError(
         f"a still cannot draw {type(mobject).__name__} yet: it draws "
         f"VMobjects and dot clouds")
@@ -164,8 +199,8 @@ def _bounds(members, padding: float):
 
 
 def to_svg(*mobjects, frame=None, padding: float = DEFAULT_PADDING,
-           background=None, title: str | None = None,
-           description: str | None = None) -> str:
+           background=_UNSET, light: bool = False,
+           title: str | None = None, description: str | None = None) -> str:
     """SVG text for these mobjects.
 
     The picture is cropped to what is drawn, `padding` frame units round
@@ -175,7 +210,17 @@ def to_svg(*mobjects, frame=None, padding: float = DEFAULT_PADDING,
     picture with; left out, the picture is clear. `title` and
     `description` become the SVG's own, which is what a screen reader
     reads for the figure.
+
+    `light=True` draws it for a white page. Mobjects are coloured for a
+    dark ground, so each colour is moved by the print stills' rule
+    (utils/print_colors.py: a grey turns over, a colour keeps its hue and
+    is darkened until it reads on white; opacity is as it was), what is
+    drawn in the ground's own colour becomes white, and the background
+    left out is white. A background that is given is the page's own
+    colour, used as it is; None is a clear one.
     """
+    if background is _UNSET:
+        background = "#ffffff" if light else None
     members = _drawn(mobjects)
     if frame is not None:
         width, height = (float(v) for v in frame)
@@ -205,7 +250,7 @@ def to_svg(*mobjects, frame=None, padding: float = DEFAULT_PADDING,
             f'width="{_number(width)}" height="{_number(height)}" '
             f'fill="{_hex(color_to_rgb(background))}"/>')
     for member in members:
-        lines.extend(_elements(member))
+        lines.extend(_elements(member, _light_hex if light else _hex))
     lines.append("</svg>")
     return "\n".join(lines) + "\n"
 

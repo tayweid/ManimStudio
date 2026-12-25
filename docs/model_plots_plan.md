@@ -3,6 +3,126 @@
 Written 2026-11-28, against `main` at `a1e3560` (plot() follows flexplot).
 Read `plot_package_plan.md` first: this is what comes after it.
 
+Everything under "What to build" was built on 2026-12-24, and most of what
+flexplot has beyond it. "What is built" below describes it as it is; the
+sections after it are the plan as written.
+
+## What is built
+
+`plot(m)` takes a fitted model, statsmodels' or `lm`'s, and draws its data
+and its line. `manimcanvas/plotting/fitted.py` reads the model (its columns,
+its terms and which it lets interact, the rows it used, its design matrix
+and covariance), and `checks.choose` picks the picture:
+
+| The model | The picture |
+| --- | --- |
+| `y ~ 1` | every point, the mean and its interval |
+| `y ~ g`, two groups | two columns of points, the means joined, the difference bracketed |
+| `y ~ g`, more groups | a mean and interval at each, the baseline first |
+| `y ~ x` | the scatter and the line; on a log axis for `np.log(x)` |
+| `y ~ x + g`, `y ~ x * g` | the number on the axis, a coloured line for each group |
+| `y ~ g * after` | the four means, and where the treated would have gone. A few far points do not set the axis: up to one in twenty may be left out, and the plot says how many |
+| `y ~ year * t + x`, only the year interacting | the years on the axis, or the periods counted from an event where the model has those |
+| `y ~ g * x * h` | the third variable in panels, since it changes the picture |
+| `y ~ x + firm`, many firms | both variables with each firm's own level taken out, the slope within them |
+| anything more | held still, and named on the outcome's axis: "adjusted for" |
+| a logit or a probit | curves of probability, with the shares they should pass near |
+
+`plot(m, "educ + union")` names the variables instead. `kind=` asks for
+another picture:
+
+| `kind` | What it is |
+| --- | --- |
+| `"partial"` | a picture for each piece of the model no term joins to another (Fife and Mendoza's visual partitions): partial residuals, the model's line and a loess |
+| `"added"` | outcome and predictor with the controls taken out of both; the slope is the coefficient. For two models, what the added terms change against what the smaller one missed |
+| `"controls"` | one predictor before the controls and after, on one scale |
+| `"effect"` | the difference one variable makes, along another; each year against the one left out; or every variable's at once. A number's is the average of the rows' own slopes (the average marginal effect), so age beside age squared has one. Where a term jumps, as `I(educ >= 16)` does, it is what one more does, taken half a unit either way |
+| `"residuals"`, `"qq"`, `"diagnostics"`, `"lag"` | what the model left over. Under a logit or a count, the means of the residuals in bins, with the bounds the model's own chances give them |
+| `"coefficients"` | estimates and intervals, of one model or several |
+| `"test"` | t, F or z on its distribution when nothing is there |
+| `"variation"` | what share of the variation each model explains |
+| `"mse"` | the squared error at other values of a coefficient |
+
+Options that go with them: `gap=12` (the difference between two lines, at an
+x), `at={"educ": 12}`, `prediction=`, `residuals=`, `squares=`, `mean=`,
+`zero=`, `means=` (binned means), `unit=` (join a unit's rows),
+`point_names=`, `labels=` and `levels=`. `TransformPlot(p, q)` moves one plot
+into another, each row's point to its own new place. An option a picture has
+no use for is an error (`plot.USES`, `pictures._NO_USE`), and so is a name
+the model does not have. `at=` holds a variable at one value; a list in it
+chooses the values of a number in the colours or the panels. An expression
+is a scale on the axis, and in a colour or a panel the column it reads. One
+`labels=` dictionary, or one order of `levels=`, may serve
+every plot of a lecture; only a name that misses a variable by its capitals
+is refused.
+
+The rules behind the pictures:
+
+- **What is not shown is averaged over**, not set to its mean or its first
+  value: the line is the model's prediction for the sample as it is. In a
+  linear model that is each hidden column of the design at its mean, so
+  age's square is at the mean of the squares. With a logit's link it is the
+  mean of the rows' own probabilities, and its interval is made on the
+  link's scale.
+- **A line is the model's or it is not drawn.** The line is rebuilt from the
+  design, so it is checked against the model's own fitted values. A table
+  changed since the fit raises.
+- **A point is adjusted for what is not shown.** It stands at the line plus
+  its own residual, so the distances in the picture are the model's. With
+  nothing hidden the points are the data.
+- **The errors are the model's own.** Robust, clustered, autocorrelated and
+  weighted fits keep theirs in every band, interval and test.
+- **What the rows do not decide is left out, and said.** A state beside its
+  own stores' indicators has no effect to draw, and an empty cell of an
+  interaction no mean. A robust error has nothing to say of a row that has a
+  coefficient to itself, so what rests on that row has no interval and no
+  test. More terms than there are clusters are not tested together, and a
+  model with no constant is not stacked on one that has it: their R² are
+  shares of two totals.
+- **A row of no known unit is a unit by itself.** It is joined to no other,
+  and is in no pair of `kind="lag"`, which asks for `unit=` where a time is
+  seen twice.
+- **Two models are compared on the rows both used.** With missing values
+  they are fitted again on those first, as an F test needs.
+- **Past 3,000 rows, 2,000 are drawn**, and the plot says so. The fits use
+  every row. With `unit=`, whole units are drawn.
+- **A line under the plot says what a reader has to be told**: what the dot
+  and bar are, how many rows a log left out, what an average runs over.
+
+Chosen without Taylor, each a small change to undo:
+
+1. A numeric `y ~ 1` is a histogram for data and a strip for a model.
+2. With no model the curve is still loess.
+3. The partial plot of this plan is `kind="added"`; `kind="partial"` is
+   the partial residual plot. Axes read "educ, after union, region".
+4. A 0/1 column is two groups, without `C()`. Any other number is a number.
+5. Red is a model, blue a curve of the data, green a residual, yellow a
+   difference.
+6. A number in the colours of a model's picture is drawn at its mean and a
+   standard deviation either side, or at its lowest or highest where that is
+   past them, each point with the nearest. Data alone
+   is still cut into three equal groups. Years are written whole.
+7. A slope beside a category of more than eight levels is drawn within the
+   levels by default. `plot(m, "x")` is the picture before them.
+8. Without a model, a date seen many times gets the line of its means.
+9. Up to ten colours, then an error that suggests panels or fewer levels; up
+   to sixty names along an axis.
+10. Categories that have an order (years, quarters, age bands, low to high)
+   keep it in a model's picture. Only the others have the baseline first.
+11. Categories that are years with uneven gaps are not joined by a line,
+   which would bend where the model's does not. `kind="effect"` puts each
+   year in its own place.
+12. Models of different outcomes can share a `"coefficients"` or an
+   `"effect"` picture, named by their outcomes; the axis then says "each
+   model's own outcome".
+13. Past 2,000 rows a loess is of neighbours averaged into about 1,000
+   groups, and beside a pile of points at one x it is held back from
+   shooting off.
+
+Left: regression discontinuity (a fit either side of a cutoff) and models
+of an outcome with several categories. "Event studies" are `kind="effect"`
+of a model with a category of periods, against the period it leaves out.
+
 ## Why
 
 `plot()` copies flexplot's formula and defaults. Taylor, 2026-11-28: "i'm a

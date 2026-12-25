@@ -86,15 +86,34 @@ interfaces may still change before the first public release.
   variables are cut into three bins. `p.line`, `p.points`, `p.axes`,
   `p.band`, `p.bars`, `p.legend` and `p.panels[i]` are parts to style
   and animate by name.
-- **Fitted models on a plot.** `plot("wage ~ educ + union", df, model=m)`
-  draws a model's predictions over the data, the columns it does not
-  show held still. A model is anything with `predict(table)` or a
-  function of a table. `lm("wage ~ educ * union + region", df)` fits one
-  by least squares, interactions included, and `plot(m)` chooses its
-  plot.
+- **Hand `plot` a fitted model.** `plot(m)`, for a statsmodels result or
+  one of `lm`'s, draws the data and the model, choosing the picture by
+  which of its variables are numbers, which are categories and which
+  interact: two groups with their difference, a line, a line for each
+  group, difference in differences, a logit's curve. `plot(m, "educ +
+  union")` names the variables; the rest is averaged over and the points
+  adjusted for it.
+- **The other pictures of a model**, by `kind=`: partial residuals,
+  added-variable plots, a predictor before and after its controls, the
+  effect of one variable along another or of each year against the first,
+  a slope within firms or countries, residuals and their checks (in bins for
+  an outcome of yes or no), lagged residuals, coefficients across models, a
+  test on its distribution, the variation each model explains. Robust,
+  clustered and weighted fits keep their own errors in all of them.
+- **More of the data**: `log(x)` puts a variable on a log axis, dates a time
+  axis, an outcome of two values gets a logistic curve, `unit=` joins a
+  unit's rows, `labels=` and `levels=` name things for a reader.
+- **Any other model on a plot.** `plot("wage ~ educ + union", df, model=m)`
+  draws anything with `predict(table)`, or a function of a table. `lm("wage
+  ~ educ * union + log(age) + C(region)", df, cov_type="HC1")` fits by least
+  squares with nothing else installed.
+- **`TransformPlot(p, q)`** moves one plot into another: each row's point
+  goes to where that row is next, a pooled line splits into its groups', and
+  numbers both axes have slide (`example_scenes/plot_to_plot.py`).
 - **Stills without a scene.** `mobject.save("figure.svg")` writes any
   flat mobject as an SVG, with no scene, viewer or GPU, and a notebook
   that honours `_repr_svg_` shows a mobject left as a cell's last value.
+  `light=True` colours it for a white page.
 
 ### The app
 

@@ -146,6 +146,7 @@ _ANIMATION = _exports({
         "TransformMatchingParts TransformMatchingShapes TransformMatchingStrings "
         "TransformMatchingTex"
     ),
+    "animation.transform_plot": "TransformPlot",
 })
 
 

@@ -14,6 +14,8 @@ import ast
 import io
 import os
 import re
+import subprocess
+import sys
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
@@ -249,6 +251,139 @@ class TestPixels(unittest.TestCase):
         self.assertEqual(group._repr_svg_(), svg)
 
 
+class TestLight(unittest.TestCase):
+    """light=True: the same picture, coloured for a white page by the
+    print stills' rule (utils/print_colors.py, tests/test_print_colors.py)."""
+
+    @staticmethod
+    def _printed(color):
+        """What a print still makes of a pixel of this colour."""
+        from PIL import Image
+
+        from manimcanvas.utils.print_colors import for_white_paper
+
+        pixel = for_white_paper(Image.new("RGBA", (1, 1), color)).getpixel((0, 0))
+        return "#{:02x}{:02x}{:02x}".format(*pixel[:3])
+
+    @staticmethod
+    def _colours(svg):
+        return re.findall(r'(?:fill|stroke)="(#[0-9a-f]{6})"', svg)
+
+    def test_only_the_colours_move(self):
+        square = Square(fill_color=BLUE, fill_opacity=0.5, stroke_color=RED,
+                        stroke_width=4, stroke_opacity=0.25)
+        dark, light = (to_svg(square, Line(), background=None, light=on) for on in (False, True))
+        blank = lambda svg: re.sub(r"#[0-9a-f]{6}", "", svg)
+        self.assertEqual(blank(light), blank(dark))
+        self.assertIn('fill-opacity="0.5"', light)
+        self.assertIn('stroke-opacity="0.25"', light)
+        self.assertEqual(self._colours(light), [self._printed(c) for c in self._colours(dark)])
+        self.assertNotIn(str(BLUE).lower(), light)
+        self.assertEqual(to_svg(square), to_svg(square, light=False))
+
+    def test_each_colour_is_the_print_stills(self):
+        for color in ("#FFFFFF", "#BBBBBB", "#888888", "#444444", "#58C4DD",
+                      "#FC6255", "#83C167", "#FF862F", "#FFFF00"):
+            (written,) = self._colours(to_svg(
+                Square(fill_color=color, fill_opacity=1, stroke_width=0),
+                background=None, light=True))
+            self.assertEqual(written, self._printed(color), color)
+
+    def test_a_gradient_keeps_every_step(self):
+        steps = ("#58C4DD", "#FFFFFF", "#FFFF00")
+        printed = [self._printed(c) for c in steps]
+        dots = VGroup(*(Dot([i, 0, 0], fill_color=c, stroke_width=0)
+                        for i, c in enumerate(steps)))
+        self.assertEqual(self._colours(to_svg(dots, background=None, light=True)), printed)
+        cloud = DotCloud([[i, 0, 0] for i in range(3)], radius=0.1)
+        cloud.data["rgba"][:, :3] = [
+            [int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)] for c in steps]
+        cloud.data["rgba"][:, 3] = (1, 0.5, 0.25)
+        circles = _parse(to_svg(cloud, light=True)).findall(f"{SVG}circle")
+        self.assertEqual([c.get("fill") for c in circles], printed)
+        self.assertEqual([c.get("fill-opacity") for c in circles], [None, "0.5", "0.25"])
+
+    def test_the_grounds_own_colour_is_the_page(self):
+        # A ring cut in the dark ground is cut in the white page. The print
+        # rule alone would leave it a mid grey: only black turns to white
+        self.assertNotEqual(self._printed("#212121"), "#ffffff")
+        for ground in ("#212121", "#1a1a1a", "#000000"):
+            dot = Dot(fill_color=RED, stroke_color=ground, stroke_width=1.5)
+            (path,) = _paths(to_svg(dot, light=True))
+            self.assertEqual(path.get("stroke"), "#ffffff", ground)
+            self.assertEqual(path.get("fill"), self._printed(str(RED)))
+        # The next grey up is a mark, faint on the page as on the ground
+        (path,) = _paths(to_svg(Line(stroke_color="#444444"), light=True))
+        self.assertEqual(path.get("stroke"), self._printed("#444444"))
+
+    def test_the_page_is_white_unless_a_background_is_named(self):
+        page = lambda **options: _parse(to_svg(Dot(), **options)).find(f"{SVG}rect")
+        self.assertEqual(page(light=True).get("fill"), "#ffffff")
+        self.assertIsNone(page(light=True, background=None))
+        # The page's own colour, not one to be moved
+        self.assertEqual(page(light=True, background="#fff8e0").get("fill"), "#fff8e0")
+        self.assertIsNone(page())
+        with self.assertRaises(TypeError):
+            Dot().to_svg(True)
+
+    def test_a_plot_saves_for_a_white_page(self):
+        from manimcanvas.plotting import plot
+        from manimcanvas.utils.print_colors import MIN_CONTRAST, contrast_on_white
+
+        rng = np.random.default_rng(3)
+        educ = rng.uniform(8, 20, 60)
+        sex = np.where(rng.random(60) < 0.5, "women", "men")
+        data = {"educ": educ, "sex": sex, "wage": 2 + 1.4 * educ + rng.normal(0, 3, 60)}
+        figure = plot("wage ~ educ + sex", data)
+        with tempfile.TemporaryDirectory() as folder:
+            path = figure.save(os.path.join(folder, "wage.svg"), light=True)
+            svg = Path(path).read_text()
+        self.assertEqual(_parse(svg).find(f"{SVG}rect").get("fill"), "#ffffff")
+        self.assertEqual(self._colours(svg), self._colours(figure.to_svg(light=True)))
+        seen = sorted(set(self._colours(svg)) - {"#ffffff"})
+        self.assertGreater(len(seen), 3)
+        rgbs = np.array([[int(c[i:i + 2], 16) / 255 for i in (1, 3, 5)] for c in seen])
+        self.assertGreaterEqual(contrast_on_white(rgbs).min(), MIN_CONTRAST, seen)
+
+    @unittest.skipIf(resvg_py is None, "resvg-py is not installed")
+    def test_the_picture_is_the_print_stills(self):
+        # Both ways to a white page: the colours moved and then drawn, and
+        # the clear dark picture drawn and then moved, pixel by pixel, as
+        # --print does it. Translucent fills and soft edges included
+        from PIL import Image
+
+        from manimcanvas.utils.print_colors import for_white_paper
+
+        shapes = VGroup(
+            Circle(stroke_color=RED, stroke_width=8, fill_color=BLUE, fill_opacity=0),
+            Square(fill_color=BLUE, fill_opacity=0.2, stroke_width=0).shift([-3, 0, 0]),
+            Square(fill_color="#FFFF00", fill_opacity=0.6, stroke_width=0).shift([3, 0, 0]),
+            Text("white on dark", font_size=36).shift(2 * UP),
+        )
+        draw = lambda svg: Image.open(io.BytesIO(bytes(
+            resvg_py.svg_to_bytes(svg_string=svg)))).convert("RGBA")
+        light = np.asarray(draw(shapes.to_svg(light=True)).convert("RGB"), dtype=float)
+        moved = for_white_paper(draw(shapes.to_svg()))
+        page = Image.new("RGBA", moved.size, "#ffffff")
+        page.alpha_composite(moved)
+        difference = np.abs(light - np.asarray(page.convert("RGB"), dtype=float))
+        self.assertLessEqual(difference.max(), 6)
+
+    def test_nothing_of_the_renderer_is_loaded_for_it(self):
+        # print_colors reads an image with PIL for the print stills; a
+        # still asks it for colours alone
+        script = (
+            "import sys\n"
+            "from manimcanvas import Circle\n"
+            "before = Circle().to_svg() and set(sys.modules)\n"
+            "Circle().to_svg(light=True)\n"
+            "print(*sorted(set(sys.modules) - before))\n")
+        done = subprocess.run([sys.executable, "-c", script], cwd=REPO_ROOT,
+                              capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.split(), ["manimcanvas.utils.print_colors"])
+
+
 class TestMobjectMethods(unittest.TestCase):
     def test_a_mobject_saves_and_shows_itself(self):
         group = VGroup(Circle(), Square().shift(UP))
@@ -274,7 +409,9 @@ class TestImports(unittest.TestCase):
     an install without the renderer would run (docs/plot_package_plan.md,
     "Keeping student install open")."""
 
+    # print_colors is arithmetic on colours: numpy alone at its import
     ALLOWED = ("manimcanvas.constants", "manimcanvas.mobject", "manimcanvas.utils.color",
+               "manimcanvas.utils.print_colors",
                "manimcanvas.plotting", "manimcanvas.stills", "numpy")
     FILES = ["manimcanvas/stills.py"] + sorted(
         str(p.relative_to(REPO_ROOT)) for p in (REPO_ROOT / "manimcanvas/plotting").glob("*.py"))

@@ -917,14 +917,16 @@ class Mobject(object):
     # renderer (manimcanvas/stills.py)
 
     def to_svg(self, **options) -> str:
-        """SVG text for this mobject and its family (stills.to_svg)."""
+        """SVG text for this mobject and its family (stills.to_svg);
+        `light=True` for a white page."""
         from manimcanvas.stills import to_svg
 
         return to_svg(self, **options)
 
     def save(self, path, **options) -> str:
         """Write this mobject to a file as a still picture. The file's
-        extension names the format; SVG is the one a still writes."""
+        extension names the format; SVG is the one a still writes.
+        `light=True` colours it for a white page (stills.to_svg)."""
         from manimcanvas.stills import StillError, save_svg
 
         if not str(path).lower().endswith(".svg"):

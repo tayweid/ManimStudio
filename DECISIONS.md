@@ -154,6 +154,68 @@ every kind of play beside Phase A while the package still had it.
 Seen on the way and left alone: a flat shape with shading is lit mid-morph
 by a blend of its two ends' normals (TODO.md, "Still open, small").
 
+## A fitted model is enough to plot it (2026-12-24)
+
+Taylor: "i want to be able to visualize the data and visualize the model
+really easily, just by giving it a statistical model and having it know the
+variable types and the best visualization for those types." Built overnight
+for ECON 0150's models; the choices below are tentative until Taylor has
+used them.
+
+`plot(m)` reads the model and not only its predictions: a statsmodels result
+carries its formula, its rows, its design and its covariance, and `lm`'s now
+does too. That is what lets the picture follow the model (which variables
+interact decides what is shown together) and what partial residuals,
+added-variable plots and tests need. A model that only has `predict(table)`
+is still drawn over data by a formula, as before. Nothing here imports
+statsmodels or patsy: a result brings its own.
+
+- **The rest is averaged over**, where on 2026-11-28 it was held at its mean
+  or first value. The first value of a category is an arbitrary person, and
+  the square of the mean age is not the mean of the squares; averaged, the
+  line and the points adjusted to it have the outcome's own mean.
+- **Under a link the average is of the predictions.** A logit's line is the
+  mean of every row's own probability at that x, not the probability of a
+  person with average everything, and an effect is the average marginal
+  effect, as statsmodels' `get_margeff` has it: a difference in shares, not
+  in log odds.
+- **A slope within firms is drawn within firms.** With a level for each of
+  many countries, the adjusted scatter spreads the points by the differences
+  between countries, which the slope does not use. `plot(m)` draws both
+  variables with the countries' levels taken out; naming the variable gives
+  the ordinary picture.
+- **A model is held to its own predictions.** Reading a result means
+  rebuilding its line from its design, so what is rebuilt is compared with
+  what the model says of its own rows, and a table changed since the fit, or
+  a class that predicts in some other way, raises instead of drawing a line
+  that is not the model's.
+- **An option that would do nothing is refused.** `spread=` on a scatter or
+  `residuals=` on a histogram drew the picture as if nothing had been asked,
+  which reads as an answer. A name in `labels=` for another table's variable
+  is not, so one dictionary can serve a whole lecture.
+- **What the rows do not decide is not drawn.** A state's effect beside its
+  own stores' indicators, or an interaction's empty cell, has a number in
+  the pseudo-inverse that is one of any number. It is left out and named.
+- **`lm` codes categories as patsy does** (only what the terms before have
+  not said), so its coefficients are statsmodels' for every formula both
+  read. Terms that say the same thing between them are refused by name.
+- **Points move with the controls.** flexplot draws an adjusted line over
+  unadjusted points, so the line can miss the cloud. Here a point is the
+  line plus its own residual, and the axis says "adjusted for".
+- **One verb and a `kind`**, not a function for each picture: the kinds are
+  words a lecture uses, and `plot` already had the options they share.
+- **Tests are Wald's with the model's own covariance**, which is the F of
+  the two sums of squares for classical errors and stays right for robust
+  and clustered ones. Models with different missing rows are fitted again on
+  the shared ones first; comparing their sums of squares as they are is a
+  different question's answer.
+
+`TransformPlot(p, q)` moves one plot into another by the parts' keys, so a
+worker's dot is the same worker in every picture. Copies move and the two
+plots stay as they were made: `q` is in the scene at the end in `p`'s place,
+and `p` can be shown again. A scatter's dots move as one `DotCloud`, since a
+path each for two thousand of them cost forty times as much to draw.
+
 ## The package is manimcanvas (2026-12-20)
 
 The PyPI project, the import and the command are `manimcanvas`; the app,

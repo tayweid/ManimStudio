@@ -131,6 +131,11 @@ The rules, as flexplot has them:
 
 ### Models
 
+Rewritten 2026-12-24: `model_plots_plan.md`, "What is built", describes how
+a model is drawn now. The two paragraphs below are as of 2026-11-28; since
+then what a plot does not show is averaged over the sample, and `plot(m)`
+chooses by the model's interactions.
+
 `plot("y ~ x + g | a", data, model=m)` draws a fitted model's predictions
 in place of the plot's own curve (flexplot's `compare.fits`). A model is
 anything with `predict(table)`, which a statsmodels formula result is, or
@@ -150,13 +155,16 @@ colour.
 
 ### What of flexplot is not here
 
-- A categorical outcome against a predictor: the association plot and
-  the logistic curve. It says so.
+Built 2026-12-24: the logistic curve for an outcome of two values, two
+models on one plot, a model's band, `sample`, paired rows (`unit=`),
+`visualize()`'s residual plots, added-variable and partial residual plots.
+Left:
+
+- The association plot, a categorical outcome of several levels against a
+  predictor. It says so.
 - `ghost.line`, the reference panel's curve repeated in the others.
-- Two models side by side (`model2`), and a model's own band.
-- `method="rlm"`, `"poisson"`, `"Gamma"`; `plot.type` (density, qq,
-  boxplot); `related`; `sample`.
-- `visualize()`'s residual plots.
+- `method="rlm"`, `"poisson"`, `"Gamma"` as curves of the plot's own (a
+  fitted one is drawn); `plot.type` density and boxplot.
 
 Where this departs from it:
 
@@ -237,8 +245,11 @@ now:
 3. The other cases, groups and panels, by flexplot's rules. Done
    2026-11-28.
 4. `plot(..., model=m)`, `lm` and `plot(m)`. Done 2026-11-28.
-5. Left: images in the SVG writer, the light theme, and the list under
-   "What of flexplot is not here".
+5. Models read whole, their pictures by kind, `TransformPlot` and the light
+   theme (`save(..., light=True)`). Done 2026-12-24
+   (`model_plots_plan.md`).
+6. Left: images in the SVG writer, and the list under "What of flexplot is
+   not here".
 
 ## Knuth
 
@@ -265,10 +276,7 @@ that change can wait for student install.
 
 ## Open questions for Taylor
 
-1. Whether a plot built for a white page should be a theme of `plot()` or
-   of the still (`maniml/utils/print_colors.py` already moves a dark
-   scene onto white).
-2. Which of "What of flexplot is not here" the lectures need first.
+1. Which of "What of flexplot is not here" the lectures need first.
 
 Settled: the default curve is loess, flexplot's (2026-11-28). The points
 are separate `Dot`s at every size, since only separate dots animate one by
