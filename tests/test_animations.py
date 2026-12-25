@@ -9,11 +9,12 @@ from unittest.mock import patch
 import numpy as np
 
 from manimcanvas import (
-    DOWN, LEFT, ORIGIN, OUT, PI, RED, RIGHT, TAU, UP, Animation,
+    BLUE, DOWN, GREEN, LEFT, ORIGIN, OUT, PI, RED, RIGHT, TAU, UP, Animation,
     AnimationGroup, Annulus, ApplyMethod, Circle, DecimalNumber, Dot, DotCloud,
-    FadeIn, FlickerIn, Group, GrowFromCenter, PhaseFlow, Polygon, Rotate,
-    Rotating, Scene, ShowCreation, ShowIncreasingSubsets,
-    ShowSubmobjectsOneByOne, Sphere, Square, Succession, Swap, Text, Transform,
+    FadeIn, FadeOut, FlickerIn, Group, GrowFromCenter, PhaseFlow, Polygon,
+    ReplacementTransform, Rotate, Rotating, Scene, ShowCreation,
+    ShowCreationThenFadeOut, ShowIncreasingSubsets, ShowSubmobjectsOneByOne,
+    Sphere, Square, Succession, Swap, Text, Transform, TransformMatchingShapes,
     Triangle, TurnInsideOut, UpdateFromAlphaFunc, VGroup, VMobject,
     ValueTracker, Wait, always_redraw, cycle_animation, linear, path_along_arc,
     rotate_vector, smooth, there_and_back, turn_animation_into_updater,
@@ -593,3 +594,120 @@ class Waiting(unittest.TestCase):
                 scene.add(*shapes)
                 scene.play(Succession(*(shape.animate.shift(UP) for shape in shapes)), run_time=0.4)
                 np.testing.assert_allclose([shape.get_center() for shape in shapes], [UP] * 4, atol=1e-6)
+
+
+class Turns(unittest.TestCase):
+    """The scene added all of a ``Succession``'s shapes when the play began:
+    one that fades in third was there whole until then, and one that had faded
+    out was back, whole, until the end. It draws what its animations would,
+    played one after the other."""
+
+    # What is on screen, and the animations
+    PLAYS = {
+        "in, wait, in": lambda a, b, c: ([], [FadeIn(a), Wait(), FadeIn(b)]),
+        "out, in": lambda a, b, c: ([a], [FadeOut(a), FadeIn(b)]),
+        "out and in again": lambda a, b, c: ([a], [FadeOut(a), FadeIn(a)]),
+        "one becomes another, which moves": lambda a, b, c: ([a], [ReplacementTransform(a, b), b.animate.shift(UP)]),
+        "one moves behind another": lambda a, b, c: ([a, c], [a.animate.shift(UP), FadeIn(b)]),
+        "one, then its group": lambda a, b, c: ([c], [FadeIn(a), FadeIn(VGroup(a, b))]),
+        "several at a time": lambda a, b, c: ([], [AnimationGroup(FadeIn(a), FadeIn(b)), FadeOut(a), FadeIn(c)]),
+        "turns within a turn": lambda a, b, c: ([], [Succession(FadeIn(a), FadeIn(b)), Succession(FadeOut(a), FadeIn(c))]),
+        "their parts": lambda a, b, c: ([a], [FadeIn(c), TransformMatchingShapes(a, VGroup(b)), FadeOut(c)]),
+        "with a flash": lambda a, b, c: ([], [ShowCreationThenFadeOut(a), FadeIn(b)]),
+    }
+
+    def play(self, name, *, together, skip=False):
+        """What is seen in each frame, and what is left in the scene."""
+        shapes = [Square().set_fill(color, 1).shift(side) for color, side in ((RED, LEFT), (BLUE, RIGHT), (GREEN, DOWN))]
+        names = dict(zip(map(id, shapes), "abc"))
+        scene = Scene(window=None)
+        scene.show_animation_progress = False
+        scene.skip_animations = scene.original_skipping_status = skip
+        scene.camera.fps = 4
+        on_screen, turns = self.PLAYS[name](*shapes)
+        scene.add(*on_screen)
+        frames, update_frame, begin_animations = [], scene.update_frame, scene.begin_animations
+
+        def seen():
+            return [(names.get(id(shape), "part"), round(float(shape.get_fill_opacity()), 4), *shape.get_center().round(4))
+                    for shape in scene.get_mobject_family_members() if shape.has_points() and shape.get_fill_opacity() > 0]
+
+        def next_frame(*args, **kwargs):
+            update_frame(*args, **kwargs)
+            frames.append(seen())
+
+        def begin(animations):
+            begin_animations(animations)
+            frames[-1:] = [seen()] if frames else []   # it begins at the instant the last one ends
+
+        with patch.object(scene, "update_frame", next_frame), patch.object(scene, "begin_animations", begin), \
+                patch.object(scene, "emit_frame"), patch.object(scene.camera, "capture"):
+            for play in ([Succession(*turns)] if together else turns):
+                scene.play(play)
+        return frames, seen(), [names.get(id(mobject), type(mobject).__name__) for mobject in scene.mobjects]
+
+    def test_it_draws_what_its_animations_would_one_by_one(self):
+        for name in self.PLAYS:
+            with self.subTest(name):
+                frames, *left = self.play(name, together=True)
+                expected, *there = self.play(name, together=False)
+                self.assertEqual(left, there)
+                self.assertEqual(len(frames), len(expected))
+                for index, (frame, wanted) in enumerate(zip(frames, expected)):
+                    self.assertEqual(frame, wanted, f"frame {index}")
+
+    def test_skipping_leaves_what_playing_does(self):
+        for name in self.PLAYS:
+            with self.subTest(name):
+                self.assertEqual(self.play(name, together=True, skip=True)[1:], self.play(name, together=False)[1:])
+
+    def test_beside_other_animations_it_still_takes_turns(self):
+        for name, play in (("in a group", lambda turns, other: [AnimationGroup(turns, other)]),
+                           ("in a group in a group", lambda turns, other: [AnimationGroup(AnimationGroup(turns), other)]),
+                           ("in one play", lambda turns, other: [turns, other])):
+            with self.subTest(name):
+                scene, seen = Scene(window=None), []
+                scene.show_animation_progress, scene.camera.fps = False, 4
+                a, b, c = Square(), Square(), Square()
+                with patch.object(scene, "emit_frame", lambda: seen.append(list(scene.mobjects))), \
+                        patch.object(scene.camera, "capture"):
+                    scene.play(*play(Succession(FadeIn(a), FadeIn(b)), FadeIn(c, run_time=2)))
+                self.assertEqual(seen, [[a, c]] * 3 + [[a, c, b]] * 5)
+
+    def test_a_group_with_no_turns_in_it_is_added_as_one(self):
+        scene = Scene(window=None)
+        scene.skip_animations = scene.original_skipping_status = True
+        play = AnimationGroup(FadeIn(Square()), AnimationGroup(FadeIn(Square()), FadeIn(Square())))
+        scene.play(play)
+        self.assertEqual(scene.mobjects, [play.group])
+
+    def test_a_label_comes_in_beside_what_has_moved(self):
+        # It is not in the scene, to be updated, in the turns before its own.
+        for skip in (False, True):
+            with self.subTest(skip=skip):
+                scene, square = Scene(window=None), Square()
+                scene.show_animation_progress, scene.camera.fps = False, 4
+                scene.skip_animations = scene.original_skipping_status = skip
+                fade = FadeIn(always_redraw(lambda: Dot().next_to(square, RIGHT)))
+                with patch.object(scene, "emit_frame"), patch.object(scene.camera, "capture"):
+                    scene.play(Succession(square.animate.shift(2 * UP), fade))
+                np.testing.assert_allclose(fade.starting_mobject.get_center()[1], 2, atol=1e-6)
+
+    def test_a_label_is_beside_what_has_moved_at_the_next_turn(self):
+        # On screen it is updated as a turn ends, as when a play does.
+        for skip in (False, True):
+            with self.subTest(skip=skip):
+                scene, square, dot = still_scene(skip), Square(), Dot()
+                label = Dot().add_updater(lambda label: label.next_to(square, UP))
+                scene.add(square, label, dot)
+                scene.play(Succession(square.animate.shift(2 * UP), ApplyMethod(dot.next_to, label, RIGHT)))
+                np.testing.assert_allclose(dot.get_center()[1], label.get_center()[1], atol=1e-6)
+
+    def test_run_by_hand_it_cleans_up_after_all_of_them(self):
+        scene, a, b = Scene(window=None), Square(), Square()
+        scene.add(a, b)
+        turns = Succession(FadeOut(a), FadeOut(b))
+        turns.begin()
+        turns.finish()
+        turns.clean_up_from_scene(scene)
+        self.assertEqual(scene.mobjects, [])

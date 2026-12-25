@@ -863,22 +863,12 @@ class Scene(CheckpointMixin, InteractionMixin, PresentationMixin):
     def begin_animations(self, animations: Iterable[Animation]) -> None:
         with performance.stage("animation.begin"):
             with self.mobject_list_transaction():
-                all_mobjects = set(self.get_mobject_family_members())
+                shown = set(self.get_mobject_family_members())
                 for animation in animations:
                     animation.note_start()
                 for animation in animations:
                     animation.begin()
-                    # Anything animated that's not already in the
-                    # scene gets added to the scene.  Note, for
-                    # animated mobjects that are in the family of
-                    # those on screen, this can result in a restructuring
-                    # of the scene.mobjects list, which is usually desired.
-                    if isinstance(animation.mobject, CameraFrame):
-                        continue  # the camera is animated, never drawn
-                    if animation.mobject not in all_mobjects:
-                        self.add(animation.mobject)
-                        all_mobjects = all_mobjects.union(
-                            animation.mobject.get_family())
+                    animation.add_to_scene(self, shown)
 
     def progress_through_animations(self, animations: Iterable[Animation]) -> None:
         if self.window:
@@ -896,7 +886,8 @@ class Scene(CheckpointMixin, InteractionMixin, PresentationMixin):
         for t in self.get_animation_time_progression(animations):
             dt = t - last_t
             last_t = t
-            with performance.stage("animation.interpolate"):
+            # One rebatch a step, however many turns of a Succession are in it
+            with performance.stage("animation.interpolate"), self.mobject_list_transaction():
                 for animation in animations:
                     animation.update_mobjects(dt)
                     # One that is shorter than the play stays at its end.

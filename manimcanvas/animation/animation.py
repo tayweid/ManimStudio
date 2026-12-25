@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 
+from manimcanvas.camera.camera_frame import CameraFrame
 from manimcanvas.mobject.mobject import _AnimationBuilder
 from manimcanvas.mobject.mobject import Mobject
 from manimcanvas.utils import programs
@@ -99,6 +100,18 @@ class Animation(object):
             self.mobject.suspend_updating()
         self.families = list(self.get_all_families_zipped())
         self.interpolate(0)
+
+    def add_to_scene(self, scene: Scene, shown: set[Mobject]) -> None:
+        """Called by the scene once the animation has begun, with all that is
+        ``shown`` by then: anything animated that's not already in the scene
+        gets added to it. For animated mobjects that are in the family of
+        those on screen, this can result in a restructuring of the
+        scene.mobjects list, which is usually desired."""
+        if isinstance(self.mobject, CameraFrame):
+            return  # the camera is animated, never drawn
+        if self.mobject not in shown:
+            scene.add(self.mobject)
+            shown.update(self.mobject.get_family())
 
     def finish(self) -> None:
         self.interpolate(self.final_alpha_value)

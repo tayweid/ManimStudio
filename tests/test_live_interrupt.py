@@ -33,6 +33,16 @@ SCENE = textwrap.dedent('''\
             self.pause("One")
             self.play(dot.animate.shift(LEFT * 2), run_time=0.5)
             self.pause("Two")
+
+    class InTurns(Scene):
+        def construct(self):
+            one, two = Square(), Circle()
+            turns = Succession(FadeIn(one), FadeOut(one), FadeIn(two))
+            self.add(Dot())
+            self.play(turns, run_time=1.5)
+            self.pause("One")
+            self.play(FadeOut(two), run_time=0.5)
+            self.pause("Two")
 ''')
 
 
@@ -73,9 +83,9 @@ class LiveInterruptTest(unittest.TestCase):
     def tearDown(self):
         self.tmpdir.cleanup()
 
-    def make(self):
+    def make(self, name="Stretches"):
         module = load_scene_module(self.path)
-        scene = module.Stretches(window=None)
+        scene = getattr(module, name)(window=None)
         scene._scene_filepath = self.path
         scene.skip_animations = True
         scene.setup()
@@ -150,6 +160,31 @@ class LiveInterruptTest(unittest.TestCase):
         self.assertEqual(scene.current_animation_index, 3)
         self.assertEqual(len(scene.animation_checkpoints), saved)
         np.testing.assert_allclose(scene._live_namespace["dot"].get_center(), [1, 1, 0])
+
+    @staticmethod
+    def shown(scene):
+        return [type(mobject).__name__ for mobject in scene.mobjects]
+
+    def test_a_succession_left_or_finished_in_the_middle(self):
+        """Its shapes come and go at their turns, which a key can fall in."""
+        for turn, frame in (("first", 5), ("second", 18), ("third", 30)):
+            with self.subTest(turn):
+                scene = self.make("InTurns")
+                self.advance(scene, at=frame, action="back")
+                self.assertEqual((scene.current_animation_index, self.shown(scene)), (0, []))
+                self.advance(scene, at=frame, action="finish")
+                self.assertEqual(self.shown(scene), ["Dot", "Circle"])
+                self.advance(scene)
+                self.assertEqual(self.shown(scene), ["Dot"])
+                # Back through the saved states, and forward from one of them.
+                scene._restore_checkpoint_for_display(2)
+                self.assertEqual(self.shown(scene), ["Dot", "Circle"])
+                self.assertEqual(scene._live_namespace["two"].get_stroke_opacity(), 1)
+                scene._restore_checkpoint_for_display(0)
+                self.advance(scene, at=frame, action="back")
+                self.assertEqual((scene.current_animation_index, self.shown(scene)), (0, []))
+                self.advance(scene)
+                self.assertEqual(self.shown(scene), ["Dot", "Circle"])
 
 
 class FakeServer:

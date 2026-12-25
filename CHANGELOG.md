@@ -82,6 +82,11 @@ interfaces may still change before the first public release.
   and no further.
 - An animation that is shorter than its play stays at its end. `Rotating`,
   `UpdateFromAlphaFunc` and `PhaseFlow` went on past it.
+- What an animation of a `Succession` brings in comes in at its turn, and what
+  it takes away is gone after it, as if each were played on its own. All of it
+  was there, whole, from the start, and what had faded out was back until the
+  end. A shape that is on screen already stays behind what it was behind; it
+  came to the front.
 - `Wait(2)` works in a `play` and between the animations of a `Succession`.
   It stopped the scene with an error.
 - Each animation of a `Succession` takes its own `run_time`. They had equal

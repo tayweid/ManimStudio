@@ -9,6 +9,22 @@ it stands lives in `CLAUDE.md`. Commit messages carry the finer grain.
 
 Found while the four below were fixed. They were there before.
 
+- **A `Succession` draws what its animations would, played one by one.** The
+  scene added the group of all its shapes as the play began and took out what
+  was to go as it ended. A shape that fades in third was there, whole, until its
+  turn, and one that had faded out was back, whole, until the end. Now the
+  scene asks each animation to add what it animates (`add_to_scene`, which is
+  what `begin_animations` did), and a `Succession` does that at each turn, and
+  cleans up after the last one, as a play does. Any other group is still added
+  as one, unless there is a `Succession` in it.
+  - A shape that is on screen keeps its place in the drawing order. The group
+    had brought it to the front.
+  - What is on screen is updated as each turn ends, as when a play does. A shape
+    that is not in the scene is not, so a label would come in where it was put
+    when it was made. It is updated once as it comes in.
+  - The list of what is drawn is put together once a step. A skipped play is
+    one step, and 150 turns in a scene of 300 shapes took 3.0 s before that,
+    and take 0.2 after.
 - **`Rotate` is a turn.** The one that `from manimcanvas import *` gives was a
   `Transform` to the turned copy, and sent each point straight there. The one
   in `animation/rotation.py` keeps the shape's size, and is that one now. It
@@ -38,7 +54,10 @@ Found while the four below were fixed. They were there before.
   of it.** In a longer play it was, and what has no end of its own went on. CE's
   rate functions stop at 1, and these do not.
 
-The course draws as before. Nothing in it calls `Rotate` or `Rotating`.
+The course draws as before. Its one `Succession` (C2's) was drawn with the old
+code and the new: 16 frames of that play, and a picture after each of the 99
+plays from there on, with no pixel different. Nothing in it calls `Rotate` or
+`Rotating`.
 
 ## The pinned episodes are the course's at one commit (2026-12-25)
 

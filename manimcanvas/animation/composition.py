@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import weakref
+
 from manimcanvas.animation.animation import Animation
 from manimcanvas.animation.animation import prepare_animation
 from manimcanvas.mobject.mobject import _AnimationBuilder
@@ -75,6 +77,13 @@ class AnimationGroup(Animation):
             anim.begin()
         # self.init_run_time()
 
+    def add_to_scene(self, scene: Scene, shown: set[Mobject]) -> None:
+        if not _holds_a_succession(self):
+            super().add_to_scene(scene, shown)
+            return
+        for anim in self.animations:
+            anim.add_to_scene(scene, shown)
+
     def finish(self) -> None:
         self.group.set_animating_status(False)
         for anim in self.animations:
@@ -130,7 +139,21 @@ class AnimationGroup(Animation):
             anim.interpolate(sub_alpha)
 
 
+def _holds_a_succession(animation: Animation) -> bool:
+    return isinstance(animation, Succession) or (
+        isinstance(animation, AnimationGroup) and any(map(_holds_a_succession, animation.animations)))
+
+
 class Succession(AnimationGroup):
+    """The animations one after the other, drawn as if each were played on its
+    own: its mobject comes into the scene at its turn, and what it removes is
+    gone after it."""
+
+    # The scene that plays it, or None while something else runs it, as
+    # turn_animation_into_updater does with mobjects that are on screen
+    # already. Weakly, or a checkpoint's copy of it would copy the scene.
+    playing_scene: weakref.ref[Scene] | None = None
+
     def __init__(
         self,
         *animations: Animation,
@@ -141,13 +164,24 @@ class Succession(AnimationGroup):
 
     def begin(self) -> None:
         assert len(self.animations) > 0
+        self.playing_scene = None
         self.active_index = 0
         self.active_animation = self.animations[0]
         self.active_animation.begin()
 
+    def add_to_scene(self, scene: Scene, shown: set[Mobject]) -> None:
+        self.playing_scene = weakref.ref(scene)
+        self.active_animation.add_to_scene(scene, shown)
+
     def finish(self) -> None:
         self._activate(len(self.animations) - 1)
         self.active_animation.finish()
+
+    def clean_up_from_scene(self, scene: Scene) -> None:
+        if self.playing_scene is None:
+            super().clean_up_from_scene(scene)
+        else:   # the others were cleaned up at the end of their turns
+            self.active_animation.clean_up_from_scene(scene)
 
     def update_mobjects(self, dt: float) -> None:
         self.active_animation.update_mobjects(dt)
@@ -173,12 +207,22 @@ class Succession(AnimationGroup):
         """Finish the active animation and begin the one at ``index``, after
         playing through any between them: a step can be longer than an
         animation, and a skipped play is one step."""
+        scene = self.playing_scene and self.playing_scene()
         while self.active_index != index:
             self.active_animation.finish()
+            if scene is not None:
+                self.active_animation.clean_up_from_scene(scene)
             self.active_index = min(self.active_index + 1, index)
-            self.active_animation = self.animations[self.active_index]
-            self.active_animation.note_start()
-            self.active_animation.begin()
+            turn = self.active_animation = self.animations[self.active_index]
+            if scene is not None:
+                scene.update_mobjects(0)   # as at the end of any play
+                shown = set(scene.get_mobject_family_members())
+                if turn.mobject not in shown:
+                    turn.mobject.update()   # what it is placed by may have moved
+            turn.note_start()
+            turn.begin()
+            if scene is not None:
+                turn.add_to_scene(scene, shown)
 
 
 class LaggedStart(AnimationGroup):

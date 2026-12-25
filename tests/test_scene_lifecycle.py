@@ -1,9 +1,11 @@
 """Failure-path tests for scene-owned resources and recording output."""
 
 import unittest
+from functools import partial
 from types import SimpleNamespace
 from unittest.mock import MagicMock, call, patch
 
+from manimcanvas.animation.animation import Animation
 from manimcanvas.scene.scene import Scene
 from manimcanvas.web.export import record_scene
 
@@ -76,7 +78,7 @@ class MobjectListTransactionTests(unittest.TestCase):
         scene.assemble_render_groups.assert_called_once_with()
 
     def test_entrance_animation_is_batched_before_its_first_frame(self):
-        """An entrance mobject is added by animation.begin(), after play starts.
+        """An entrance mobject is added once its animation has begun, after play starts.
 
         Rebatching around play() used to run too early and omitted that mobject
         from every animation frame. The transaction must commit inside
@@ -91,6 +93,7 @@ class MobjectListTransactionTests(unittest.TestCase):
         mobject = MagicMock()
         mobject.get_family.return_value = [mobject]
         animation = MagicMock(mobject=mobject)
+        animation.add_to_scene = partial(Animation.add_to_scene, animation)
 
         scene.begin_animations([animation])
 
