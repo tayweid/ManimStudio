@@ -65,6 +65,11 @@ what they had named as still wrong put right.
   to its family it does to the paths there, and its colour goes to the ball too.
 - **A morph has one kind of joint or the other**, and changes in the middle. The
   number was blended, and the renderer stopped at a kind 0.5.
+- **A path is in no plane on its way from one to another**, and is drawn there
+  as a GPU program draws it, pixel for pixel. Only one that stands still is
+  refused. The check that a path is flat is made once for each shape it has. For
+  one that a play moves it is made again in every frame, and its draws are not
+  kept, so it is refused in the first frame after a play that leaves it bent.
 
 ## The watcher looks away while uv works (2026-12-25)
 

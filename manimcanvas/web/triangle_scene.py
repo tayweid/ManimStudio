@@ -697,7 +697,7 @@ def prepare_leaf(sm, uniforms, ctx, into=None):
         # The winding sign groups only an object that may share a stencil
         # count (below), so only such an object's record carries one.
         shareable = int(not material and opaque_alpha and not sm.depth_test)
-        record = border_cache.fill_record(sm, lambda: _refuse_nonplanar(sm.get_points()), sign=bool(shareable))
+        record = border_cache.fill_record(sm, lambda: _refuse_if_still(sm), sign=bool(shareable))
         paint = (border_cache.paint(sm, lambda: build_paint(sm.get_points(), sm.data["fill_rgba"]).wire())
                  if material else None)
         _note_paint_cost(into, paint)
@@ -710,7 +710,7 @@ def prepare_leaf(sm, uniforms, ctx, into=None):
         material = not uniform_fill or bool(np.any(uniforms.get("shading", (0, 0, 0))))
         curves = border_cache.source(sm, uniforms, revision=sm.revision)
         if len(curves):
-            record = border_cache.fill_record(sm, lambda: planar_coordinates(sm.get_points()))
+            record = border_cache.fill_record(sm, lambda: _refuse_if_still(sm))
             paint = (border_cache.paint(sm, lambda: build_paint(sm.get_points(), sm.data["fill_rgba"]).wire())
                      if material else None)
             _note_paint_cost(into, paint)
@@ -755,6 +755,19 @@ def _refuse_nonplanar(points):
             raise UnsupportedPrototype("nonfinite source points")
         return
     planar_coordinates(points)
+
+
+def _refuse_if_still(sm):
+    """_refuse_nonplanar, but for a path that a play moves. On its way from
+    one plane to another it is in none, and is drawn as a GPU program draws
+    it. True then: it is to be asked again."""
+    points = sm.get_points()
+    try:
+        _refuse_nonplanar(points)
+    except UnsupportedPrototype:
+        if not sm._is_animating or not np.isfinite(points).all():
+            raise
+        return True
 
 
 def prepare_triangle_frame(scene, *, leaf_cache=None, coalesce=True, patch_rows=False,

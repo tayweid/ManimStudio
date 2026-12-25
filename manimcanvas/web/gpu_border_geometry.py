@@ -601,6 +601,8 @@ class _SourceEntry:
     # and whether its record carries the winding sign.
     from_rows: bool = False
     signed: bool = False
+    # In no plane, and drawn for as long as a play moves it (fill_record).
+    bent: bool = False
 
     @property
     def nbytes(self):
@@ -799,7 +801,8 @@ class BorderRecipeCache:
     def fill_record(self, mobject, check=None, *, sign=True):
         """The patch fill's object words for ``mobject``'s current source.
         ``check`` runs once per packing, before the record is first handed
-        out: the caller's planar refusal. A rows source's record is made
+        out: the caller's planar refusal. Where it answers True it runs in
+        every frame, and the leaf is not kept. A rows source's record is made
         here, with its winding sign where ``sign`` asks for one (an object
         that may share a stencil count, the only kind the sign groups) and
         0 otherwise (rows_record)."""
@@ -809,9 +812,8 @@ class BorderRecipeCache:
         if entry.record is None:
             raise KeyError("no patch fill source for this mobject")
         if not entry.checked:
-            if check is not None:
-                check()
-            entry.checked = True
+            entry.bent = check is not None and check() is True
+            entry.checked = not entry.bent
         return entry.record
 
     def paint(self, mobject, build):
@@ -869,7 +871,7 @@ class BorderRecipeCache:
         frame scale, after the same check of the uniforms."""
         key = id(mobject)
         entry = self.sources.get(key)
-        if entry is not None and entry.owner() is mobject:
+        if entry is not None and entry.owner() is mobject and not entry.bent:
             if uniforms is not None:
                 self._validate(uniforms)
             entry.frame = self.frame
@@ -918,7 +920,8 @@ class BorderRecipeCache:
         ref = weakref.ref(mobject)
         self.capacities[key] = (ref, capacity, self.frame, *density)
         held = _SourceEntry(ref, entry.source, entry.rgba, entry.curves, self.frame, mobject.revision,
-                            entry.record, entry.paint if paint else None, entry.checked, entry.from_rows, entry.signed)
+                            entry.record, entry.paint if paint else None, entry.checked, entry.from_rows, entry.signed,
+                            entry.bent)
         if key in self.sources:
             self._remove_source(key)
         self.sources[key] = self._read = held

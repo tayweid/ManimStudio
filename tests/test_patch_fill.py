@@ -11,7 +11,7 @@ from unittest.mock import Mock, patch
 import numpy as np
 
 from manimcanvas.animation.transform import Transform
-from manimcanvas.constants import BLUE, GREEN, LEFT, RED, RIGHT
+from manimcanvas.constants import BLUE, GREEN, LEFT, RED, RIGHT, UP
 from manimcanvas.mobject.geometry import Annulus, Circle, Square
 from manimcanvas.mobject.types.vectorized_mobject import VMobject
 from manimcanvas.utils.rate_functions import linear
@@ -317,6 +317,25 @@ class PatchFillPreparation(unittest.TestCase):
         with self.assertRaises(UnsupportedPrototype):
             phase_a.prepare_triangle_frame(scene, phase_a.LyonFillTessellator(lazy=True),
                                            mesh_cache=phase_a.TriangleMeshCache(), fill_borders=True, gpu_borders=True)
+
+    def test_on_its_way_to_another_plane_it_is_drawn(self):
+        """In a play that no GPU program can draw, such as one along an arc."""
+        square = Square(fill_opacity=.5, stroke_width=0).rotate(1, RIGHT + UP)
+        scene, animation = build_scene(square), Transform(square, Circle(fill_opacity=.5, stroke_width=0), path_arc=1)
+        animation.begin()
+        animation.interpolate(.5)
+        self.assertGreater(np.linalg.svd(square.get_points() - square.get_points().mean(axis=0))[1][2], .1, "in no plane")
+        for rows in (False, True):
+            draw, = _prepare(scene, LeafCache(), patch_rows=rows).draws
+            self.assertEqual(draw.pipeline, "patch")
+        for source in ("rows", "records"):
+            with self.subTest(source=source), patch.dict(os.environ, MANIMS_PATCH_SOURCE=source):
+                square.set_animating_status(True)
+                cache = GeometryCache()
+                self.assertTrue(serialize_scene(scene, cache))
+                square.set_animating_status(False)
+                with self.assertRaises(UnsupportedPrototype, msg="it stays there"):
+                    serialize_scene(scene, cache)
 
     def test_every_selection_draws_a_fill_as_patches(self):
         scene, wire = _squares(), GeometryCache()

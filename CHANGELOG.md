@@ -164,6 +164,9 @@ interfaces may still change before the first public release.
   Two of different kinds stopped the scene. The one shrinks away where the other
   grows. A shape that lost members in `restore` or `become` keeps no dot in
   their place.
+- A filled shape can go from one plane to another in 3D along an arc, and with
+  `MANIMS_PROGRAMS=off`. It stopped the scene. One that stands still in no
+  plane is refused as before.
 - `Circle3D`, 3D `Text` and other flat 3D shapes are lit evenly, as a `Disk3D`
   is. One side was darker than the other.
 - A surface whose function goes no further than its range draws, as a dome
