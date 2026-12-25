@@ -2,6 +2,7 @@
 
 import difflib
 import logging
+import os
 import threading
 import time
 from pathlib import Path
@@ -65,17 +66,33 @@ class CodeDiffer:
         return None
 
 
+def file_version(filepath) -> Tuple[float, str]:
+    """The file's modification time and its text, the time taken first. A
+    save that lands meanwhile then has a newer time, which the next poll
+    looks into. Taken last, the save's own time would stand for the text
+    read before it, and the save would never be seen."""
+    mtime = os.stat(filepath).st_mtime
+    with open(filepath) as f:
+        return mtime, f.read()
+
+
 class SimpleFileWatcher:
     """Simple polling-based file watcher."""
     
-    def __init__(self, filepath: str, callback: Callable[[Dict], None], check_interval: float = 1.0):
+    def __init__(self, filepath: str, callback: Callable[[Dict], None], check_interval: float = 1.0,
+                 version: Optional[Tuple[float, str]] = None):
         self.filepath = Path(filepath).resolve()
         self.callback = callback
         self.check_interval = check_interval
         self._stop_event = threading.Event()
         self._thread = None
-        self._last_mtime = None
-        self._last_content = self._read_file()
+        # The version the first poll compares with: the caller's, or the
+        # file as it is now. (It was once whatever that poll found, so a
+        # save made just before it was never seen.) A file that is not
+        # there yet has none, and its first save is a change.
+        self._last_mtime, self._last_content = version or (None, "")
+        if version is None:
+            self.sync()
         
     def _read_file(self) -> str:
         """Read the current file content."""
@@ -92,10 +109,7 @@ class SimpleFileWatcher:
             try:
                 current_mtime = self.filepath.stat().st_mtime
                 
-                if self._last_mtime is None:
-                    self._last_mtime = current_mtime
-                    logger.debug(f"[FileWatcher] Initial mtime: {self._last_mtime}")
-                elif current_mtime != self._last_mtime:
+                if current_mtime != self._last_mtime:
                     logger.info(f"[FileWatcher] File changed! Old mtime: {self._last_mtime}, New mtime: {current_mtime}")
                     self._last_mtime = current_mtime
                     
@@ -144,10 +158,9 @@ class SimpleFileWatcher:
         edit to reload for. A poll already under way may still report it;
         that costs one reload of code that loads, nothing more."""
         try:
-            self._last_mtime = self.filepath.stat().st_mtime
-        except OSError:
+            self._last_mtime, self._last_content = file_version(self.filepath)
+        except (OSError, UnicodeError):
             return
-        self._last_content = self._read_file()
 
     def start(self):
         """Start watching."""
@@ -173,10 +186,11 @@ class FileWatcher:
         self.check_interval = check_interval
         self.watcher: Optional[SimpleFileWatcher] = None
         
-    def start(self, callback: Callable[[Dict], None]):
-        """Start watching the file."""
+    def start(self, callback: Callable[[Dict], None], version: Optional[Tuple[float, str]] = None):
+        """Start watching the file, for saves since `version` (what
+        `file_version` read then) or, without one, since now."""
         logger.info(f"[FileWatcher] Starting file watcher for {self.filepath}")
-        self.watcher = SimpleFileWatcher(str(self.filepath), callback, self.check_interval)
+        self.watcher = SimpleFileWatcher(str(self.filepath), callback, self.check_interval, version)
         self.watcher.start()
     
     def sync(self):

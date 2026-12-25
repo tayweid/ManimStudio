@@ -168,12 +168,14 @@ class CheckpointMixin:
         performance.sample_process("checkpoint_saved", checkpoint=0)
 
 
-    def _setup_file_watcher(self) -> None:
-        """Setup the file watcher for auto-reload functionality."""
+    def _setup_file_watcher(self, version: tuple[float, str] | None = None) -> None:
+        """Setup the file watcher for auto-reload functionality. It reports
+        what was saved since `version` (file_watcher.file_version) or,
+        without one, what is saved from now on."""
         if hasattr(self, '_scene_filepath') and self._scene_filepath:
             # log.info(f"Setting up file watcher for: {self._scene_filepath}")
             self._file_watcher = FileWatcher(self._scene_filepath)
-            self._file_watcher.start(self._on_file_changed)
+            self._file_watcher.start(self._on_file_changed, version)
         else:
             log.warning("No scene filepath available, file watching disabled")
     

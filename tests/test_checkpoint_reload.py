@@ -5,6 +5,7 @@ a temp scene file, then simulates file saves the way the watcher thread
 reports them.
 """
 
+import io
 import os
 import random
 import tempfile
@@ -18,6 +19,7 @@ import numpy as np
 from manimcanvas import Square
 from manimcanvas.__main__ import load_scene_module
 from manimcanvas.event_constants import WindowKeys
+from manimcanvas.scene.file_watcher import SimpleFileWatcher
 
 BASE = textwrap.dedent('''\
     from manimcanvas import *
@@ -58,6 +60,25 @@ def observe_playback(scene):
             patch.object(scene.camera, 'capture'), \
             patch.object(scene, 'emit_frame'):
         yield plays
+
+
+class _Polls:
+    """Stands in for the watcher's stop event: its loop polls `count`
+    times on the test's own thread, with no waiting in between."""
+
+    def __init__(self, count):
+        self.left = count
+
+    def is_set(self):
+        return self.left == 0
+
+    def wait(self, timeout=None):
+        self.left -= 1
+
+
+def poll(watcher, count=1):
+    watcher._stop_event = _Polls(count)
+    watcher._watch_loop()
 
 
 class CheckpointSceneTest(unittest.TestCase):
@@ -501,6 +522,32 @@ class TestFileChange(CheckpointSceneTest):
         self.assertEqual(final['unit_index'], 3)
         self.assertEqual(final['namespace'].get('HELPER_SHIFT'), 2.0)
 
+    def test_a_save_while_the_scene_starts_is_its_first_change(self):
+        """The watcher starts from the version of the file the scene was
+        loaded from. It used to start from the one on disk by the time
+        the scene had started, so a save made in between was never seen
+        and the scene kept the old constant."""
+        scene = self.scene
+        self.write_scene(BASE.replace("HELPER_SHIFT = 0.5", "HELPER_SHIFT = 2.0"))
+        # The interact loop, up to its first pass: the watcher polls once,
+        # and the window is already closing.
+        with patch.object(scene, 'window', object()), \
+                patch.object(scene, 'is_window_closing', return_value=True), \
+                patch.object(SimpleFileWatcher, 'start', poll):
+            scene.interact()
+        scene.skip_animations = True
+        self.assertTrue(scene._file_changed_flag, "the save was not reported")
+        scene._handle_file_change()
+        self.assertEqual(
+            scene.animation_checkpoints[0]['namespace'].get('HELPER_SHIFT'), 2.0)
+
+        # Armed again, as the viewer does on leaving present mode, it has
+        # nothing to report: that save has been handled.
+        scene._file_changed_flag = False
+        with patch.object(SimpleFileWatcher, 'start', poll):
+            scene._setup_file_watcher()
+        self.assertFalse(scene._file_changed_flag)
+
     def test_syntax_error_save_leaves_state_untouched(self):
         self.run_all()
         n = len(self.scene.animation_checkpoints)
@@ -613,6 +660,74 @@ class TestFileChange(CheckpointSceneTest):
             [bool(cp.get('stop')) for cp in scene.animation_checkpoints],
             [False, False, False, False, True, False],
         )
+
+
+class TestFileWatcher(unittest.TestCase):
+    """What the watcher reports, poll by poll."""
+
+    def setUp(self):
+        self.tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmpdir.cleanup)
+        self.path = os.path.join(self.tmpdir.name, 'watched.py')
+        self.saves = 0
+        self.changes = []
+
+    def save(self, content):
+        """A save, each a second after the last by the file's own time, so
+        that no two share one however coarse the disk's clock is."""
+        with open(self.path, 'w') as f:
+            f.write(content)
+        self.saves += 1
+        os.utime(self.path, (self.saves, self.saves))
+
+    def watcher(self):
+        return SimpleFileWatcher(self.path, self.changes.append)
+
+    def reported(self):
+        return [(c['earliest_changed_line'], c['new_content']) for c in self.changes]
+
+    def test_a_save_before_the_first_poll_is_reported(self):
+        """The first poll compares with the file as it was when the
+        watcher was made. It used to take the time it found then for the
+        baseline, so a save made just before it was never seen."""
+        self.save('a = 1\nb = 1\n')
+        watcher = self.watcher()
+        self.save('a = 1\nb = 2\n')
+        poll(watcher)
+        self.assertEqual(self.reported(), [(2, 'a = 1\nb = 2\n')])
+
+    def test_a_save_while_the_baseline_is_read_is_reported(self):
+        """The baseline's time is taken before its text. In the other
+        order this save's time would stand for the text read before it."""
+        self.save('a = 1\n')
+
+        def open_as_it_is_saved(path):
+            with open(path) as f:
+                text = f.read()
+            self.save('a = 2\n')
+            return io.StringIO(text)
+
+        with patch('manimcanvas.scene.file_watcher.open', open_as_it_is_saved, create=True):
+            watcher = self.watcher()
+        poll(watcher)
+        self.assertEqual(self.reported(), [(1, 'a = 2\n')])
+
+    def test_a_file_that_is_not_there_yet_is_reported_when_it_is(self):
+        with self.assertLogs('manimcanvas.scene.file_watcher', 'ERROR'):
+            watcher = self.watcher()
+            poll(watcher)
+        self.assertEqual(self.reported(), [])
+        self.save('a = 1\n')
+        poll(watcher)
+        self.assertEqual(self.reported(), [(1, 'a = 1\n')])
+
+    def test_a_file_with_the_same_text_is_not_reported(self):
+        self.save('a = 1\n')
+        watcher = self.watcher()
+        poll(watcher, 2)
+        self.save('a = 1\n')
+        poll(watcher, 2)
+        self.assertEqual(self.reported(), [])
 
 
 PAUSE_BASE = textwrap.dedent('''\

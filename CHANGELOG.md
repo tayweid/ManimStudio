@@ -393,6 +393,9 @@ interfaces may still change before the first public release.
 
 ### The viewer
 
+- **A save made while a scene is opening is seen.** One that landed after
+  the file was read and before the viewer was watching it was taken for the
+  version on screen, and the viewer kept the old scene until the next save.
 - **A presentation clicker steps the viewer.** A clicker's two buttons
   send Page Down and Page Up, which the viewer ignored: it listened for
   the arrows alone, so only a clicker switched to send arrows worked. Page

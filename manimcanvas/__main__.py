@@ -270,8 +270,12 @@ def load_scene_module(script_file):
     # the loader's bytecode cache validates by (mtime, size) with
     # one-second granularity, so a quick same-size edit (e.g. changing a
     # constant) can silently reload stale bytecode during auto-reload.
-    with open(script_file) as f:
-        source = f.read()
+    # The version read stays on the module, for the scene's watcher to
+    # start from (Scene.interact).
+    from manimcanvas.scene.file_watcher import file_version
+
+    module.__file_version__ = file_version(script_file)
+    source = module.__file_version__[1]
     flat = _flat_scene_class(source, script_file, module)
     if flat is not None:
         # A flat scene file (docs/flat_cells_plan.md): the module's body
