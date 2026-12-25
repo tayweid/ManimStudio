@@ -6,6 +6,7 @@ from manimcanvas.constants import BLUE_D
 from manimcanvas.constants import GREY
 from manimcanvas.constants import OUT
 from manimcanvas.mobject.mobject import Mobject
+from manimcanvas.mobject.mobject import shrunk
 from manimcanvas.utils import bezier_net
 from manimcanvas.utils.bezier import integer_interpolate
 from manimcanvas.utils.bezier import interpolate
@@ -304,11 +305,11 @@ class Surface(Mobject):
         if isinstance(mobject, Surface):
             for mob, other in ((self, mobject), (mobject, self)):
                 if other.submobjects and not mob.submobjects:
-                    mob.add(*(_shrunk(member, mob) for member in other.submobjects))
+                    mob.add(*(shrunk(member, mob) for member in other.submobjects))
         return super().align_family(mobject, keep_points)
 
     def invisible_copy(self) -> Self:
-        return _shrunk(self, self)   # a transparent one would hide what is behind it
+        return shrunk(self, self)   # a transparent one would hide what is behind it
 
     def align_points(self, mobject: Mobject) -> Self:
         """Two nets are aligned by exact subdivision until their patch
@@ -331,15 +332,15 @@ class Surface(Mobject):
                 mob.note_changed_data()
         elif self.net or mobject.net or not self._fit_triangles(mobject):
             grown = mobject._copy_alone()
-            self.add(_shrunk(grown, self))
+            self.add(shrunk(grown, self))
             mobject._take_shrunk(self)
             mobject.add(grown)
         return self
 
     def _take_shrunk(self, surface: Surface) -> None:
-        shrunk = _shrunk(surface, self)
-        self.match_data(shrunk)
-        self.set_uniforms(shrunk.uniforms)
+        point = shrunk(surface, self)
+        self.match_data(point)
+        self.set_uniforms(point.uniforms)
 
     def _fit_triangles(self, mesh: Surface) -> bool:
         """Read the coarser of two meshes at the finer one's triangles, its
@@ -672,16 +673,6 @@ def _one_way(face: Vect3) -> Vect3:
     return face * np.sign(face[np.abs(face).argmax()])
 
 
-def _shrunk(mobject: Mobject, place: Mobject) -> Mobject:
-    """A copy with every point at ``place``'s centre, in ``place``'s colour."""
-    center, drawn = place.get_center(), place.family_members_with_points()
-    copy = mobject.copy().clear_updaters()
-    copy.apply_points_function(lambda points: np.broadcast_to(center, points.shape), about_edge=None)
-    if drawn and "rgba" in drawn[0].data.dtype.names:
-        copy.set_color(drawn[0].get_color())
-    return copy
-
-
 class ParametricSurface(Surface):
     def __init__(
         self,
@@ -774,6 +765,8 @@ class TexturedSurface(Surface):
     def set_opacity(self, opacity: float | Iterable[float], recurse=True) -> Self:
         op_arr = np.array(listify(opacity))
         self.data["opacity"][:, 0] = resize_with_interpolation(op_arr, len(self.data))
+        for member in self.submobjects if recurse else ():   # what it became
+            member.set_opacity(opacity)
         return self
 
     def set_color(
@@ -783,7 +776,9 @@ class TexturedSurface(Surface):
         recurse: bool = True
     ) -> Self:
         if opacity is not None:
-            self.set_opacity(opacity)
+            self.set_opacity(opacity, recurse=False)
+        for member in self.submobjects if recurse else ():
+            member.set_color(color, opacity)
         return self
 
     def pointwise_become_partial(

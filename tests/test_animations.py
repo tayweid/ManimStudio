@@ -532,6 +532,18 @@ class Turning(unittest.TestCase):
                                            start.rotate(PI / 2, RIGHT).get_orientation().as_matrix(), atol=1e-7)
 
 
+class KindsOfJoint(unittest.TestCase):
+    def test_a_morph_has_the_one_or_the_other(self):
+        """There is no kind 0.5, and the renderer stopped at it."""
+        square, circle = Square(joint_type="auto"), Circle(joint_type="miter")
+        kinds = [mob.uniforms["joint_type"] for mob in (square, circle)]
+        animation = Transform(square, circle)
+        animation.begin()
+        for alpha, kind in ((0, 0), (.3, 0), (.7, 1), (1, 1)):
+            animation.interpolate(alpha)
+            self.assertEqual(square.uniforms["joint_type"], kinds[kind])
+
+
 class ShorterThanItsPlay(unittest.TestCase):
     """The scene tells an animation how much of its own time has passed. In a
     longer play that was more than all of it, and what moved by a rate that has
@@ -633,10 +645,10 @@ class GroupsOfTwoKinds(unittest.TestCase):
             shape.become(given)
             self.assertEqual((square.get_num_points(), len(square.submobjects), len(given)), (9, 0, 1))
             np.testing.assert_allclose(shape.get_bounding_box(), given.get_bounding_box(), atol=1e-6)
-        for shape, ball in ((square, Sphere()), (Group(square, Dot()), Group(Sphere()))):
-            with self.assertRaises(Exception):
-                shape.become(ball)
-            self.assertEqual(square.get_num_points(), 9)
+        for shape, ball in ((Square(), Sphere()), (Group(Square(), Dot()), Group(Sphere()))):
+            given = [(mob.get_num_points(), len(mob.submobjects)) for mob in ball.get_family()]
+            shape.become(ball)
+            self.assertEqual([(mob.get_num_points(), len(mob.submobjects)) for mob in ball.get_family()], given)
 
     def test_a_redraw_with_some_of_its_own_copies_nothing(self):
         axes = Axes()
@@ -716,6 +728,15 @@ class DepthOfAShapeDrawnAgain(unittest.TestCase):
                     scene.add(shape)
                     change(scene, shape)
                     self.assertEqual({member.depth_test for member in shape.family_members_with_points()}, {expected})
+
+    def test_its_edges_do_not_change_as_it_lands(self):
+        for target in (VGroup(Circle(), Dot()), DotCloud([LEFT, RIGHT]), Group(Dot(), DotCloud([LEFT, RIGHT]))):
+            with self.subTest(target=str(target)):
+                scene, shape = still_scene(kind=ThreeDScene), Square()
+                scene.add(shape)
+                scene.play(Transform(shape, target))
+                self.assertEqual([member.uniforms["anti_alias_width"] for member in shape.family_members_with_points()],
+                                 [member.uniforms["anti_alias_width"] for member in target.family_members_with_points()])
 
     def test_members_added_one_by_one_give_theirs_to_the_group(self):
         scene, square, dot = still_scene(kind=ThreeDScene), Square(), Dot()

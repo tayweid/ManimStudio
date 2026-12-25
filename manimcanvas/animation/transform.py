@@ -26,11 +26,14 @@ if TYPE_CHECKING:
 
 
 def _members_for(mobject: Mobject, group: Mobject) -> list[Mobject]:
-    """The group's members as ``mobject`` can hold them: a path holds no plain
-    Group, so a VGroup takes the place of one, with the same members."""
+    """The group's members as ``mobject`` can hold them: in a path a VGroup
+    takes the place of a plain Group of paths, with the same members."""
+    def of_paths(member):
+        return all(isinstance(drawn, VMobject) for drawn in member.family_members_with_points())
+
     if not isinstance(mobject, VMobject):
         return list(group.submobjects)
-    return [member if isinstance(member, VMobject) else VGroup(*_members_for(mobject, member))
+    return [VGroup(*_members_for(mobject, member)) if not isinstance(member, VMobject) and of_paths(member) else member
             for member in group.submobjects]
 
 
@@ -124,7 +127,7 @@ class Transform(Animation):
         mob.bounding_box[:] = target.bounding_box
         mob._match_drawing(target)
         if depth_test:   # a ThreeDScene gave it one, and knows nothing of the target's members
-            mob.apply_depth_test()
+            Mobject.apply_depth_test(mob)   # and nothing else, or the edges would change as it lands
         mob._needs_new_bounding_box = target._needs_new_bounding_box
         # Carry named family members over (axes.x_axis and the like),
         # mirroring become()

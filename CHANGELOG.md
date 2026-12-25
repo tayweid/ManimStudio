@@ -91,9 +91,7 @@ interfaces may still change before the first public release.
 - A plain `Group` can become a single shape or a `VGroup`, and they a `Group`,
   in `Transform` and in `become`, in 2D and 3D. It stopped the scene with an
   error. As in ManimCE, the shape turns into the first member and the others
-  come out of it. A `VGroup` and a shape keep the look they had. Two members
-  that cannot become each other alone, such as a picture and a square, still
-  stop the scene; `FadeTransform` fades from one to the other.
+  come out of it. A `VGroup` and a shape keep the look they had.
 - `become` no longer adds members to the group it is given, and takes a group's
   own members in another order. One was written over before it was read.
 - In a 3D play between groups of different sizes the extra solids grow out of
@@ -161,6 +159,11 @@ interfaces may still change before the first public release.
 - A 3D surface may have a hole in it, where its function has no number: a dome
   over a square, or `sin(r) / r` at its middle. It ends smoothly where the
   numbers do. Since surfaces became curved nets, one of these stopped the scene.
+- Any two shapes can become each other, in `Transform` and in `become`: a
+  square and a ball, a picture and some dots, alone or as members of groups.
+  Two of different kinds stopped the scene. The one shrinks away where the other
+  grows. A shape that lost members in `restore` or `become` keeps no dot in
+  their place.
 - `Circle3D`, 3D `Text` and other flat 3D shapes are lit evenly, as a `Disk3D`
   is. One side was darker than the other.
 - A surface whose function goes no further than its range draws, as a dome

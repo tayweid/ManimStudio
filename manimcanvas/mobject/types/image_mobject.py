@@ -57,9 +57,13 @@ class ImageMobject(Mobject):
             np.array(listify(opacity)),
             self.get_num_points()
         )
+        for member in self.submobjects if recurse else ():   # what it became
+            member.set_opacity(opacity)
         return self
 
-    def set_color(self, color, opacity=None, recurse=None):
+    def set_color(self, color, opacity=None, recurse=True):
+        for member in self.submobjects if recurse else ():
+            member.set_color(color, opacity)
         return self
 
     def point_to_rgb(self, point: Vect3) -> Vect3:

@@ -17,14 +17,14 @@ from manimcanvas.animation.creation import ShowCreation
 from manimcanvas.animation.fading import FadeIn, FadeOut
 from manimcanvas.animation.movement import Homotopy
 from manimcanvas.animation.transform import ApplyMatrix, Restore, Transform
-from manimcanvas.constants import BLUE, LEFT, ORANGE, ORIGIN, OUT, PI, RED, RIGHT, TAU
+from manimcanvas.constants import BLUE, DOWN, LEFT, ORANGE, ORIGIN, OUT, PI, RED, RIGHT, TAU, UP
 from manimcanvas.mobject.coordinate_systems import ThreeDAxes
 from manimcanvas.mobject.geometry import Circle, Square
 from manimcanvas.mobject.mobject import Group
 from manimcanvas.mobject import three_dimensions
 from manimcanvas.mobject.mobject_update_utils import always_redraw
 from manimcanvas.mobject.three_dimensions import (
-    Cone, Cube, Cylinder, Disk3D, Line3D, Sphere, Square3D, SurfaceMesh, Torus)
+    Cone, Cube, Cylinder, Disk3D, Line3D, Sphere, Square3D, SurfaceMesh, Torus, VCube)
 from manimcanvas.mobject.types.dot_cloud import DotCloud
 from manimcanvas.mobject.types.image_mobject import ImageMobject
 from manimcanvas.mobject.types.surface import ParametricSurface, SGroup, Surface, TexturedSurface
@@ -831,6 +831,84 @@ class GroupsAndShapes(unittest.TestCase):
                 square.update(1)
                 for member in square:
                     np.testing.assert_allclose(member.get_center(), RIGHT, atol=1e-5)
+
+
+KINDS = {
+    "a path": lambda: Square(fill_opacity=.5),
+    "a solid": lambda: Sphere(resolution=(9, 9)),
+    "a flat mesh": Circle3D,
+    "a picture": lambda: ImageMobject(image_path()),
+    "a picture on a solid": lambda: TexturedSurface(Sphere(resolution=(9, 9)), image_path()),
+    "dots": lambda: DotCloud([LEFT, RIGHT, UP]),
+    "faces that are paths": VCube,
+    "faces that are solids": Cube,
+    "some of each": lambda: Group(Square(), Sphere(resolution=(5, 5))),
+}
+
+
+class OneKindIntoAnother(unittest.TestCase):
+    """The rows of a path, a solid, a picture and a cloud of dots do not blend.
+    Each is a group in the play: of itself, which shrinks to where the other
+    is, and of the other, which grows from there."""
+
+    def look(self, mobject):
+        """The rows of all that is seen of it, but for what is worked out of them."""
+        look = []
+        for part in mobject.family_members_with_points():
+            fields = [key for key in ("point", "rgba", "stroke_rgba", "stroke_width", "fill_rgba", "opacity", "im_coords", "radius")
+                      if key in part.data.dtype.names]
+            shown = [part.data[key][:, -1].any() for key in fields if key.endswith("rgba") or key == "opacity"]
+            if any(shown) and np.ptp(part.get_points(), axis=0).any():
+                look.append({key: np.round(part.data[key], 5).tolist() for key in fields})
+        return look
+
+    def test_it_ends_as_the_other(self):
+        for (first, one), (second, other) in itertools.permutations(KINDS.items(), 2):
+            for way, take_over in TAKING_OVER.items():
+                with self.subTest(first=first, second=second, way=way):
+                    target = other().shift(RIGHT)
+                    before = self.look(target)
+                    self.assertEqual(self.look(take_over(one().shift(LEFT), target)), before)
+                    self.assertEqual(self.look(target), before)
+
+    def test_half_way_both_are_there_at_half_their_size(self):
+        for first, second in itertools.permutations(("a path", "a solid", "a picture"), 2):
+            with self.subTest(first=first, second=second):
+                one, other = KINDS[first]().shift(2 * LEFT), KINDS[second]().shift(2 * RIGHT)
+                widths = [one.get_width() / 2, other.get_width() / 2]
+                animation = Transform(one, other)
+                animation.begin()
+                animation.interpolate(.5)
+                np.testing.assert_allclose([part.get_width() for part in one], widths, atol=1e-5)
+                np.testing.assert_allclose([part.get_center() for part in one], np.zeros((2, 3)), atol=1e-5)
+
+    def test_dots_grow_out_of_nothing(self):
+        """Not out of a dot of their full size, which has no width to lose."""
+        square, cloud = Square(), DotCloud([LEFT, RIGHT], radius=.2)
+        animation = Transform(square, cloud)
+        animation.begin()
+        for alpha, radius in ((0, 0), (.5, .1), (1, .2)):
+            animation.interpolate(alpha)
+            np.testing.assert_allclose(square[1].get_radii(), radius, atol=1e-6)
+
+    def test_a_scene_goes_on_with_what_came_of_it(self):
+        for (first, one), (second, other) in itertools.permutations(KINDS.items(), 2):
+            with self.subTest(first=first, second=second):
+                mobject = play(Transform(one(), other()))
+                target = other()
+                for shape in (mobject, target):
+                    shape.shift(UP).rotate(1).set_color(RED).set_opacity(.5)
+                self.assertEqual(self.look(mobject), self.look(target))
+                self.assertEqual(self.look(play(FadeOut(mobject.copy()))), self.look(target))
+                self.assertEqual(self.look(mobject.set_opacity(0)), [])
+                self.assertEqual(self.look(play(Transform(mobject, one()))), self.look(one()))
+
+    def test_what_a_cloud_gained_is_gone_when_it_is_restored(self):
+        cloud = DotCloud([LEFT, RIGHT, UP]).save_state()
+        cloud.add(DotCloud([4 * DOWN]))
+        self.assertEqual(sum(part.get_num_points() for part in cloud.restore().get_family()), 3)
+        cloud.set_opacity(1)
+        self.assertEqual(len(self.look(cloud)), 1)
 
 
 class NothingToSee(unittest.TestCase):

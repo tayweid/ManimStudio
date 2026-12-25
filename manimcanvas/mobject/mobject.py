@@ -666,7 +666,7 @@ class Mobject(object):
         if self.submobjects == submobject_list:
             return self
         self.clear()
-        self.add(*submobject_list)
+        Mobject.add(self, *submobject_list)   # of any kind: a path that became a ball holds one
         return self
 
     def digest_mobject_attrs(self) -> Self:
@@ -1021,7 +1021,7 @@ class Mobject(object):
         most of the time: what always_redraw makes has the members it had."""
         return (
             len(self.submobjects) == len(mobject.submobjects)
-            and (self._data.dtype == mobject._data.dtype or self.has_points() == mobject.has_points())
+            and (self._data.dtype == mobject._data.dtype or not (self.has_points() or mobject.has_points()))
             and all(sm1._pairs_with(sm2) for sm1, sm2 in zip(self.submobjects, mobject.submobjects))
         )
 
@@ -1728,6 +1728,8 @@ class Mobject(object):
         if color is None and opacity is None:
             return self   # set_stroke(width=...) and the like write no colour
         for mob in self.get_family(recurse):
+            if name not in mob.data.dtype.names:
+                continue
             data = mob._style_rows()
             if color is not None:
                 rgbs = np.array(list(map(color_to_rgb, listify(color))))
@@ -2096,7 +2098,7 @@ class Mobject(object):
     # Alignment
 
     def is_aligned_with(self, mobject: Mobject) -> bool:
-        if len(self.data) != len(mobject.data):
+        if len(self.data) != len(mobject.data) or self.has_points() and self.data.dtype != mobject.data.dtype:
             return False
         if len(self.submobjects) != len(mobject.submobjects):
             return False
@@ -2127,6 +2129,15 @@ class Mobject(object):
         this one, does not ``keep_points`` that meet a plain group."""
         mob1 = self
         mob2 = mobject
+        if mob1.data.dtype != mob2.data.dtype and mob2.has_points() and mob1.has_points():
+            # Nor do the rows of two kinds blend, as a ball's and a square's.
+            # Each becomes a group: of itself, which shrinks to where the other
+            # is, and of the other, which grows from here.
+            mob1.push_self_into_submobjects()
+            mob2.push_self_into_submobjects()
+            (mine, *own), (theirs, *others) = mob1.submobjects, mob2.submobjects
+            mob1.set_submobjects([mine, shrunk(theirs, mine), *own] if keep_points else [theirs._copy_alone(), *own])
+            mob2.set_submobjects([shrunk(mine, theirs), theirs, *others] if keep_points else [theirs, *others])
         if not keep_points and not mob2.has_points() and mob1.data.dtype != mob2.data.dtype:
             mob1.resize_points(0)
         for group, mob in ((mob1, mob2), (mob2, mob1)):
@@ -2138,13 +2149,16 @@ class Mobject(object):
                 mob.push_self_into_submobjects()
             # An empty one cannot tell what kind of member it is short of. A
             # VGroup can: paths, which grow out of its centre in its colour.
-            if mob.submobjects and not group.submobjects and "rgba" in group.data.dtype.names:
+            if mob.submobjects and not group.submobjects and "stroke_rgba" not in group.data.dtype.names:
                 group.add(*(sm._copy_alone().resize_points(0) for sm in mob.submobjects))
         n1 = len(mob1)
         n2 = len(mob2)
         if n1 != n2:
             mob1.add_n_more_submobjects(max(0, n2 - n1))
             mob2.add_n_more_submobjects(max(0, n1 - n2))
+            if not (keep_points or n2):
+                for null_mob in mob2.submobjects:   # what nothing is left of
+                    null_mob.resize_points(0)
         # Recurse
         for sm1, sm2 in zip(mob1.submobjects, mob2.submobjects):
             sm1.align_family(sm2, keep_points)
@@ -2167,14 +2181,8 @@ class Mobject(object):
 
         curr = len(self.submobjects)
         if curr == 0:
-            # If empty, simply add n point mobjects
-            null_mob = self._copy_alone()
-            null_mob.set_points([self.get_center()])
-            self.set_submobjects([
-                null_mob.copy()
-                for k in range(n)
-            ])
-            return self
+            null_mob = self._null_member()
+            return self.set_submobjects([null_mob.copy() for k in range(n)])
         target = curr + n
         repeat_indices = (np.arange(target) * curr) // target
         split_factors = [
@@ -2188,6 +2196,11 @@ class Mobject(object):
                 new_submobs.append(submob.invisible_copy())
         self.set_submobjects(new_submobs)
         return self
+
+    def _null_member(self) -> Self:
+        """Of its own kind and at its centre, but not to be seen: what a member
+        grows out of that only the other has."""
+        return shrunk(self._copy_alone(), self).set_opacity(0)
 
     def invisible_copy(self) -> Self:
         return self.copy().set_opacity(0)
@@ -2316,7 +2329,10 @@ class Mobject(object):
                 continue
             if key not in mobject1.uniforms or key not in mobject2.uniforms:
                 continue
-            self.uniforms[key] = (1 - alpha) * mobject1.uniforms[key] + alpha * mobject2.uniforms[key]
+            value1, value2, weight = mobject1.uniforms[key], mobject2.uniforms[key], alpha
+            if key == "joint_type" and value1 != value2:   # there is no joint half way between two kinds
+                weight = alpha >= 0.5
+            self.uniforms[key] = (1 - weight) * value1 + weight * value2
             wrote = True
         # Interpolate from the endpoints' COMPUTED boxes, not their raw
         # cache arrays: an endpoint copy that never computed its box
@@ -2640,6 +2656,19 @@ class Mobject(object):
                       "for a Mobject with no points"
             caller_name = sys._getframe(1).f_code.co_name
             raise Exception(message.format(caller_name))
+
+
+def shrunk(mobject: Mobject, place: Mobject) -> Mobject:
+    """A copy with every point at ``place``'s centre, in ``place``'s colour."""
+    center, drawn = place.get_center(), place.family_members_with_points()
+    copy = mobject.copy().clear_updaters()
+    copy.apply_points_function(lambda points: np.broadcast_to(center, points.shape), about_edge=None)
+    for dots in copy.get_family():
+        if "radius" in dots.data.dtype.names:
+            dots.data["radius"][:] = 0
+    if drawn and "rgba" in drawn[0].data.dtype.names:
+        copy.set_color(drawn[0].get_color())
+    return copy
 
 
 class Group(Mobject, Generic[SubmobjectType]):

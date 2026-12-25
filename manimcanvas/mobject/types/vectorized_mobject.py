@@ -137,6 +137,18 @@ class VMobject(Mobject):
             raise Exception("All submobjects must be of type VMobject")
         return super().add(*vmobjects)
 
+    # A path holds paths. One that a Transform or become made into a ball holds
+    # that, and what a path is told of its colour is for the ball as well.
+
+    def _paths(self, recurse: bool = True) -> list[VMobject]:
+        return [mob for mob in self.get_family(recurse) if isinstance(mob, VMobject)]
+
+    def _null_member(self) -> Self:
+        return self._copy_alone().set_points([self.get_center()])
+
+    def _others(self, recurse: bool = True) -> list[Mobject]:
+        return [mob for mob in self.get_family(recurse) if not isinstance(mob, VMobject)]
+
     # Colors
     def init_colors(self):
         self.set_stroke(
@@ -165,7 +177,7 @@ class VMobject(Mobject):
         self.set_rgba_array_by_color(color, opacity, 'fill_rgba', recurse)
         if border_width is not None:
             self.border_width = border_width
-            for mob in self.get_family(recurse):
+            for mob in self._paths(recurse):
                 mob._style_rows()["fill_border_width"] = border_width
         return self
 
@@ -181,7 +193,7 @@ class VMobject(Mobject):
         self.set_rgba_array_by_color(color, opacity, 'stroke_rgba', recurse)
 
         if width is not None:
-            for mob in self.get_family(recurse):
+            for mob in self._paths(recurse):
                 data = mob._style_rows()
                 if isinstance(width, (float, int, np.floating)):
                     data['stroke_width'][:, 0] = width
@@ -191,7 +203,7 @@ class VMobject(Mobject):
                     ).flatten()
 
         if behind is not None:
-            for mob in self.get_family(recurse):
+            for mob in self._paths(recurse):
                 if mob.stroke_behind != behind:
                     mob.stroke_behind = behind
                     # Draw order is checkpoint state, and a flip writes no
@@ -230,7 +242,7 @@ class VMobject(Mobject):
         shading: Tuple[float, float, float] | None = None,
         recurse: bool = True
     ) -> Self:
-        for mob in self.get_family(recurse):
+        for mob in self._paths(recurse):
             if fill_rgba is not None:
                 mob.data['fill_rgba'][:] = resize_with_interpolation(fill_rgba, len(mob.data['fill_rgba']))
             else:
@@ -297,6 +309,8 @@ class VMobject(Mobject):
     ) -> Self:
         self.set_fill(color, opacity=opacity, recurse=recurse)
         self.set_stroke(color, opacity=opacity, recurse=recurse)
+        for mob in self._others(recurse):
+            mob.set_color(color, opacity, recurse=False)
         return self
 
     def set_opacity(
@@ -306,15 +320,17 @@ class VMobject(Mobject):
     ) -> Self:
         self.set_fill(opacity=opacity, recurse=recurse)
         self.set_stroke(opacity=opacity, recurse=recurse)
+        for mob in self._others(recurse):
+            mob.set_opacity(opacity, recurse=False)
         return self
 
     def set_anti_alias_width(self, anti_alias_width: float, recurse: bool = True) -> Self:
-        self.set_uniform(recurse, anti_alias_width=anti_alias_width)
+        for mob in self._paths(recurse):
+            mob.set_uniform(False, anti_alias_width=anti_alias_width)
         return self
 
     def fade(self, darkness: float = 0.5, recurse: bool = True) -> Self:
-        mobs = self.get_family() if recurse else [self]
-        for mob in mobs:
+        for mob in self._paths(recurse):
             factor = 1.0 - darkness
             mob.set_fill(
                 opacity=factor * mob.get_fill_opacity(),
@@ -324,6 +340,8 @@ class VMobject(Mobject):
                 opacity=factor * mob.get_stroke_opacity(),
                 recurse=False,
             )
+        for mob in self._others(recurse):
+            mob.fade(darkness, recurse=False)
         return self
 
     def get_fill_colors(self) -> list[str]:
@@ -399,7 +417,8 @@ class VMobject(Mobject):
         return self.get_stroke_opacity()
 
     def set_flat_stroke(self, flat_stroke: bool = True, recurse: bool = True) -> Self:
-        self.set_uniform(recurse, flat_stroke=float(flat_stroke))
+        for mob in self._paths(recurse):
+            mob.set_uniform(False, flat_stroke=float(flat_stroke))
         return self
 
     def get_flat_stroke(self) -> bool:
@@ -413,7 +432,7 @@ class VMobject(Mobject):
         return self.uniforms["flat_stroke"] == 1.0
 
     def set_joint_type(self, joint_type: str, recurse: bool = True) -> Self:
-        for mob in self.get_family(recurse):
+        for mob in self._paths(recurse):
             mob.uniforms["joint_type"] = self.joint_type_map[joint_type]
             mob.note_changed_state()
         return self
@@ -601,7 +620,7 @@ class VMobject(Mobject):
         tuple_to_subdivisions: Callable,
         recurse: bool = True
     ) -> Self:
-        for vmob in self.get_family(recurse):
+        for vmob in self._paths(recurse):
             if not vmob.has_points():
                 continue
             new_points = [vmob.get_points()[0]]
@@ -722,7 +741,7 @@ class VMobject(Mobject):
         number of points.
         """
         mode = "approx_smooth" if approx else "true_smooth"
-        for submob in self.get_family(recurse):
+        for submob in self._paths(recurse):
             if submob.is_smooth():
                 continue
             submob.change_anchor_mode(mode)
@@ -733,7 +752,7 @@ class VMobject(Mobject):
         return self
 
     def make_jagged(self, recurse=True) -> Self:
-        for submob in self.get_family(recurse):
+        for submob in self._paths(recurse):
             submob.change_anchor_mode("jagged")
         return self
 
@@ -939,12 +958,12 @@ class VMobject(Mobject):
         **kwargs
     ) -> Self:
         super().rotate(angle, axis, about_point, **kwargs)
-        for mob in self.get_family():
+        for mob in self._paths():
             mob.refresh_unit_normal()
         return self
 
     def ensure_positive_orientation(self, recurse=True) -> Self:
-        for mob in self.get_family(recurse):
+        for mob in self._paths(recurse):
             if mob.get_unit_normal()[2] < 0:
                 mob.reverse_points()
         return self
@@ -1003,7 +1022,7 @@ class VMobject(Mobject):
         return self
 
     def insert_n_curves(self, n: int, recurse: bool = True) -> Self:
-        for mob in self.get_family(recurse):
+        for mob in self._paths(recurse):
             if mob.get_num_curves() > 0:
                 new_points = mob.insert_n_curves_to_point_list(n, mob.get_points())
                 mob.set_points(new_points)
@@ -1219,7 +1238,7 @@ class VMobject(Mobject):
         return tri_indices
 
     def refresh_joint_angles(self) -> Self:
-        for mob in self.get_family():
+        for mob in self._paths():
             mob.needs_new_joint_angles = True
         return self
 
@@ -1325,7 +1344,7 @@ class VMobject(Mobject):
     def reverse_points(self, recurse: bool = True) -> Self:
         # This will reset which anchors are
         # considered path ends
-        for mob in dict.fromkeys(self.get_family(recurse)):
+        for mob in dict.fromkeys(self._paths(recurse)):
             if not mob.has_points():
                 continue
             inner_ends = mob.get_subpath_end_indices()[:-1]
@@ -1372,13 +1391,13 @@ class VMobject(Mobject):
             about_point,
             **kwargs
         )
-        for mob in self.get_family():
+        for mob in self._paths():
             mob.get_unit_normal(refresh=True)
         return self
 
     def set_animating_status(self, is_animating: bool, recurse: bool = True):
         super().set_animating_status(is_animating, recurse)
-        for submob in self.get_family(recurse):
+        for submob in self._paths(recurse):
             submob.get_joint_angles(refresh=True)
         return self
 

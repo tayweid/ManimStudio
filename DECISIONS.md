@@ -57,6 +57,14 @@ what they had named as still wrong put right.
   halving. Towards a pole there is no such place, and it stops at the last
   corner with a number, without a spike. `TexturedSurface`, `SurfaceMesh` and
   `uv_to_point` need the grid and say so. A mesh does not get rounder in a zoom.
+- **Two kinds of shape swap by size.** A path, a solid, a picture and a cloud of
+  dots have different columns, and nothing in between. Each is a group during
+  the play, of itself and the other, one of which shrinks as the other grows.
+  They do not fade: a solid that is half transparent hides what is behind it. A
+  path that became a ball is a path with a ball in it, so whatever a path does
+  to its family it does to the paths there, and its colour goes to the ball too.
+- **A morph has one kind of joint or the other**, and changes in the middle. The
+  number was blended, and the renderer stopped at a kind 0.5.
 
 ## The watcher looks away while uv works (2026-12-25)
 
@@ -138,11 +146,8 @@ Found while the four below were fixed. They were there before.
   - A solid that is copied to make up the number is shrunk, where a flat shape
     is transparent. A solid hides what is behind it as soon as it has any
     opacity, and as it faded in it cut a hole there.
-  - A `VGroup` can hold no `Group`. Where it becomes one that holds others it
-    gets `VGroup`s of their members.
-  - What cannot become another on its own cannot as a member. A picture and a
-    path share no column but their points, and the scene still stops.
-    `FadeTransform` is for those.
+  - A `VGroup` can be given no `Group`. Where it becomes one that holds groups
+    of paths it gets `VGroup`s of their members.
   - `become` aligns with a copy of what it is given. Aligning adds members to
     both, and takes a shape apart that meets a group. Where the two have the same
     members nothing is added, so nothing is copied: a label that is drawn again
