@@ -778,7 +778,9 @@ class TheCourse(unittest.TestCase):
                                       ("0", "phase_a", unittest.SkipTest)):
             pin = SimpleNamespace(frames=entry["frames"] | {label: digests | {moved: "another"}})
             with self.subTest(macos=macos, moved=moved):
-                with (patch.dict(os.environ, {RECORD_ENV: "0"}), patch.object(platform, "mac_ver", return_value=(macos,)),
+                # Not in GitHub's report: nothing has moved.
+                with (patch.dict(os.environ, {RECORD_ENV: "0", "GITHUB_ACTIONS": ""}),
+                      patch.object(platform, "mac_ver", return_value=(macos,)),
                       self.assertRaises(Exception) as caught):
                     golden.check(unittest.TestCase(), "EpisodeB3", pin, input=entry["input"])
                 self.assertIs(type(caught.exception), outcome)
