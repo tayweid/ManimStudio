@@ -197,6 +197,63 @@ class OrientationSurvivesNavigation(PausepointSceneTest):
         self.assertEqual(self.angles(), (55.0, -8.0, 20.0))
 
 
+class AmbientRotation(PausepointSceneTest):
+    """``begin_ambient_camera_rotation`` turns the camera by its rate a second,
+    as in ManimCE. It turned by that much in every frame, which at 30 frames a
+    second is 30 times as far, and in a skipped play by twice the rate whatever
+    time that took."""
+
+    scene_source = textwrap.dedent('''\
+        from manimcanvas import *
+
+        class Turning(ThreeDScene):
+            def construct(self):
+                self.set_camera_orientation(phi=60 * DEGREES, theta=0)
+                self.pause("still")
+                self.begin_ambient_camera_rotation(rate=0.1)
+                self.begin_ambient_camera_rotation(rate=-0.05, about="phi")
+                self.wait(2)
+                self.pause("turning")
+                self.stop_ambient_camera_rotation(about="phi")
+                self.wait(1)
+                self.pause("less")
+                self.stop_ambient_camera_rotation()
+                self.wait(1)
+                self.pause("stopped")
+    ''')
+    scene_name = "Turning"
+
+    def turned(self):
+        frame = self.scene.camera.frame
+        return round(frame.get_theta(), 4), round(frame.get_phi() - 60 * DEGREES, 4)
+
+    STOPS = {"still": (0, 0), "turning": (0.2, -0.1), "less": (0.3, -0.1), "stopped": (0.3, -0.1)}
+
+    def test_it_turns_by_the_second(self):
+        for played in (True, False):
+            for fps in (10, 25):
+                with self.subTest(played=played, fps=fps):
+                    self.tearDown()
+                    self.setUp()
+                    self.scene.camera.fps = fps
+                    for stop, angles in self.STOPS.items():
+                        self.play_visibly() if played else self.scene.advance_to_next_pausepoint()
+                        self.assertEqual(self.at(), stop)
+                        np.testing.assert_allclose(self.turned(), angles, atol=1e-3)
+
+    def test_a_checkpoint_keeps_whether_it_turns(self):
+        for _ in self.STOPS:
+            self.scene.advance_to_next_pausepoint()
+        for stop in ("less", "turning", "still"):
+            self.scene._reverse_to_previous_pausepoint()
+            self.assertEqual(self.at(), stop)
+            before = self.turned()
+            self.scene.update_frame(0.5)   # at rest there
+            theta, phi = np.subtract(self.turned(), before)
+            self.assertAlmostEqual(theta, 0 if stop == "still" else 0.05, places=3)
+            self.assertAlmostEqual(phi, -0.025 if stop == "turning" else 0, places=3)
+
+
 class FrameVariableStaysLive(PausepointSceneTest):
     scene_source = ZOOM_SCENE
     scene_name = 'ZoomScene'

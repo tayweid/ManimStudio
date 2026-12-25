@@ -99,6 +99,10 @@ interfaces may still change before the first public release.
 - In a 3D play between groups of different sizes the extra solids grow out of
   the others, or shrink into them. They faded, and cut a hole in whatever was
   behind them.
+- `begin_ambient_camera_rotation(rate)` turns the camera by `rate` a second, as
+  in ManimCE. It turned by that much in every frame. **A scene that uses it turns
+  about 30 times more slowly now.** A checkpoint keeps whether the camera turns,
+  more than one angle can change at a time, and one of them can be stopped.
 - A `Transform` of a group blends each member's lighting. A member kept the
   lighting it had if the group's own did not change.
 - `Wait(2)` works in a `play` and between the animations of a `Succession`.

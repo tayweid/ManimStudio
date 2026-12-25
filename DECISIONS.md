@@ -21,6 +21,11 @@ what they had named as still wrong put right.
   got the time of both turns. At most as many steps as the play has frames.
   A `Succession` passes the time of a step to the animation whose turn it is
   after that step. The one before it got it, and was a frame ahead.
+- **The ambient camera rotation is by the second**, as in ManimCE. By the frame,
+  a rate of 0.1 was half a turn a second at 30 frames, and another speed at 60,
+  and a play that was skipped turned it by 0.2 however long it was. The four
+  scenes of the course that use it (`Part_B/Bx_Market_Animation`) ask for 0.08, 0.1
+  and 1, which are rates by the second, and are not shown to anyone yet.
 
 ## The watcher looks away while uv works (2026-12-25)
 

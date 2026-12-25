@@ -1197,6 +1197,8 @@ class SceneState():
             self.camera_frame_state = scene.camera.frame.get_checkpoint_state()
         else:
             self.camera_frame_state = None
+        # So is whether a ThreeDScene turns it by itself
+        self.ambient_rotation = getattr(scene, "ambient_rotation", None)
 
     def __eq__(self, state: SceneState):
         return all((
@@ -1238,6 +1240,8 @@ class SceneState():
         # Restore camera frame state
         if self.camera_frame_state is not None and hasattr(scene, 'camera') and hasattr(scene.camera, 'frame'):
             scene.camera.frame.set_checkpoint_state(self.camera_frame_state)
+        if self.ambient_rotation is not None:
+            scene.ambient_rotation = self.ambient_rotation
 
 
 class EndScene(Exception):
@@ -1249,6 +1253,9 @@ class ThreeDScene(Scene):
     default_frame_orientation = (-30, 70)
     always_depth_test = True
     drag_to_orbit = True
+    # The angles that change by themselves, and by how much a second. Replaced
+    # as a whole, never written to: a checkpoint keeps it.
+    ambient_rotation: dict[str, float] = {}
 
     def add(self, *mobjects: Mobject, set_depth_test: bool = True, perp_stroke: bool = True):
         for mob in mobjects:
@@ -1306,31 +1313,20 @@ class ThreeDScene(Scene):
             self.frame.move_to(frame_center)
     
     def begin_ambient_camera_rotation(self, rate: float = 0.02, about: str = "theta"):
-        """Begin ambient rotation of the camera."""
-        # Store the rotation state
-        self.ambient_rotation_rate = rate
-        self.ambient_rotation_about = about
-        self.ambient_rotation_active = True
-        
-    def stop_ambient_camera_rotation(self):
-        """Stop ambient rotation of the camera."""
-        self.ambient_rotation_active = False
-    
+        """Turn the camera by ``rate`` radians a second about "theta", "phi" or
+        "gamma" until it is told to stop."""
+        self.ambient_rotation = {**self.ambient_rotation, about: rate}
+
+    def stop_ambient_camera_rotation(self, about: str | None = None):
+        """Stop the turn about one of them, or all of it."""
+        self.ambient_rotation = {
+            angle: rate for angle, rate in self.ambient_rotation.items() if about not in (None, angle)}
+
     def update_mobjects(self, dt: float) -> None:
-        """Update mobjects and handle ambient camera rotation."""
         super().update_mobjects(dt)
-        
-        # Handle ambient camera rotation if active
-        if hasattr(self, 'ambient_rotation_active') and self.ambient_rotation_active:
-            if self.ambient_rotation_about == "theta":
-                new_theta = self.frame.get_theta() + self.ambient_rotation_rate
-                self.frame.set_theta(new_theta)
-            elif self.ambient_rotation_about == "phi":
-                new_phi = self.frame.get_phi() + self.ambient_rotation_rate
-                self.frame.set_phi(new_phi)
-            elif self.ambient_rotation_about == "gamma":
-                new_gamma = self.frame.get_gamma() + self.ambient_rotation_rate
-                self.frame.set_gamma(new_gamma)
+        if dt:
+            for about, rate in self.ambient_rotation.items():
+                getattr(self.frame, f"increment_{about}")(rate * dt)
 
 
 """Utility functions for scene checkpoint management."""
