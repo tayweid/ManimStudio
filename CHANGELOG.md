@@ -100,8 +100,7 @@ interfaces may still change before the first public release.
 - A 3D surface keeps its colour where it closes up to a point: the tip of a
   `Cone`, the middle of a `Disk3D`, the pole of a bowl in polar coordinates,
   textured ones included. It was white there, and the lines a `SurfaceMesh`
-  runs to the point were thin or missing. A dome whose `np.sqrt` ends at its
-  rim draws; it stopped the scene.
+  runs to the point were thin or missing.
 - `ShowCreation` of a 3D surface lights its growing edge as the rest of it. A
   pale band went along with the edge.
 - A 3D surface that is stretched is lit by the shape it takes: by `stretch`,
@@ -111,6 +110,8 @@ interfaces may still change before the first public release.
   shade were in the wrong places, and a sphere pressed flat had a white spot.
 - `Circle3D`, 3D `Text` and other flat 3D shapes are lit evenly, as a `Disk3D`
   is. One side was darker than the other.
+- A surface whose function goes no further than its range draws, as a dome
+  that is a square root up to its rim. It stopped the scene.
 - A change made to a shape in the middle of its play, a colour set by an
   updater say, lasts. It showed for one frame.
 - `Write` finishes its last letter. For 2, 9 or 18 letters, among others, the

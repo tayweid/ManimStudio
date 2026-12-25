@@ -7,6 +7,7 @@ import math
 import os
 import tempfile
 import unittest
+import warnings
 from unittest.mock import patch
 
 import numpy as np
@@ -121,7 +122,6 @@ def bowl(**kwargs):
     return around(lambda r: (r, r * r), **kwargs)
 
 
-@np.errstate(invalid="ignore")
 def sphere_by_height():
     """A step past either pole is the square root of a negative number."""
     return around(lambda z: (np.sqrt(1 - z * z), z), start=-1)
@@ -139,6 +139,9 @@ CLOSED_UP = {
                                       Sphere(resolution=(3, 3)).uv_func),
     "both poles, a step past them no number": (
         sphere_by_height, lambda z, t: (-np.sqrt(1 - z * z) * np.cos(t), -np.sqrt(1 - z * z) * np.sin(t), -z)),
+    "the pole of a dome, a step past its rim an error": (
+        lambda: around(lambda r: (r, math.sqrt(1 - r * r))),
+        lambda r, t: (r * np.cos(t), r * np.sin(t), np.sqrt(1 - r * r))),
 }
 
 
@@ -183,6 +186,22 @@ class EveryRowHasANormal(unittest.TestCase):
                 true = np.array([true_normal(u, v) for u in np.linspace(*surface.u_range, nu)
                                  for v in np.linspace(*surface.v_range, nv)], dtype=float)
                 self.assertLess(degrees_off(surface.get_grid_unit_normals(), true), 5)
+
+    def test_a_function_need_not_go_on_past_its_range(self):
+        def bounded(u, v):
+            if u > 1 or v > 1:
+                raise IndexError("no such place")
+            return [u, v, u * v]
+
+        np.testing.assert_allclose(ParametricSurface(bounded, resolution=(5, 5)).get_grid_unit_normals(),
+                                   ParametricSurface(lambda u, v: [u, v, u * v], resolution=(5, 5)).get_grid_unit_normals(),
+                                   atol=.01)
+        with warnings.catch_warnings(record=True) as shown:
+            warnings.simplefilter("always")
+            sphere_by_height()   # whose steps are the only roots to have no value
+        self.assertEqual(shown, [])
+        with self.assertRaises(ZeroDivisionError):   # within the range the error is the scene's own
+            ParametricSurface(lambda u, v: [u, v, 1 / float(u - .5)], resolution=(5, 5))
 
 
 SHEAR = np.array([[1, 1, 0], [0, 1, .5], [0, 0, 1]])

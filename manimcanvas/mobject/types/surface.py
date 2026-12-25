@@ -112,14 +112,23 @@ class Surface(Mobject):
 
     def _sample(self, uv: np.ndarray) -> tuple[Vect3Array, Vect3Array]:
         """The points at the ``(n, 2)`` parameters ``uv``, and at each the
-        cross product of a small step along u and one along v."""
-        points, du_points, dv_points = [
-            np.apply_along_axis(
-                lambda p: self.uv_func(*p), 1, uv + step
-            ).reshape((len(uv), self.dim))
-            for step in self.epsilon * np.array([(0, 0), (1, 0), (0, 1)])
-        ]
-        return points, cross(du_points - points, dv_points - points)
+        cross product of a small step along u and one along v. A step from the
+        end of a range leaves it, where the function need not go on: the
+        product is then no number."""
+        def beyond(u, v):
+            try:
+                return self.uv_func(u, v)
+            except Exception:
+                return np.full(self.dim, np.nan)
+
+        def points_at(function, uv):
+            return np.array([function(u, v) for u, v in uv], dtype=float).reshape(-1, self.dim)
+
+        points = points_at(self.uv_func, uv)
+        with np.errstate(all="ignore"):
+            along_u, along_v = (
+                points_at(beyond, uv + step) - points for step in self.epsilon * np.identity(2))
+            return points, cross(along_u, along_v)
 
     @Mobject.affects_data
     def init_points(self):
