@@ -1307,6 +1307,20 @@ class VMobject(Mobject):
         assert len(points) % 2 == 0
         return super().append_points(points)
 
+    def match_points(self, vmobject: Mobject) -> Self:
+        if not isinstance(vmobject, VMobject):
+            return self.set_points(vmobject.get_points())
+        super().match_points(vmobject)
+        # The same points have the same corners, contours and normal. Taken
+        # over as far as they are known, and not dropped: a Wiggle does this
+        # every frame.
+        for key in ("joint_angle", "base_normal"):
+            self.data[key] = vmobject.data[key]
+        self.subpath_end_indices = vmobject.subpath_end_indices
+        self.needs_new_joint_angles = vmobject.needs_new_joint_angles
+        self.needs_new_unit_normal = vmobject.needs_new_unit_normal
+        return self
+
     def reverse_points(self, recurse: bool = True) -> Self:
         # This will reset which anchors are
         # considered path ends

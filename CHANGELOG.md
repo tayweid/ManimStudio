@@ -74,7 +74,8 @@ interfaces may still change before the first public release.
   and stayed as near to the viewer as it was; `Swap` and `CyclicReplace` too.
 - A shape morphed into another with as many points has the other's corners.
   Where the two have outlines of different lengths, a corner of each was left
-  open or cut.
+  open or cut. A shape that takes another's points by `match_points` has its
+  corners too.
 - `Rotate` turns a shape at its own size. Half way through a quarter turn it
   had shrunk to 0.7, half way through a half turn to a point, and a whole turn
   did not move. With a `lag_ratio` the members turn one after the other, in

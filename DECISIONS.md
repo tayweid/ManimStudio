@@ -53,11 +53,15 @@ Found while the four below were fixed. They were there before.
 - **An animation is told how much of its time has passed, and never more than all
   of it.** In a longer play it was, and what has no end of its own went on. CE's
   rate functions stop at 1, and these do not.
+- **`match_points` takes over what the other path has worked out**: its corners,
+  its contour ends and its normal, as far as it has them. Forgetting them, as
+  `set_points` does, is as right, and a `Wiggle` calls it for every letter in
+  every frame: for 105 letters 31.5 ms before, 33.2 now, and 40.4 if forgotten.
 
 The course draws as before. Its one `Succession` (C2's) was drawn with the old
 code and the new: 16 frames of that play, and a picture after each of the 99
-plays from there on, with no pixel different. Nothing in it calls `Rotate` or
-`Rotating`.
+plays from there on, with no pixel different. Nothing in it calls `Rotate`,
+`Rotating` or `match_points`.
 
 ## The pinned episodes are the course's at one commit (2026-12-25)
 

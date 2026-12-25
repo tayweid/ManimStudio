@@ -13,15 +13,16 @@ import numpy as np
 
 from manimcanvas.animation.creation import ShowCreation
 from manimcanvas.animation.growing import GrowFromCenter
-from manimcanvas.animation.indication import ShowPassingFlash
+from manimcanvas.animation.indication import ShowPassingFlash, WiggleOutThenIn
 from manimcanvas.animation.rotation import Rotating
 from manimcanvas.animation.transform import Transform
 from manimcanvas.compatibility import Uncreate
 from manimcanvas.constants import DL, DOWN, LEFT, PI, RIGHT, UP
 from manimcanvas.mobject.functions import ParametricCurve
-from manimcanvas.mobject.geometry import Circle, Dot, Square
+from manimcanvas.mobject.geometry import Circle, Dot, Line, Square
 from manimcanvas.mobject.mobject import Group, Mobject
 from manimcanvas.mobject.numbers import DecimalNumber
+from manimcanvas.mobject.three_dimensions import Sphere
 from manimcanvas.mobject.types.dot_cloud import DotCloud
 from manimcanvas.mobject.types.vectorized_mobject import VGroup, VMobject
 from manimcanvas.utils.iterables import resize_array
@@ -529,6 +530,55 @@ class ContourEnds(unittest.TestCase):
                         morph.finish()
                         np.testing.assert_array_equal(path.get_subpath_end_indices(), expected.get_subpath_end_indices())
                         np.testing.assert_allclose(path.get_joint_angles(), expected.get_joint_angles(), atol=1e-6)
+
+
+class PointsOfAnother(unittest.TestCase):
+    """match_points copied the points and told the path nothing: one that had
+    been drawn kept its own corners, contour ends and normal under them."""
+
+    SHAPES = {
+        "a square": Square,
+        "a circle": lambda: Circle().scale(2),
+        "two contours": lambda: ContourEnds.shapes()[0],
+        "turned over": lambda: Square().rotate(PI, UP),
+        "a line": lambda: Line(LEFT, RIGHT),
+    }
+
+    @staticmethod
+    def read(path):
+        return (path.get_joint_angles().copy(), path.get_subpath_end_indices(), path.get_unit_normal().copy(),
+                path.get_bounding_box().copy())
+
+    def test_a_path_has_what_its_new_points_say(self):
+        for name, make in self.SHAPES.items():
+            for other, make_other in self.SHAPES.items():
+                for source_read in (True, False):
+                    with self.subTest(f"{name} given the points of {other}", source_read=source_read):
+                        path, source = make(), make_other()
+                        for shape in (path, source) if source_read else (path,):
+                            self.read(shape)
+                        path.match_points(source)
+                        for got, expected in zip(self.read(path), self.read(VMobject().set_points(source.get_points()))):
+                            np.testing.assert_allclose(got, expected, atol=1e-6)
+
+    def test_what_is_no_path_gives_its_points_alone(self):
+        for source in (DotCloud(np.random.RandomState(1).rand(5, 3)), Sphere(resolution=(5, 5)), Group()):
+            with self.subTest(type(source).__name__):
+                path = Square()
+                self.read(path)
+                path.match_points(source)
+                np.testing.assert_array_equal(path.get_points(), source.get_points())
+                self.assertEqual(len(path.get_joint_angles()), len(source.get_points()))
+
+    def test_a_play_that_does_it_each_frame_works_nothing_out_again(self):
+        path = ContourEnds.shapes()[0]
+        wiggle = WiggleOutThenIn(path)
+        wiggle.begin()
+        with patch.object(VMobject, "get_subpath_end_indices_from_points") as worked_out:
+            for alpha in (0.2, 0.5, 0.8):
+                wiggle.interpolate(alpha)
+                path.get_joint_angles()
+        worked_out.assert_not_called()
 
 
 class ShapesHeldTwice(unittest.TestCase):
