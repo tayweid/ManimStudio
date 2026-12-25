@@ -210,7 +210,8 @@ class Scene(CheckpointMixin, InteractionMixin, PresentationMixin):
         # Display navigation may move current_animation_index behind it.
         self.frontier_index = -1
         self._processing_key = False  # Flag to prevent re-entry during key processing
-        self._source_units_cache = None  # ((path, mtime), units) for the parsed scene file
+        self._file_version = None  # (mtime, text) of the scene file the checkpoints are made from
+        self._source_units_cache = None  # (_file_version, units) for the parsed scene file
         self._live_namespace = {}  # Variable name -> live (on-screen) object, for click-to-inspect
 
         # Run modes (set by __main__)
@@ -235,7 +236,6 @@ class Scene(CheckpointMixin, InteractionMixin, PresentationMixin):
         self._file_watcher = None
         self._file_changed_flag = False  # Thread-safe flag for file changes
         self._load_error = None  # why the last reload failed, for the viewer (checkpoints._reload_module)
-        self._pending_change_info = None
         self._replaying_edit = False  # the watcher's replay is running (checkpoints._handle_file_change)
         self.auto_reload_enabled = True  # Can be disabled if needed
 
@@ -371,13 +371,9 @@ class Scene(CheckpointMixin, InteractionMixin, PresentationMixin):
         #     "Press `command + q` or `esc` to quit"
         # )
         
-        # Setup file watcher if enabled. It starts from the version of the
-        # file that checkpoint 0 was made from (load_scene_module), not the
-        # one on disk by now: a save made while the scene was starting is
-        # its first change.
+        # Setup file watcher if enabled
         if self.auto_reload_enabled:
-            namespace = self.animation_checkpoints[0]['namespace']
-            self._setup_file_watcher(namespace.get('__file_version__'))
+            self._setup_file_watcher()
         
         self.skip_animations = False
         while not self.is_window_closing():

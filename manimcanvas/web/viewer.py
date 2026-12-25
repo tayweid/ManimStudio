@@ -654,9 +654,10 @@ class WebViewer:
         if kind == "present":
             # Toggle present mode on the running scene: ON pre-runs every
             # unit (validating the whole scene, building every checkpoint),
-            # rewinds to the start, and stops the file watcher — nothing
-            # re-parses mid-presentation. OFF re-arms the watcher and stays
-            # parked where it is.
+            # rewinds to the start, and stops the file watcher — a save
+            # made mid-presentation does not touch it. OFF stays parked
+            # where it is and re-arms the watcher, whose first report is
+            # such a save: it is then handled as any other.
             if getattr(scene, "_processing_key", False):
                 return
             scene._processing_key = True
@@ -1233,7 +1234,7 @@ class WebViewer:
         what ``many`` warns about: the chip stands for an unknown number
         of pausepoints rather than exactly one."""
         scene = self.scene
-        units = scene._get_source_units()  # cached by (path, mtime)
+        units = scene._get_source_units()  # cached by the scene's version of the file
         if not units:
             return []
         pause_mode = scene._pause_anchored()

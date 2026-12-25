@@ -86,6 +86,7 @@ class SimpleFileWatcher:
         self.check_interval = check_interval
         self._stop_event = threading.Event()
         self._thread = None
+        self._lock = threading.Lock()  # one poll at a time, whoever asks
         # The version the first poll compares with: the caller's, or the
         # file as it is now. (It was once whatever that poll found, so a
         # save made just before it was never seen.) A file that is not
@@ -106,6 +107,13 @@ class SimpleFileWatcher:
         """Main watching loop."""
         logger.debug(f"[FileWatcher] Starting watch loop for {self.filepath}")
         while not self._stop_event.is_set():
+            self.poll()
+            self._stop_event.wait(self.check_interval)
+
+    def poll(self):
+        """Look at the file once, and report it if its text is not the one
+        last seen."""
+        with self._lock:
             try:
                 current_mtime = self.filepath.stat().st_mtime
                 
@@ -149,14 +157,12 @@ class SimpleFileWatcher:
                     
             except Exception as e:
                 logger.error(f"[FileWatcher] Error in file watcher: {e}", exc_info=True)
-            
-            self._stop_event.wait(self.check_interval)
     
     def sync(self):
         """Take the file as it is now for the last version seen: a write
         the engine made itself (a header line, environment.py) is not an
         edit to reload for. A poll already under way may still report it;
-        that costs one reload of code that loads, nothing more."""
+        that costs a look at a file the scene has already taken in."""
         try:
             self._last_mtime, self._last_content = file_version(self.filepath)
         except (OSError, UnicodeError):
@@ -193,6 +199,11 @@ class FileWatcher:
         self.watcher = SimpleFileWatcher(str(self.filepath), callback, self.check_interval, version)
         self.watcher.start()
     
+    def poll(self):
+        """Look at the file now, not up to a second from now."""
+        if self.watcher:
+            self.watcher.poll()
+
     def sync(self):
         """The file as it is now is the version last seen (an own write)."""
         if self.watcher:

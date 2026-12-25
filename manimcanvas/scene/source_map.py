@@ -42,6 +42,7 @@ import io
 import re
 import tokenize
 from dataclasses import dataclass
+from itertools import zip_longest
 
 from manimcanvas.scene.function_scene import VERBS
 
@@ -383,6 +384,31 @@ def first_changed_unit(old: list[AnimationUnit], new: list[AnimationUnit]) -> in
     if len(old) != len(new):
         return min(len(old), len(new))
     return None
+
+
+def outside_body(source: str, units: list[AnimationUnit]) -> tuple[list[str], list[str]]:
+    """The lines above a class or function scene's body and the lines below
+    it. No unit runs them: only loading the file again brings a change to
+    them in."""
+    lines = source.splitlines()
+    return lines[:units[0].start_line - 1], lines[units[-1].end_line:]
+
+
+def first_edited_unit(old_source: str, old: list[AnimationUnit],
+                      new_source: str, new: list[AnimationUnit]) -> int | None:
+    """The index of the first unit an edit inside the body reaches, or None
+    when no line changed.
+
+    By line, comments included, where a flat file's units are compared by
+    their code (first_changed_unit). The unit is looked for in both
+    versions: a line taken off the end of a loop was in the old one only.
+    """
+    lines = zip_longest(old_source.splitlines(), new_source.splitlines())
+    line = next((n for n, (a, b) in enumerate(lines, 1) if a != b), None)
+    if line is None:
+        return None
+    return min(next((u.index for u in units if u.end_line >= line), len(units))
+               for units in (old, new))
 
 
 def _is_pause_call(node: ast.AST, receivers: frozenset = SCENE_RECEIVERS) -> bool:

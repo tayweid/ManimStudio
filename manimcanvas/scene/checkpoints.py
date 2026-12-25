@@ -27,10 +27,13 @@ from manimcanvas.mobject.mobject import copy_mode
 from manimcanvas.performance import performance
 from manimcanvas.scene import function_scene
 from manimcanvas.scene.file_watcher import FileWatcher
+from manimcanvas.scene.file_watcher import file_version
 from manimcanvas.scene.source_map import SourceMapError
 from manimcanvas.scene.source_map import build_units
 from manimcanvas.scene.source_map import first_changed_unit
+from manimcanvas.scene.source_map import first_edited_unit
 from manimcanvas.scene.source_map import next_stop_unit
+from manimcanvas.scene.source_map import outside_body
 from manimcanvas.scene.source_map import pause_anchored
 from manimcanvas.scene.source_map import unit_for_line
 
@@ -118,6 +121,9 @@ class CheckpointMixin:
                     break
                 frame = frame.f_back
 
+        # The version of the file the scene is made from (load_scene_module)
+        self._file_version = namespace.get('__file_version__')
+
         # Marks every scene-namespace dict, through every dict.copy() and
         # deepcopy that follows: _rebind_functions tells "a function written
         # in a unit" from "a function from some module" by this key, not by
@@ -168,25 +174,25 @@ class CheckpointMixin:
         performance.sample_process("checkpoint_saved", checkpoint=0)
 
 
-    def _setup_file_watcher(self, version: tuple[float, str] | None = None) -> None:
-        """Setup the file watcher for auto-reload functionality. It reports
-        what was saved since `version` (file_watcher.file_version) or,
-        without one, what is saved from now on."""
+    def _setup_file_watcher(self) -> None:
+        """Setup the file watcher for auto-reload functionality. It starts
+        from the version the scene has, so a save made while it was off
+        (the scene still starting, or presenting) is its first report."""
         if hasattr(self, '_scene_filepath') and self._scene_filepath:
             # log.info(f"Setting up file watcher for: {self._scene_filepath}")
             self._file_watcher = FileWatcher(self._scene_filepath)
-            self._file_watcher.start(self._on_file_changed, version)
+            self._file_watcher.start(self._on_file_changed, self._file_version)
         else:
             log.warning("No scene filepath available, file watching disabled")
     
     def _on_file_changed(self, change_info: dict) -> None:
         """Callback when file changes are detected.
 
-        Runs on the watcher thread: store the payload before raising the
-        flag, since the main loop clears the flag and reads the payload.
+        Runs on the watcher thread, and says only that there was a save:
+        what it changed, for this scene, is for the main loop to find
+        (_apply_file_change).
         """
         log.info(f"File change detected: Line {change_info['earliest_changed_line']}")
-        self._pending_change_info = change_info
         self._file_changed_flag = True
 
     def _handle_file_change(self) -> None:
@@ -218,79 +224,54 @@ class CheckpointMixin:
             self._replaying_edit = False
 
     def _apply_file_change(self) -> None:
-        change_info = self._pending_change_info
-        if change_info is None:
-            return
-        self._pending_change_info = None
-        earliest_change = change_info['earliest_changed_line']
-        log.info(f"Handling file change at line {earliest_change}")
+        """Bring the scene from the version of its file that it has
+        (`_file_version`) to the one on disk.
 
-        previous_mode = getattr(self, '_pause_anchored_mode', None)
-        # The units the checkpoints were made from. Not the cache's: the
-        # viewer maps the source between a save and the watcher's poll, so
-        # by now the cache may already hold the new file's.
-        previous_units = getattr(self, '_anchored_units', None)
-        self._source_units_cache = None
-        units = self._get_source_units()
-        if units is None:
+        The difference is taken between those two, not between the last
+        two saves. The watcher may see two before the scene handles
+        either, a save may not parse or not load, and one made while
+        presenting waits for the presentation to end; what it changed is
+        then still in the difference when the next one is handled, since
+        the scene's version moves on only with a save it has taken in.
+        """
+        if not getattr(self, '_scene_filepath', None):
+            return
+        old_units = self._get_source_units()
+        old_mode = self._pause_anchored()
+        try:
+            saved = file_version(self._scene_filepath)
+            units = build_units(saved[1], self.__class__.__name__)
+        except (OSError, UnicodeError, SyntaxError, SourceMapError) as e:
+            log.warning(f"Could not map scene source: {e}")
             print("Scene file has errors; fix them and save again")
             return
 
-        if getattr(self, '_flat_scene', False) and previous_units is not None:
-            self._apply_flat_file_change(previous_units, units)
-            return
-
-        if previous_mode is not None and self._pause_anchored_mode != previous_mode:
+        if getattr(self, '_flat_scene', False):
+            # The whole file is the scene's body (docs/flat_cells_plan.md,
+            # E4), and what changed is read from the units' code, not from
+            # the lines: a cell's mark (its title, its run number), a
+            # comment and the output an editor stores under a cell are not
+            # code, and a save that moved only those replays nothing.
+            affected = first_changed_unit(old_units or [], units)
+        elif pause_anchored(saved[1]) != old_mode:
             # The first pause was added or the last one removed: every
             # stored unit index belongs to the other anchoring regime,
             # so surgical re-anchoring has nothing valid to keep.
             print("Pause anchoring changed: rebuilding scene")
             self._restart_from_source()
             return
-
-        if not (units and units[0].start_line <= earliest_change <= units[-1].end_line):
+        elif not (old_units and units) or (
+                outside_body(self._file_version[1], old_units)
+                != outside_body(saved[1], units)):
             print("Change outside the scene's body: rebuilding scene")
             self._restart_from_source()
             return
+        else:
+            affected = first_edited_unit(
+                self._file_version[1], old_units, saved[1], units)
 
-        # First unit whose code reaches the edit; everything before it
-        # is untouched source
-        affected = next(u for u in units if u.end_line >= earliest_change)
-
-        # Keep only checkpoints created by units before the affected one
-        safe_idx = 0
-        for checkpoint in self.animation_checkpoints[1:]:
-            unit_index = checkpoint.get('unit_index')
-            if unit_index is not None and unit_index < affected.index:
-                safe_idx = checkpoint['index']
-            else:
-                break
-        self.animation_checkpoints = self.animation_checkpoints[:safe_idx + 1]
-        self.frontier_index = safe_idx
-
-        if self.current_animation_index != safe_idx:
-            # State and namespace together: a state-only thaw leaves every
-            # copied updater closed over the frozen original (see
-            # _rebind_functions), so the first update_frame after it wrote
-            # an always_redraw into read-only checkpoint memory and the
-            # edit handler died with the safe checkpoint still on screen.
-            self._restore_checkpoint_for_display(safe_idx)
-            self.update_frame(dt=0, force_draw=True)
-        log.info(f"Replaying from checkpoint {safe_idx} to unit {affected.index}")
-
-        self._replay_to_unit(affected.index)
-
-    def _apply_flat_file_change(self, previous_units, units) -> None:
-        """A save of a flat scene file (docs/flat_cells_plan.md, E4).
-
-        The whole file is the scene's body, so there is no edit outside
-        it, and what changed is read from the units' code, not from the
-        lines: a cell's mark (its title, its run number), a comment and
-        the output an editor stores under a cell are not code, and a save
-        that moved only those replays nothing.
-        """
-        affected = first_changed_unit(previous_units, units)
-        self._anchored_units = units
+        self._file_version = saved
+        self._load_error = None
         if affected is None:
             return
         self._truncate_to_unit(affected)
@@ -310,9 +291,14 @@ class CheckpointMixin:
         self.animation_checkpoints = self.animation_checkpoints[:safe_idx + 1]
         self.frontier_index = safe_idx
         if self.current_animation_index != safe_idx:
-            # State and namespace together (see _apply_file_change)
+            # State and namespace together: a state-only thaw leaves every
+            # copied updater closed over the frozen original (see
+            # _rebind_functions), so the first update_frame after it wrote
+            # an always_redraw into read-only checkpoint memory and the
+            # edit handler died with the safe checkpoint still on screen.
             self._restore_checkpoint_for_display(safe_idx)
-            self.update_frame(dt=0, force_draw=True)
+            # (Not in a presentation's silent pre-run, which skips.)
+            self.update_frame(dt=0, force_draw=not self.skip_animations)
 
     def _replay_to_unit(self, target_unit_index: int) -> None:
         """Re-run units up to and including target_unit_index.
@@ -391,8 +377,6 @@ class CheckpointMixin:
         self.current_animation_index = -1
         self.frontier_index = -1
         self._presentation_ready = False
-        self._source_units_cache = None
-        self._anchored_units = None
         self.clear()
         self._create_checkpoint_zero(namespace=vars(module))
         self.update_frame(dt=0, force_draw=True)
@@ -711,7 +695,13 @@ class CheckpointMixin:
                 break
 
     def _get_source_units(self):
-        """Parse the scene file into animation units, cached by mtime.
+        """The scene file as animation units.
+
+        Of the version the scene has (`_file_version`), not the one on
+        disk: a save runs, and shows on the rail, once it has been taken
+        in (_apply_file_change), so every checkpoint is made from that one
+        version, and a save made while presenting does not reach the
+        presentation.
 
         Returns None (with a warning) if the file is missing, unparseable,
         or has no matching construct().
@@ -719,24 +709,20 @@ class CheckpointMixin:
         path = getattr(self, '_scene_filepath', None)
         if not path:
             return None
-        try:
-            mtime = os.path.getmtime(path)
-        except OSError:
-            return None
         cached = self._source_units_cache
-        if cached is not None and cached[0] == (path, mtime):
+        if cached is not None and cached[0] is self._file_version:
             return cached[1]
         try:
-            with open(path) as f:
-                source = f.read()
+            if self._file_version is None:
+                # Not a module of load_scene_module's: the file as it is
+                self._file_version = file_version(path)
+            source = self._file_version[1]
             units = build_units(source, self.__class__.__name__)
             self._pause_anchored_mode = pause_anchored(source)
-        except (OSError, SyntaxError, SourceMapError) as e:
+        except (OSError, UnicodeError, SyntaxError, SourceMapError) as e:
             log.warning(f"Could not map scene source: {e}")
             return None
-        self._source_units_cache = ((path, mtime), units)
-        if getattr(self, '_anchored_units', None) is None:
-            self._anchored_units = units
+        self._source_units_cache = (self._file_version, units)
         return units
 
     def _pause_anchored(self) -> bool:
@@ -892,6 +878,16 @@ class CheckpointMixin:
           jump other than LEFT (whose meaning is that landing) is then
           applied from there, by the viewer.
         """
+        if self._file_watcher is not None:
+            # As if the watcher had just polled: a move made right after a
+            # save plays what was saved, not the version it replaces.
+            self._file_watcher.poll()
+            if self._file_changed_flag:
+                self._file_changed_flag = False
+                self._handle_file_change()
+                # At rest for a frame, or the viewer takes the edit's
+                # replay and this move for one.
+                self.update_frame(dt=0, force_draw=True)
         origin = self.current_animation_index
         history = len(self.animation_checkpoints)
         self._interruptible = True

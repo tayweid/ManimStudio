@@ -13,8 +13,9 @@ class PresentationMixin:
     def _prepare_presentation(self) -> None:
         """Pre-run every animation unit (skipped, so it takes seconds)
         to validate the whole scene and build every checkpoint, then
-        rewind to the start. The file watcher stays off: nothing
-        re-parses mid-presentation.
+        rewind to the start. What is presented is the file as last saved:
+        a save not handled yet is taken in first, and with the file
+        watcher off one made from here on waits for the end.
 
         Silently: the skipped run draws nothing (no preview frames, which
         a skipped play otherwise shows along the way), so starting a
@@ -26,6 +27,8 @@ class PresentationMixin:
         preview, self.preview_while_skipping = self.preview_while_skipping, False
         try:
             with self.temp_skip():
+                self._file_changed_flag = False
+                self._handle_file_change()
                 self._run_all_units()
         finally:
             self.preview_while_skipping = preview

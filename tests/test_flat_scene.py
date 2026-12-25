@@ -13,13 +13,18 @@ import tempfile
 import textwrap
 import time
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from manimcanvas import Scene, ThreeDScene
 from manimcanvas.__main__ import load_scene_module
+from manimcanvas.scene.file_watcher import SimpleFileWatcher
 from manimcanvas.scene.source_map import (
     SourceMapError, build_units, cell_starts, first_changed_unit, flat_scene,
     pause_anchored)
 from manimcanvas.web.library import find_scene_classes
+from manimcanvas.web.viewer import WebViewer
+from tests.test_checkpoint_reload import poll
 from tests.test_function_scene import HeadlessScene
 from tests.test_web_viewer import _ViewerHarness
 
@@ -320,6 +325,19 @@ class TestHeadlessRun(unittest.TestCase):
         self.run.save(marked.replace("Square()", "Square().scale(2)"), 20)
         self.assertEqual(self.scene.current_animation_index, 5)
         self.assertAlmostEqual(self.scene._live_namespace['square'].get_width(), 4.0)
+
+    def test_a_save_while_presenting_is_handled_on_leaving(self):
+        # The watcher is off meanwhile, and starts again from the version
+        # presented: the edit is read against its units, as at any save
+        viewer, toggle = SimpleNamespace(scene=self.scene), {'type': 'present'}
+        with patch.object(SimpleFileWatcher, 'start', poll):
+            WebViewer._handle_event(viewer, toggle)
+            self.run.write(FLAT.replace("shift(UP * step)", "shift(UP * step * 2)"))
+            WebViewer._handle_event(viewer, toggle)
+        self.assertTrue(self.scene._file_changed_flag, "the save was not reported")
+        self.scene._handle_file_change()
+        self.assertEqual(self.scene.current_animation_index, 3)
+        self.assertAlmostEqual(self.scene._live_namespace['circle'].get_center()[1], 1.0)
 
 
 class FlatViewerE2E(_ViewerHarness, unittest.TestCase):

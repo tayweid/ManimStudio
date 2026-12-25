@@ -12,6 +12,7 @@ import tempfile
 import textwrap
 import unittest
 from contextlib import contextmanager
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -20,6 +21,7 @@ from manimcanvas import Square
 from manimcanvas.__main__ import load_scene_module
 from manimcanvas.event_constants import WindowKeys
 from manimcanvas.scene.file_watcher import SimpleFileWatcher
+from manimcanvas.web.viewer import WebViewer
 
 BASE = textwrap.dedent('''\
     from manimcanvas import *
@@ -71,6 +73,9 @@ class _Polls:
 
     def is_set(self):
         return self.left == 0
+
+    def set(self):
+        self.left = 0
 
     def wait(self, timeout=None):
         self.left -= 1
@@ -660,6 +665,181 @@ class TestFileChange(CheckpointSceneTest):
             [bool(cp.get('stop')) for cp in scene.animation_checkpoints],
             [False, False, False, False, True, False],
         )
+
+
+CONSTANT = ("HELPER_SHIFT = 0.5", "HELPER_SHIFT = 2.0")
+BODY = ("        square = Square()\n", "        marker = 123\n        square = Square()\n")
+
+
+class TestEverySaveCounts(CheckpointSceneTest):
+    """The file is compared with the version of it that the scene has, not
+    with the one last polled, so what a save changed is not lost when the
+    save itself is not the one handled."""
+
+    def setUp(self):
+        super().setUp()
+        self.saves = 0
+        # The scene's own watcher, polled by the test and not on a thread.
+        with patch.object(SimpleFileWatcher, 'start'):
+            self.scene._setup_file_watcher()
+
+    def write_save(self, content):
+        """A save not polled yet, a second after the last by the file's
+        own time (as TestFileWatcher.save)."""
+        self.write_scene(content)
+        self.saves += 1
+        os.utime(self.scene_file, (self.saves, self.saves))
+
+    def poll_save(self, content):
+        self.write_save(content)
+        poll(self.scene._file_watcher.watcher)
+
+    def handle(self):
+        """The interact loop's next pass."""
+        self.assertTrue(self.scene._file_changed_flag, "the save was not reported")
+        self.scene._file_changed_flag = False
+        self.scene._handle_file_change()
+
+    def toggle_present(self):
+        """The viewer's Present button. A watcher it starts polls once."""
+        with patch.object(SimpleFileWatcher, 'start', poll):
+            WebViewer._handle_event(SimpleNamespace(scene=self.scene), {'type': 'present'})
+
+    def shift(self, checkpoint=0):
+        return self.scene.animation_checkpoints[checkpoint]['namespace']['HELPER_SHIFT']
+
+    def serials(self):
+        return [cp['serial'] for cp in self.scene.animation_checkpoints]
+
+    def test_two_saves_before_the_scene_handles_either(self):
+        """Both made while a play or an edit's replay is running."""
+        self.run_all()
+        first = BASE.replace(*CONSTANT)
+        self.poll_save(first)
+        self.poll_save(first.replace(*BODY))
+        self.handle()
+        self.assertEqual(self.shift(), 2.0)
+        self.run_all()
+        self.assertEqual(self.scene._live_namespace['marker'], 123)
+
+    def test_a_save_that_does_not_parse_then_one_that_does(self):
+        self.run_all()
+        before = self.serials()
+        first = BASE.replace(*CONSTANT)
+        self.poll_save(first.replace("Square()", "Square("))
+        self.handle()
+        self.assertEqual(self.serials(), before)
+        self.poll_save(first.replace(*BODY))
+        self.handle()
+        self.assertEqual(self.shift(), 2.0)
+
+    def test_a_save_while_presenting_is_handled_on_leaving(self):
+        """The watcher is off meanwhile. What it starts from again is the
+        version presented, not the file as it is by then."""
+        self.toggle_present()
+        self.assertTrue(self.scene._presentation_ready)
+        self.scene.on_key_press(WindowKeys.RIGHT, 0)
+        self.write_save(BASE.replace(*CONSTANT))
+        self.toggle_present()
+        self.handle()
+        self.assertEqual(self.shift(), 2.0)
+        self.assertEqual(self.scene.current_animation_index, 1)
+
+    def test_a_save_while_presenting_does_not_reach_the_presentation(self):
+        scene = self.scene
+        self.toggle_present()
+        presented = self.serials()
+        for save in (BASE.replace("Circle()", "Circle(radius=1 / 0)"),
+                     BASE.replace("Circle()", "Circle(")):
+            self.write_save(save)
+            scene.on_key_press(WindowKeys.RIGHT, 0)
+        self.assertEqual(scene.current_animation_index, 2)
+        self.assertEqual(self.serials(), presented)
+
+    def test_leaving_a_presentation_with_nothing_saved_stays_where_it_is(self):
+        scene = self.scene
+        self.toggle_present()
+        presented = self.serials()
+        scene.on_key_press(WindowKeys.RIGHT, 0)
+        self.toggle_present()
+        self.assertFalse(scene._file_changed_flag)
+        self.assertEqual(scene.current_animation_index, 1)
+        self.assertEqual(self.serials(), presented)
+
+    def test_a_save_just_before_presenting_is_presented(self):
+        """Present stops the watcher, which had yet to report it: it is
+        taken in first, as silently as the rest of the pre-run."""
+        self.run_all()
+        scene = self.scene
+        self.write_save(BASE.replace(*BODY))
+        draws = []
+        scene.update_frame = lambda dt=0, force_draw=False: force_draw and draws.append(
+            scene.current_animation_index)
+        self.toggle_present()
+        self.assertEqual(draws, [0])
+        self.assertEqual(scene.animation_checkpoints[4]['namespace'].get('marker'), 123)
+
+        self.toggle_present()
+        self.write_save(BASE.replace(*CONSTANT))
+        self.toggle_present()
+        self.assertEqual({self.shift(i) for i in range(6)}, {2.0})
+
+    def test_right_plays_a_save_made_just_before_it(self):
+        scene = self.scene
+        scene.run_next_animation()
+        self.write_save(BASE.replace("RIGHT * HELPER_SHIFT", "UP * HELPER_SHIFT"))
+        scene.on_key_press(WindowKeys.RIGHT, 0)
+        # The edited unit replays, as at a poll, and then RIGHT moves on.
+        self.assertEqual(
+            [cp['unit_index'] for cp in scene.animation_checkpoints], [-1, 0, 1, 1, 2])
+        np.testing.assert_allclose(
+            scene.animation_checkpoints[3]['namespace']['circle'].get_center(),
+            [0, 1, 0], atol=1e-6)
+        poll(scene._file_watcher.watcher)
+        self.assertFalse(scene._file_changed_flag)
+
+    def test_a_save_taken_back_leaves_nothing_behind(self):
+        """What plays before a save is handled is the version the scene
+        has: from the save, it would stay when the next one undid it."""
+        scene = self.scene
+        self.write_save(BASE.replace("Circle()", "Circle(radius=2)"))
+        scene.run_next_animation()
+        self.poll_save(BASE.replace(*BODY))
+        self.handle()
+        circle = scene.animation_checkpoints[1]['namespace']['circle']
+        self.assertAlmostEqual(circle.get_width(), 2.0, places=4)
+
+    def test_a_save_that_does_not_load_then_is_taken_back(self):
+        self.run_all()
+        before = self.serials()
+        self.poll_save("raise ValueError('not yet')\n" + BASE)
+        self.handle()
+        self.assertIn('not yet', self.scene._load_error['message'])
+        self.poll_save(BASE)
+        self.handle()
+        self.assertIsNone(self.scene._load_error)
+        self.assertEqual(self.serials(), before)
+
+    def test_an_edit_below_the_body_saved_with_one_in_it(self):
+        below = BASE.replace("HELPER_SHIFT = 0.5\n", "") + "\nHELPER_SHIFT = 0.5\n"
+        self.poll_save(below)
+        self.handle()
+        self.run_all()
+        self.poll_save(below.replace(*CONSTANT).replace(*BODY))
+        self.handle()
+        self.assertEqual(self.shift(), 2.0)
+
+    def test_a_line_taken_off_the_end_of_a_loop(self):
+        """The line was the loop's in the old file only: in the new one it
+        is the next statement's."""
+        play = "            self.play(circle.animate.scale(1.1), run_time=0.05)\n"
+        self.poll_save(BASE.replace(play, play + "            circle.shift(UP)\n"))
+        self.handle()
+        self.run_all()
+        self.poll_save(BASE)
+        self.handle()
+        circle = self.scene.animation_checkpoints[3]['namespace']['circle']
+        self.assertAlmostEqual(circle.get_center()[1], 0)
 
 
 class TestFileWatcher(unittest.TestCase):
