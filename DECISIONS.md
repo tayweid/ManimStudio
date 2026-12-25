@@ -12,6 +12,8 @@ what they had named as still wrong put right.
 
 - **`Rotating` turns in place**, as ManimCE's does and as `Rotate` did already.
   Nothing in the course calls it without a point.
+- **The kind of an `AnimationGroup`'s group is read from what it holds.** It was
+  read from the argument, which a generator has only once.
 
 ## The watcher looks away while uv works (2026-12-25)
 

@@ -690,6 +690,16 @@ class GroupsOfTwoKinds(unittest.TestCase):
                     np.testing.assert_allclose(start.get_bounding_box(), end.get_bounding_box(), atol=1e-6)
 
 
+class AnimationsFromAGenerator(unittest.TestCase):
+    def test_the_group_is_the_kind_that_holds_them(self):
+        # A generator was used up by the time the kind was asked for.
+        for shapes, kind in (((Square(), Dot()), VGroup), ((Square(), DotCloud()), Group)):
+            for given in (lambda: (FadeIn(shape) for shape in shapes), lambda: [FadeIn(shape) for shape in shapes]):
+                group = AnimationGroup(given()).group
+                self.assertIs(type(group), kind)
+                self.assertEqual(group.submobjects, list(shapes))
+
+
 class Waiting(unittest.TestCase):
     """``Wait`` raised wherever it was written. It is a time in which nothing
     moves, played alone or between two animations."""

@@ -112,6 +112,9 @@ interfaces may still change before the first public release.
   The shape drifted away.
 - `Rotating` turns a shape about its own middle unless it is given a point or
   an edge, as `Rotate` does. It went round the middle of the scene.
+- `AnimationGroup` and its like take their animations from a generator whatever
+  it is that they animate. `AnimationGroup(FadeIn(m) for m in pictures)` stopped
+  the scene.
 - A 3D surface can become a shape made of several, as a `Cube` is, or a flat
   3D one, and back: `Transform(Sphere(), Cube())`, `Transform(Circle3D(),
   Sphere())`, 3D `Text`, with `become`, `restore` and `Restore` too. One
