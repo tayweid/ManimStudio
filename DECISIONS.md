@@ -43,6 +43,12 @@ what they had named as still wrong put right.
   whole shape as a frame is prepared, not of each pixel in the shader, which
   would make every surface slower. Between 0 and 1 a solid still hides what is
   drawn after it, as in ManimGL.
+- **A surface bent by a function gets its normals from the shape it takes.** A
+  normal is kept as a point just off the surface, and was sent through the
+  function like the others: a plane given heights had both points in one place,
+  so no normal, and a ball that swells was lit up to 43° off. The function is
+  now asked at the points of the surface, not at a net's control points, which
+  lie beside it. The point off the surface only says which side the normal is on.
 
 ## The watcher looks away while uv works (2026-12-25)
 

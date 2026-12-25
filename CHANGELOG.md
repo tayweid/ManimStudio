@@ -152,6 +152,9 @@ interfaces may still change before the first public release.
   axes by `get_parametric_surface`. A `Cone` is stretched to its height as it
   is built, so one of any height but 1 looks a little different. Its light and
   shade were in the wrong places, and a sphere pressed flat had a white spot.
+- A 3D surface that is bent by a function goes exactly where the function puts
+  it, and is lit by the shape it takes: by `apply_function`,
+  `apply_complex_function` or a `Homotopy`. A plane bent into waves was white.
 - `Circle3D`, 3D `Text` and other flat 3D shapes are lit evenly, as a `Disk3D`
   is. One side was darker than the other.
 - A surface whose function goes no further than its range draws, as a dome

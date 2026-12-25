@@ -330,6 +330,64 @@ class Surface(Mobject):
         coarse.note_changed_data()
         return True
 
+    def _move_points(self, func: Callable[[np.ndarray], np.ndarray], matrix: np.ndarray | None, bends: bool) -> None:
+        if bends and matrix is None and all(np.isfinite(self.data[key]).all() for key in self.pointlike_data_keys):
+            return self._bend(func)
+        normals = self._get_turned_normals(matrix) if matrix is not None else None
+        super()._move_points(func, matrix, bends)
+        if normals is not None:
+            self.data['d_normal_point'] = self.data['point'] + normals
+
+    def _bend(self, func: Callable[[np.ndarray], np.ndarray]) -> None:
+        """Move the surface by a map that need not be linear. It takes the
+        points of a net with it, not the control points, and a normal stays
+        across the surface, on the side that the map puts its end."""
+        nu, nv = self.resolution
+        triangles = self.triangle_indices.reshape(-1, 3)
+
+        def across(points):
+            if self.net:
+                return bezier_net.sample_normals(points.reshape(nu, nv, 3)).reshape(-1, 3)
+            normals, (a, b, c) = np.zeros_like(points), points[triangles].swapaxes(0, 1)
+            np.add.at(normals, triangles, cross(b - a, c - a)[:, np.newaxis])
+            return normals
+
+        points, nudged = (self.data[key].astype(float) for key in self.pointlike_data_keys)
+        if self.net:
+            points, nudged = (bezier_net.evaluate(net.reshape(nu, nv, 3), 2, 2).reshape(-1, 3) for net in (points, nudged))
+        old_side = np.sign(np.sign((across(points) * (nudged - points)).sum(axis=1)).sum()) or 1
+        room = np.spacing(np.float32(np.abs(points).max()))   # what a row can tell apart
+
+        moved = np.array(func(points), dtype=float)
+        with np.errstate(all="ignore"):
+            normals = across(moved)
+            sizes = np.linalg.norm(normals, axis=1)
+            normals[~(sizes > 1e-6 * sizes.max())] = 0
+            normals = normalize_along_axis(normals, 1)
+            try:
+                ends = ((func(nudged) - moved) * normals).sum(axis=1)
+            except Exception:
+                ends = np.zeros(len(points))   # the function need not go on off the surface
+        told = np.abs(ends) > max(0.01 * self.normal_nudge, 4 * room)
+        normals *= np.where(told, np.sign(ends), old_side)[:, np.newaxis]
+        has_one, face = normals.any(axis=1), normals[sizes.argmax()]
+        if not told.any() and has_one.any() and np.abs(normals[has_one] @ face).min() > 1 - 1e-6:
+            normals[:] = _one_way(face)
+        # Where the map folds to a point, as z² does at 0, there is none: the
+        # limit, from the rows round it. What is all in one point keeps its own.
+        while (bare := ~normals.any(axis=1)).any():
+            around = np.zeros_like(normals)
+            np.add.at(around, triangles, normals[triangles].sum(axis=1, keepdims=True))
+            stuck = not around[bare].any()
+            normals[bare] = normalize_along_axis((nudged - points if stuck else around)[bare], 1)
+            if stuck:
+                break
+
+        nudged = moved + self.normal_nudge * normals
+        if self.net:
+            moved, nudged = (bezier_net.interpolating_net(rows.reshape(nu, nv, 3)).reshape(-1, 3) for rows in (moved, nudged))
+        self.data['point'], self.data['d_normal_point'] = moved, nudged
+
     def _get_turned_normals(self, matrix: np.ndarray) -> np.ndarray | None:
         """The way from each point to its normal point once ``matrix`` has moved
         the surface, or None where it is right to move both as points: for a
@@ -341,10 +399,7 @@ class Surface(Mobject):
             return None   # a surface with a hole in it, which no net draws
         directions, factors, _ = np.linalg.svd(matrix)
         if factors[-1] <= 1e-6 * factors[0]:
-            # Pressed flat, the two sides of a sphere are in one place: they
-            # show through each other unless both face the same way.
-            face = directions[:, -1]
-            return self.normal_nudge * face * np.sign(face[np.abs(face).argmax()])
+            return self.normal_nudge * _one_way(directions[:, -1])
         inverse, tolerance = np.linalg.inv(matrix), 1e-6
         moved, turned = normals @ matrix.T, normals @ inverse
 
@@ -486,6 +541,13 @@ class Surface(Mobject):
         if not self.net:
             return super().get_shader_data()
         return self.get_grid_data()[self.get_triangle_indices()]
+
+
+def _one_way(face: Vect3) -> Vect3:
+    """Which way a surface that was pressed flat faces. The two sides of a
+    sphere are then in one place, and show through each other unless both face
+    the same way."""
+    return face * np.sign(face[np.abs(face).argmax()])
 
 
 def _shrunk(mobject: Mobject, place: Mobject) -> Mobject:

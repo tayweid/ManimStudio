@@ -411,27 +411,25 @@ class Mobject(object):
         about_point: Vect3 | None = None,
         about_edge: Vect3 = ORIGIN,
         works_on_bounding_box: bool = False,
-        matrix: np.ndarray | None = None
+        matrix: np.ndarray | None = None,
+        bends: bool = False
     ) -> Self:
-        """``matrix`` is the map's, given for a linear one that may stretch: a
-        surface's normals do not move under it as points do."""
+        """``matrix`` is the map's, given for a linear one that may stretch,
+        and ``bends`` says that the map need not be linear: under neither do
+        a surface's normals move as points do."""
         if about_point is None and about_edge is not None:
             about_point = self.get_bounding_box_point(about_edge)
 
+        def moved(points):
+            return func(points) if about_point is None else func(points - about_point) + about_point
+
         # Once each: a shape that two groups in here hold is in the family twice.
         for mob in dict.fromkeys(self.get_family()):
-            arrs = [mob.data[key] for key in mob.pointlike_data_keys if mob.has_points()]
-            if works_on_bounding_box:
-                arrs.append(mob.get_bounding_box())
-            normals = mob._get_turned_normals(matrix) if matrix is not None and mob.has_points() else None
-
-            for arr in arrs:
-                if about_point is None:
-                    arr[:] = func(arr)
-                else:
-                    arr[:] = func(arr - about_point) + about_point
-            if normals is not None:
-                mob.data['d_normal_point'] = mob.data['point'] + normals
+            box = mob.get_bounding_box() if works_on_bounding_box else None
+            if mob.has_points():
+                mob._move_points(moved, matrix, bends)
+            if box is not None:
+                box[:] = moved(box)
 
         if not works_on_bounding_box:
             self.refresh_bounding_box(recurse_down=True)
@@ -439,8 +437,9 @@ class Mobject(object):
             self._refresh_groups_above()
         return self
 
-    def _get_turned_normals(self, matrix: np.ndarray) -> np.ndarray | None:
-        return None   # a Surface has some
+    def _move_points(self, func: Callable[[np.ndarray], np.ndarray], matrix: np.ndarray | None, bends: bool) -> None:
+        for key in self.pointlike_data_keys:   # and a Surface's normals
+            self.data[key][:] = func(self.data[key])
 
     @affects_data
     def match_points(self, mobject: Mobject) -> Self:
@@ -1351,6 +1350,7 @@ class Mobject(object):
             kwargs["about_point"] = ORIGIN
         self.apply_points_function(
             lambda points: np.array([function(p) for p in points]),
+            bends=True,
             **kwargs
         )
         return self

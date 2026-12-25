@@ -15,6 +15,7 @@ from PIL import Image
 
 from manimcanvas.animation.creation import ShowCreation
 from manimcanvas.animation.fading import FadeIn, FadeOut
+from manimcanvas.animation.movement import Homotopy
 from manimcanvas.animation.transform import ApplyMatrix, Restore, Transform
 from manimcanvas.constants import BLUE, LEFT, ORANGE, ORIGIN, OUT, PI, RED, RIGHT, TAU
 from manimcanvas.mobject.coordinate_systems import ThreeDAxes
@@ -253,6 +254,39 @@ class NormalsGoWithTheSurface(unittest.TestCase):
             cone = Cone(height=3).shift(OUT)   # from halfway up its first height to its base
             self.assert_as_built(cone, np.diag([1, 1, 3]), cone.uv_func)
 
+    def test_under_a_map_that_bends(self):
+        plane = lambda: ParametricSurface(lambda u, v: [u, v, 0], (-1, 1), (-1, 1), resolution=(41, 41))
+        square = lambda p: [p[0] ** 2 - p[1] ** 2, 2 * p[0] * p[1], p[2]]   # z², which has no normal at 0 of its own
+        for name, build, bend, turned in (
+                ("a plane into waves", plane, lambda p: [p[0], p[1], math.sin(2 * p[0]) * math.cos(p[1])], 1),
+                ("a plane into steep ones", plane, lambda p: [p[0], p[1], 8 * math.sin(p[0])], 1),
+                ("a plane round a ball", plane, lambda p: np.exp(p[2]) * np.array(
+                    [math.cos(p[0]) * math.cos(p[1]), math.sin(p[0]) * math.cos(p[1]), math.sin(p[1])]), 1),
+                ("a plane, squared", plane, square, 1),
+                ("a plane, its mirror image squared", plane, lambda p: square(p * (1, -1, 1)), -1),
+                ("a ball, swelling", Sphere, lambda p: p * (1 + .3 * math.sin(3 * p[2])), 1),
+                ("a ring, twisted", Torus, lambda p: rotation_matrix(p[2], OUT) @ p, 1)):
+            with self.subTest(name):
+                surface = build()
+                built = ParametricSurface(lambda u, v: bend(np.array(surface.uv_func(u, v), dtype=float)),
+                                          surface.u_range, surface.v_range, resolution=surface.resolution)
+                surface.apply_function(bend)
+                np.testing.assert_allclose(surface.get_grid_points(), built.get_grid_points(), rtol=1e-6, atol=1e-5)
+                self.assertLess(degrees_off(surface.get_grid_unit_normals(), turned * built.get_grid_unit_normals()), 1.5)
+        with self.subTest("in a play"):
+            surface = plane()
+            play(Homotopy(lambda x, y, z, t: [x, y, t * x * x], surface))
+            points = surface.get_grid_points()
+            self.assertLess(degrees_off(surface.get_grid_unit_normals(), points * (-2, 0, 0) + OUT), 1.5)
+        with self.subTest("a flat mesh"):
+            disc = Circle3D().apply_function(lambda p: [p[0], p[1], p[0] ** 3])
+            self.assertTrue(np.all(disc.get_unit_normals()[:, 2] > .2))
+            self.assertGreater(degrees_off(disc.get_unit_normals(), np.tile(OUT, (len(disc.data), 1))), 50)
+        with self.subTest("by a function that ends at the surface"):
+            half = lambda p: [p[0], p[1], math.sqrt(1.0001 - (p * p).sum())]   # no root beside the rim
+            disc = around(lambda r: (r, 0)).apply_function(half)
+            np.testing.assert_allclose(np.linalg.norm(disc.get_grid_unit_normals(), axis=1), 1, atol=1e-5)
+
     def test_built_in_the_units_of_its_axes(self):
         """Next to coordinates in the thousands a row has no room for a normal."""
         size = dict(u_range=(0, 100), v_range=(0, 100), resolution=(41, 41))
@@ -274,10 +308,13 @@ class NormalsGoWithTheSurface(unittest.TestCase):
         onto_a_wall = [[0, 0, 0], [1, 1, 0], [0, 0, 1]]
         for name, press, side in (("stretched", lambda surface: surface.stretch(0, 2), OUT),
                                   ("scaled", lambda surface: surface.scale([1, 1, 0]), OUT),
-                                  ("projected", lambda surface: surface.apply_matrix(onto_a_wall), RIGHT)):
+                                  ("projected", lambda surface: surface.apply_matrix(onto_a_wall), RIGHT),
+                                  ("mapped", lambda surface: surface.apply_function(lambda p: p * (1, 1, 0)), OUT)):
             for surface in (Sphere(resolution=(21, 11)), Cube(), Torus(resolution=(9, 9)), Circle3D()):
                 with self.subTest(name, surface=type(surface).__name__):
                     for part in press(surface).family_members_with_points():
+                        if name == "mapped" and not np.ptp(part.get_points()[:, :2], axis=0).all():
+                            continue   # a side of the box, which is a line now
                         np.testing.assert_allclose(part.get_unit_normals(), np.tile(side, (len(part.data), 1)), atol=1e-6)
         with self.subTest("all but flat, where its rim faces out"):
             sphere = Sphere(resolution=(21, 11)).stretch(1e-5, 2)
