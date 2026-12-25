@@ -54,15 +54,18 @@ failed.
   - `run_cap`: a row of bordered discs under a lowered run output cap, so
     their border and patch runs split, through the camera moves and a 3×
     zoom; the case fails if the lowered cap stops splitting them.
-- `episodes.json` — the course episodes the plan's gates are measured on,
-  each with the episode file's sha256 as its `input`: twelve pausepoints
-  restored as a navigation restores them, the gate's checkpoint ticked
-  once, ten frames spread over the play that arrives there and the landing
-  after it. These cases skip where the econ-0100 checkout is absent.
-  PriceDiscovery's `phase_b` digests at pausepoints 68, 86, 98, 109, 115 and
-  123 hold a fault fixed since: outlines left at the camera of the pausepoint
-  before (DECISIONS.md, "A kept frame follows its camera"). Every other digest
-  stands. They move when the machine that recorded them records again.
+- `episodes.json`: two episodes of the course, EpisodeB2 and, for the 3D
+  ones, EpisodeB3. Each is built up to one checkpoint: twelve pausepoints
+  restored as a navigation restores them, that checkpoint ticked once, ten
+  frames spread over the play that arrives there and the landing after it.
+  The `input` is the commit of the course's repository they are read from,
+  the file and the checkpoint, so the lectures can change without moving a
+  digest or turning a case off. Without the course, or with another `input`
+  than the recording's, the cases fail. `MANIMS_EPISODES` names a checkout
+  elsewhere, and set to nothing it says that there is none; CI goes without.
+  Phase A's digests are those of the `macos` they were recorded on, since its
+  meshes come through the system's math library: on another only Phase B's
+  are held, and a Phase A digest that moved is reported as a skip.
 
 Record with `python -m tests.test_retained_frame --record` (or
 `MANIMS_RECORD_GOLDENS=1` under any unittest invocation); only the cases

@@ -1,7 +1,7 @@
 """Renderer variants on frames of a real course episode.
 
     python -m benchmarks.episode_frames \\
-        --scene /abs/path/Blocks/B2_Supply/03_Code.py EpisodeB2 \\
+        --scene /abs/path/Part_B/B2_Supply/03_Code.py EpisodeB2 \\
         --output /private/tmp/episode-b2
 
 The B1 gate (docs/phase_b_plan.md, "Decided before the start") is judged on
@@ -224,11 +224,12 @@ def markdown_table(summary):
     return "\n".join(lines)
 
 
-def load_episode(path, name):
+def load_episode(path, name, last=None):
     """Construct the scene as the CLI does and build every checkpoint as
-    present mode does. An error inside the episode's own construct() comes
-    back with the checkpoint it reached instead of being raised: the frames
-    before it are still real frames."""
+    present mode does, or those of the units up to checkpoint ``last``. An
+    error inside the episode's own construct() comes back with the
+    checkpoint it reached instead of being raised: the frames before it are
+    still real frames."""
     from manimcanvas.__main__ import load_scene_module
 
     module = load_scene_module(str(path))
@@ -242,7 +243,13 @@ def load_episode(path, name):
     # already put the last good checkpoint back on screen.
     scene._propagate_animation_errors = True
     try:
-        scene._run_all_units()
+        if last is None:
+            scene._run_all_units()
+        while last is not None and scene.current_animation_index < last:
+            reached = scene.current_animation_index
+            scene.run_next_animation()
+            if scene.current_animation_index == reached:
+                raise ValueError(f"{name} ends at checkpoint {reached}, before {last}")
     except Exception as exc:
         return scene, {"checkpoint_reached": scene.current_animation_index,
                        "error": f"{type(exc).__name__}: {exc}", "traceback": traceback.format_exc()}
@@ -775,8 +782,7 @@ def main(argv=None):
     if min(args.samples, args.warmups, args.every, args.max_frames) < 1:
         parser.error("samples, warmups, every and max-frames must be positive")
     # Absolute, not resolved: an episode reached through a symbolic link
-    # finds its own ../_Assets beside the link, as the pin's scratch tree
-    # keeps PriceDiscovery (tests/test_retained_frame.py, MANIMS_EPISODES).
+    # finds its own ../../_assets beside the link.
     scene_path = Path(os.path.abspath(args.scene[0]))
     if not scene_path.is_file():
         parser.error(f"no scene file at {scene_path}")

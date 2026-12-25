@@ -481,6 +481,15 @@ class PlayFrames(unittest.TestCase):
         self.scene.camera.release()
         self.tmpdir.cleanup()
 
+    def test_an_episode_is_built_up_to_a_checkpoint(self):
+        path = Path(self.tmpdir.name) / "play_scene.py"
+        for last, reached, error in ((2, 2, None), (9, 4, "ValueError: PlayScene ends at checkpoint 4, before 9")):
+            with self.subTest(last):
+                scene, failed = episode_frames.load_episode(path, "PlayScene", last=last)
+                self.addCleanup(scene.camera.release)
+                self.assertEqual(len(scene.animation_checkpoints), reached + 1)
+                self.assertEqual(failed and failed["error"], error)
+
     def test_play_frames_are_sampled_mid_interpolation(self):
         scene = self.scene
         chain = scene.animation_checkpoints

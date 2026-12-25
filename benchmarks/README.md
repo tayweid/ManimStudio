@@ -147,8 +147,10 @@ thinned evenly to `--max-frames` keeping the last, with no weighting by
 on-screen time or heaviness) is restored in turn and each variant renders it
 through `gpu_borders.sample`, warmups then samples in rotated order. One
 renderer, cache and queue per variant lasts the whole run, as a viewer
-session's do. The live viewer draws three kinds of frame and the harness has
-a row for each:
+session's do. The course's episodes import seaborn, which this project does
+not install: `uv run --with seaborn python -m benchmarks.episode_frames ...`
+runs them, here and in the harnesses below. The live viewer draws three
+kinds of frame and the harness has a row for each:
 
 - **Pausepoint** (always): the steady-state redraw of the restored frame,
   sources static between rounds. That is the cost of a camera change, not
@@ -403,7 +405,7 @@ measures it, over the same frames (all three choose them with
 a run on one episode is six commands, one at a time on a quiet GPU:
 
 ```bash
-S=(/abs/path/Blocks/B2_Supply/03_Code.py EpisodeB2)
+S=(/abs/path/Part_B/B2_Supply/03_Code.py EpisodeB2)
 F=(--tick-updaters --play-frames --camera-moves)
 python -m benchmarks.episode_frames --scene $S --variants patch_fill gpu_border $F --output <d>/frames
 python -m benchmarks.episode_frames --scene $S --variants patch_fill gpu_border $F --gpu-timestamps --output <d>/gpu1
@@ -550,7 +552,7 @@ programs alone, and `patch_vs_gpu_border` the patches. Per scene, one at a
 time:
 
 ```bash
-S=(/abs/path/Blocks/B2_Supply/03_Code.py EpisodeB2)
+S=(/abs/path/Part_B/B2_Supply/03_Code.py EpisodeB2)
 python -m benchmarks.flip_gates serialize --flip phase_b --scene $S --tick-updaters --play-frames \
     --camera-moves --navigations 4 --record --output <d>/serialize
 python -m benchmarks.flip_gates serialize --flip phase_b --scene $S --first-visits --record --output <d>/first

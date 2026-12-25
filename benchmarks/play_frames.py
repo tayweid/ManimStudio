@@ -2,7 +2,7 @@
 turns replay by replay.
 
     python -m benchmarks.play_frames \\
-        --scene /abs/path/Blocks/B2_Supply/03_Code.py EpisodeB2 --plays 1 14 15 22 279 \\
+        --scene /abs/path/Part_B/B2_Supply/03_Code.py EpisodeB2 --plays 1 14 15 22 279 \\
         --modes off gpu --replays 6 --format 8 --output /private/tmp/plays-b2
 
 --every-play in place of --plays measures every checkpoint that saved a

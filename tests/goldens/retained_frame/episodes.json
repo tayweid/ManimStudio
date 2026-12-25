@@ -3,208 +3,218 @@
   "EpisodeB2": {
    "frames": {
     "00 pausepoint 12": {
-     "phase_a": "99449d14595901eef7d280f3ec78c583",
-     "phase_b": "d4a83c3d5390779143190731936a21df"
+     "phase_a": "3d524df8db417bd6ffb0d32b3636df95",
+     "phase_b": "dc383dfc40fceef201d4700174aab164"
     },
     "01 pausepoint 44": {
-     "phase_a": "001fb2eb47fa4e69c621e40019896e66",
-     "phase_b": "0598a4eefbdf73e4695bd5d17baba1c4"
+     "phase_a": "ce3d84d8f6137e9eab566b33cdba358d",
+     "phase_b": "d10f93eb103f835a7e32e4f417dc5312"
     },
     "02 pausepoint 76": {
-     "phase_a": "9dae9bab59ab8edd85c38925377afff6",
-     "phase_b": "9594b40b2d10a30debcfa14f7eda89ab"
+     "phase_a": "99a5e1454bbcc5d8bbc600954514195b",
+     "phase_b": "e62c35e49e1f7bbc1024d9f5ad4d517a"
     },
     "03 pausepoint 103": {
-     "phase_a": "ca7c88a745bb02b3a9aceaaa933b1876",
-     "phase_b": "2cb6539ffc5bf3b3e34486518c672bd8"
+     "phase_a": "ea2d1f6fbe57e89b860d1ff66798b1ab",
+     "phase_b": "66fd7b19f543d0d39e7e192138cfd2cf"
     },
     "04 pausepoint 120": {
-     "phase_a": "147eb22e4bc38177559b267d98b5e5f6",
-     "phase_b": "372e273a3ad8e79bcaaf1e30e39fea3c"
+     "phase_a": "8616abc3e83c44f2c3b46ba2f793915e",
+     "phase_b": "14f3f89c374789fc3ab53d1eb86bcdfa"
     },
     "05 pausepoint 140": {
-     "phase_a": "3fd5ece3fa7479dfb56d66d6487dad5a",
-     "phase_b": "31458225fd13391e6ac46a3a5a191424"
+     "phase_a": "f2de51198ce85b70d028a99f25a368ee",
+     "phase_b": "0590d80650559a07890a2ee9032261a6"
     },
     "06 pausepoint 157": {
-     "phase_a": "b879ac9721c40086aeffb79728c427cb",
-     "phase_b": "0f8e4b1f952a9b60a498b78d3ba3debf"
+     "phase_a": "90d7e50bf67d6b30c016d434cc701e92",
+     "phase_b": "d6aba3f3f189a335be66832b231196cd"
     },
     "07 pausepoint 177": {
-     "phase_a": "5d5c2881c4d76690fbc15c02ed05de73",
-     "phase_b": "f3bc1cce6e76a384ab1f10283e388b3d"
+     "phase_a": "6968143679ce98e922a465631b2576f6",
+     "phase_b": "f3f4935c9184cbc4ec0d02641a6ad9ff"
     },
     "08 pausepoint 194": {
-     "phase_a": "9dfe525d7f4674e6a2885655a5c47151",
-     "phase_b": "72ed809ffa1833da5294ce1fe4576293"
+     "phase_a": "ca6c310207ab9405407b2e976d00f808",
+     "phase_b": "ff1bd659c7062273d1b32458d47926b5"
     },
     "09 pausepoint 258": {
-     "phase_a": "d7068785c10f3754ef31f5840b7a8732",
-     "phase_b": "e4148106453f8a98e64822b0fb0088f9"
+     "phase_a": "bc64928b849d41819c87f1fc2b2f3272",
+     "phase_b": "ab2af3dc970ee01fa8e5e54b04a25396"
     },
     "10 pausepoint 277": {
-     "phase_a": "de56953951f3a0eb6db81ee2cdcfa355",
-     "phase_b": "aea3608ca888188ffab72c7cc06c3072"
+     "phase_a": "ce4df5a99c34853824438c5d2a205a6a",
+     "phase_b": "f36f1c3440a7fbae16266104dc025b7d"
     },
     "11 pausepoint 307": {
-     "phase_a": "edb8ae94e43099a0baf554b535bd536e",
-     "phase_b": "da5b6cf416e8582d7f93257eef69bb45"
+     "phase_a": "6ba266bd1debf1646e330c22a237cad0",
+     "phase_b": "7c5ef85ec10cbe31ee448ae2a97ba1bb"
     },
     "12 pausepoint 307 ticked": {
-     "phase_a": "a1754797560ee2977601c7f376a47904",
-     "phase_b": "0605bed950d24a3187bc11fe261b4f1d"
+     "phase_a": "ec6b33e23350bbf7ad1aaf19a15e030b",
+     "phase_b": "2338b1ade9ef1572927008bdda2a7c59"
     },
     "13 play 306 frame 0": {
-     "phase_a": "e22d19f2c5c85a27ea4bbd680d3358cc",
-     "phase_b": "b9c2be983444e0518bbe0ef36b69e56e"
+     "phase_a": "8f2e89fcf21b4801483e00cdea0fac1f",
+     "phase_b": "e147941babbbdee5b620f68648979483"
     },
     "14 play 306 frame 2": {
-     "phase_a": "9799c9a42887f2723def46784590eebb",
-     "phase_b": "5f492569cff4af7cdc445cec34d7c287"
+     "phase_a": "5bd947948dc9a1343d34221a26d56124",
+     "phase_b": "d2e4c18e5e92801631cbfb61dbecd805"
     },
     "15 play 306 frame 5": {
-     "phase_a": "cd75fb567def04a8a2ed70a3e6db3baa",
-     "phase_b": "ad1e0393580552f4b2b9c8ff7d543aa9"
+     "phase_a": "1e8a346268c786ca186c911c3786f53e",
+     "phase_b": "cebaff39eab2ee8a3e1060f31f23cfe4"
     },
     "16 play 306 frame 7": {
-     "phase_a": "807077f33796dc1c327b285d0c1b8cc7",
-     "phase_b": "3a5bc56efb58323dc603a8c3828ad5f6"
+     "phase_a": "b5e6d5d351b1fde201db8c0a0782d038",
+     "phase_b": "369dcfd3f84dedbad0f06735be9cc2d7"
     },
     "17 play 306 frame 10": {
-     "phase_a": "869f47ad347b7b86524de24550ac7b1f",
-     "phase_b": "da1a2bff41431b14fe80629e22f45661"
+     "phase_a": "9f6c0c428cda4348592774508c22bdad",
+     "phase_b": "aafbcedc750b5c8b90abc1202a9265c2"
     },
     "18 play 306 frame 12": {
-     "phase_a": "79cff0961c635c3064b4183da34ecdf3",
-     "phase_b": "efc06af6565eae18fa73f34e5710ebfb"
+     "phase_a": "b0d2a62efd5a3132c845f50136d1bb32",
+     "phase_b": "7b47bf8aba57c5a97e9718c3293ac595"
     },
     "19 play 306 frame 15": {
-     "phase_a": "10b043150182cdd39dff4fc40c44d126",
-     "phase_b": "0f39a3ae1a04d2541d399cdd859470e5"
+     "phase_a": "52de6fe0b25c8b2c5e988c1bb5314294",
+     "phase_b": "165a956d9519426b86217264819f4193"
     },
     "20 play 306 frame 17": {
-     "phase_a": "0107daeb147b2a314dbdcee25a6b16e2",
-     "phase_b": "312c5086d70ce069d9d488c0c2fbf34c"
+     "phase_a": "d18d76c090cd5b67c578b0b664159d29",
+     "phase_b": "d7584c7520830bdf60b303d2a14639c3"
     },
     "21 play 306 frame 20": {
-     "phase_a": "80c4b2d694390b44ee804fdfdc3680c7",
-     "phase_b": "f2368e5959022eb79fcebaba2fa27d6c"
+     "phase_a": "9bf3418f7ae31c59d99b7ca97aa40256",
+     "phase_b": "850408bd5ea288d05ada72216ffb1a36"
     },
     "22 play 306 frame 22": {
-     "phase_a": "eb241c52574be3485456acc3d310aa1e",
-     "phase_b": "5b7615379d77efc25d434745381665ba"
+     "phase_a": "10f5378e4270c469b3c47439d6f6b96b",
+     "phase_b": "49f4a8cb03fe8df25b8dede001234e81"
     },
     "23 pausepoint 307 after the play": {
-     "phase_a": "fe0e8784fa45090c1022755866cc8881",
-     "phase_b": "88c6477d15390e348e880058db165fac"
+     "phase_a": "74563f4be597a7a5dbcfe9f73167e16d",
+     "phase_b": "8a08c7641ceb805e0c3696a6382ce860"
     }
    },
    "input": {
-    "source": "7e105159fedfb428b50a4994e4152fa5642f7700cb3a134c4f1f29a861ab89ff"
-   }
+    "checkpoint": 307,
+    "commit": "c100f498f44a2dd525eb82a7e74c49c284086377",
+    "source": "Part_B/B2_Supply/03_Code.py"
+   },
+   "macos": "27.3"
   },
-  "PriceDiscovery": {
+  "EpisodeB3": {
    "frames": {
-    "00 pausepoint 9": {
-     "phase_a": "e650403b950f9044307eda259bbd4950",
-     "phase_b": "4df668b3ff1701343b1be52604345d7d"
+    "00 pausepoint 12": {
+     "phase_a": "f8fffa0cc2927054701d938b8111d28a",
+     "phase_b": "dfc87c09e86fcdf4ceed9edb32fb4dee"
     },
-    "01 pausepoint 19": {
-     "phase_a": "a0fa2ce40997d93083df57f969366214",
-     "phase_b": "10980ccb282311e419ebf4d36f44b029"
+    "01 pausepoint 17": {
+     "phase_a": "5e9a0ec970ea7cd9c9e6f8062547b534",
+     "phase_b": "920a6f8a8145b4b71597dc5a695d418c"
     },
-    "02 pausepoint 35": {
-     "phase_a": "6714f6e83a3e880316ecde7f82a17790",
-     "phase_b": "54f31ea8cb8cf68a40bf1a4f2095c1cd"
+    "02 pausepoint 24": {
+     "phase_a": "4860e6f5fe14f13a2b70c1f440fb4b53",
+     "phase_b": "f146c5d6daa925350d4c8e3130268953"
     },
-    "03 pausepoint 48": {
-     "phase_a": "734ce07b4ecd465109f46807f4bf8921",
-     "phase_b": "bd4746e1d7920305c02b6657b474cc8c"
+    "03 pausepoint 27": {
+     "phase_a": "49bb7e08f8e113701bdab87a8c69d609",
+     "phase_b": "7adcc0d9ae48ac1ed4859aaf05a115e1"
     },
-    "04 pausepoint 58": {
-     "phase_a": "5a05c1ca9be4e457753a2707bac19aa6",
-     "phase_b": "a4a43a159f7693beacf78141e09f4e90"
+    "04 pausepoint 30": {
+     "phase_a": "7f1cdbf6119c5799e24fcc1f06648cfe",
+     "phase_b": "0bc0cf8c79cce91ee28761315d291ede"
     },
-    "05 pausepoint 63": {
-     "phase_a": "e718bc981579fbe6174fb35e298d2432",
-     "phase_b": "515731b9a719e449ffc1f7ebe169fc41"
+    "05 pausepoint 34": {
+     "phase_a": "26129e8ecbba30bd639b98b77f42ab92",
+     "phase_b": "9cc9d61d334215550361a40538631a50"
     },
-    "06 pausepoint 68": {
-     "phase_a": "72edece92ac57ac13f8b44f515834410",
-     "phase_b": "35a2849653a125facc6b78397f42c2e6"
+    "06 pausepoint 39": {
+     "phase_a": "9b42b4df28a317c5161d433a8849fb98",
+     "phase_b": "dac41759153b5ddd1369f75a6ae6b3df"
     },
-    "07 pausepoint 86": {
-     "phase_a": "6415d4b5f71e3fd6b721d6a83ff04b5c",
-     "phase_b": "59f45370182e098bc2da15ef677b6c4d"
+    "07 pausepoint 41": {
+     "phase_a": "2f197453dea5c6673a51e481a7987cf4",
+     "phase_b": "82397bcd7de99f210832adbff4b964b7"
     },
-    "08 pausepoint 98": {
-     "phase_a": "a79c33b9460f60e45d961e47e4959a31",
-     "phase_b": "dccd46db3fb8f6fb5a3d8d3713f88041"
+    "08 pausepoint 47": {
+     "phase_a": "cb44623ea8721345c1ad6a7638c46a9e",
+     "phase_b": "9bcc4a5e22649acca5f6d0627b96d73a"
     },
-    "09 pausepoint 109": {
-     "phase_a": "5f92aa1b570d0a62adc1d32f5d8dd855",
-     "phase_b": "78254bec0a6582f7df2c7901ed45f17f"
+    "09 pausepoint 50": {
+     "phase_a": "fc266c7fe8dbf4fa8a387deea1f936da",
+     "phase_b": "a0d1503e7dfb7c371ae42aef1968e48a"
     },
-    "10 pausepoint 115": {
-     "phase_a": "70d99f9efadc53b92d2cf4e4cb0eac28",
-     "phase_b": "dddf75d1e203b4bf818c4dee2cbb79e2"
+    "10 pausepoint 58": {
+     "phase_a": "ab5745629278e646f4ea8ffef459118b",
+     "phase_b": "2a37d455def663cb2bddaf4bb4eab181"
     },
-    "11 pausepoint 123": {
-     "phase_a": "2e7a752b068610f52415a47693528148",
-     "phase_b": "789896c07d04be25c7ad7805ae60b8b0"
+    "11 pausepoint 83": {
+     "phase_a": "aa5984258e2a1752f9a114d430a6b58b",
+     "phase_b": "5a34bfefcfb3c20cf854bee6af4424f0"
     },
-    "12 pausepoint 130": {
-     "phase_a": "d6a9fc4d591dedd8c82af1ec7129465c",
-     "phase_b": "b1a174dbd3fc71e5345609e04b8c360a"
+    "12 pausepoint 85": {
+     "phase_a": "6268032c0a930928bc72311d2ec97733",
+     "phase_b": "eda4e18f8a6224d1a97aed74a19d93fa"
     },
-    "13 pausepoint 63 ticked": {
-     "phase_a": "b7ab2442b7b4e8c23c9c8d7eb93afdff",
-     "phase_b": "ce66f2c99c3fa90e72c69a4aaa268c50"
+    "13 pausepoint 85 ticked": {
+     "phase_a": "cb19f7c03a1de5b117262dbbd1b7182d",
+     "phase_b": "91d86c9dadaa8749ad154ff091ad413c"
     },
-    "14 play 62 frame 0": {
-     "phase_a": "d6c458e0f4c776bd9622c16ea76f13a8",
-     "phase_b": "f671b847b4f09439de26e03f2e586e30"
+    "14 play 85 frame 0": {
+     "phase_a": "e01874fc13b998cb04e7ab4287c5c6ee",
+     "phase_b": "aa31089346e1ae549c76c6960db71160"
     },
-    "15 play 62 frame 1": {
-     "phase_a": "a985591bbc60fcc82a48d2d4ba2be9c5",
-     "phase_b": "5274dbf93d6a637aa7b3d12c41ef3731"
+    "15 play 85 frame 4": {
+     "phase_a": "20321a7ddbe51f368fda1fd6f33631b7",
+     "phase_b": "94ed313f1abce8a2b996d1016e45eaf7"
     },
-    "16 play 62 frame 2": {
-     "phase_a": "cc7c5728f178458932dce4384c932986",
-     "phase_b": "fb46356f3686b54dfb05677f26f758d7"
+    "16 play 85 frame 7": {
+     "phase_a": "ee95f69910f0aea99c578375ef6b543f",
+     "phase_b": "2a290ba1b242f4729c5d89ad27a21b83"
     },
-    "17 play 62 frame 3": {
-     "phase_a": "924bd7bb545c61063ef4688e2b51e08e",
-     "phase_b": "959b886643c06daf38763036d4abf461"
+    "17 play 85 frame 11": {
+     "phase_a": "003a14c8aad13cb6dcd65bb4b5e7a72e",
+     "phase_b": "905fd33b1ab47797815d61e61f44c00a"
     },
-    "18 play 62 frame 4": {
-     "phase_a": "a14d33de65155d49d4b862a7eb6b0408",
-     "phase_b": "19f28dee24217863b4ff29a4ed6c77b0"
+    "18 play 85 frame 14": {
+     "phase_a": "30dc170df8f205530e528928fa48bdd0",
+     "phase_b": "d9a110887ddd7bee9167d6f7ae5dff75"
     },
-    "19 play 62 frame 5": {
-     "phase_a": "9f0da301afa76bb69c7f85ecdbfff518",
-     "phase_b": "1ac5054d07c31b4488f4076857711ce5"
+    "19 play 85 frame 18": {
+     "phase_a": "fa43ce495ed0081c97ace08aa36fd10a",
+     "phase_b": "e7e55470360b8da63a6470a275db172c"
     },
-    "20 play 62 frame 6": {
-     "phase_a": "66e7d2203f35f1bc3a19f4b12f42ed5d",
-     "phase_b": "a2f66d332ea9bb9fe379505de8e2eafd"
+    "20 play 85 frame 21": {
+     "phase_a": "ba3fc37a8632a9fc3f5630d6c9eec895",
+     "phase_b": "6eebac685f61912c1208d928e9426352"
     },
-    "21 play 62 frame 7": {
-     "phase_a": "93b80c30781f7f291a8ce063f6ab0f63",
-     "phase_b": "5d2c0b8c78cb6ca71521ae5d1b9e5259"
+    "21 play 85 frame 25": {
+     "phase_a": "72c8fb8f62c1afe234f368f81c5a30ea",
+     "phase_b": "9c61a6f584b30c5c5288779ad2a9aea9"
     },
-    "22 play 62 frame 8": {
-     "phase_a": "490487c12c39ecec0344b57ce00832c1",
-     "phase_b": "f35c2c8e4d1c79d4bbc6eb6fcf6a1fda"
+    "22 play 85 frame 28": {
+     "phase_a": "f37dbd4e995664b29a765d38c5faa8cf",
+     "phase_b": "c64dc5a8006e71122d506e189a5b108e"
     },
-    "23 pausepoint 63 after the play": {
-     "phase_a": "a579978f9439ce1a87994da30e8ee527",
-     "phase_b": "b2e5f969270ecb98b5b6f205c7279e33"
+    "23 play 85 frame 32": {
+     "phase_a": "fb6211da6228d46c849dc22d3465a0e2",
+     "phase_b": "9b131d1e2db6d5bf2675d3278a850a00"
+    },
+    "24 pausepoint 85 after the play": {
+     "phase_a": "b1f4ea682ad965dc48fdb34a5bdce3e9",
+     "phase_b": "91d86c9dadaa8749ad154ff091ad413c"
     }
    },
    "input": {
-    "source": "dfe6e831e5b6cd723e9f2bf26cf25a2d538e2bf0351a3f199d928b986a6d75c2"
-   }
+    "checkpoint": 85,
+    "commit": "c100f498f44a2dd525eb82a7e74c49c284086377",
+    "source": "Part_B/B3_Equilibrium/B3_Animation.py"
+   },
+   "macos": "27.3"
   }
  },
  "format_version": 7,

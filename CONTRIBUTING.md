@@ -33,6 +33,10 @@ The full display-independent suite:
 python -m unittest discover -s tests -t .
 ```
 
+Two of its cases draw episodes of the course these animations are made for,
+and fail without that repository. `MANIMS_EPISODES=` before the command says
+there is none.
+
 CI's job definitions in `.github/workflows/ci.yml` are the canonical
 list of what runs where — when adding a test module, add it there. The
 current developer preview targets macOS; CI runs on macOS 15, and the

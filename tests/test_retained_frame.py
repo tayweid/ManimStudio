@@ -4,7 +4,7 @@ blake2b digests of a scene's message bytes, frame by frame through one
 persistent GeometryCache per case and renderer, for ``"phase_b"`` (the
 package's Phase B stack forced) and ``"phase_a"`` (the tests' reference,
 tests/phase_a), over the renderer fixtures, the quality fixtures, scripted
-synthetic sequences and frames of the two course episodes, asserted
+synthetic sequences and frames of two course episodes, asserted
 against the recorded files in tests/goldens/retained_frame/. Phase B's are
 the contract every increment of the retained frame holds: with
 MANIMS_RETAINED_FRAME=0 the bytes may not move, and with the retained
@@ -40,9 +40,10 @@ holds it off during one, and both scenes hold the same objects.
 Record with ``python -m tests.test_retained_frame --record`` (or
 MANIMS_RECORD_GOLDENS=1 under any unittest invocation); only the cases
 that ran are rewritten. A golden may move only for a reason the commit
-that re-records it names. The episode cases skip when the econ0100
-checkout is absent; the TeX quality cases skip when TeX is absent or its
-glyphs differ from the recording's.
+that re-records it names. The episodes are the course's at one commit of
+its history (EPISODES), and only CI, or a run told there is no course, goes
+without them. The TeX quality cases skip when TeX is absent or its glyphs
+differ from the recording's.
 """
 
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
@@ -54,9 +55,12 @@ import itertools
 import json
 import os
 from pathlib import Path
+import platform
 import re
 import struct
+import subprocess
 import sys
+import tarfile
 import tempfile
 import textwrap
 from types import SimpleNamespace
@@ -111,13 +115,37 @@ RENDERERS = ("phase_a", "phase_b")
 # neither may change a byte.
 PINNED_ENV = ("MANIMS_BORDER_GENERATOR", "MANIMS_SURFACE", "MANIMS_PROGRAMS", "MANIMS_PATCH_SOURCE",
               "MANIMS_NET_RUNS", "MANIMS_RENDER_CACHE", "MANIMS_RENDERER")
-# The course episodes the plan's gates are measured on, with the checkpoint
-# each gate names: EpisodeB2's 8.a and PriceDiscovery's 3.a.4.
-EPISODES_ROOT = Path(os.environ.get("MANIMS_EPISODES", Path.home() / "Projects" / "econ0100"))
+# The course episodes the pin draws: each one's file, and the checkpoint it
+# is built up to, whose arriving play is pinned frame by frame. EpisodeB2's
+# is its last, 8.a, which the plan's gate names; at EpisodeB3's the camera
+# has tilted and drawn back over spheres whose labels turn with it. They are
+# read from the course's history, at one commit: its files change with the
+# lectures, and while the pin read them where they lay, an edit or a renamed
+# folder turned a case into a skip that nobody saw.
+EPISODES_ROOT = Path.home() / "Projects" / "econ0100"
+EPISODES_COMMIT = "c100f498f44a2dd525eb82a7e74c49c284086377"
 EPISODES = {
-    "EpisodeB2": ("Blocks/B2_Supply/03_Code.py", 307),
-    "PriceDiscovery": ("Blocks/B3_Equilibrium/Animate.py", 63),
+    "EpisodeB2": ("Part_B/B2_Supply/03_Code.py", 307),
+    "EpisodeB3": ("Part_B/B3_Equilibrium/B3_Animation.py", 85),
 }
+# What the episodes import from the course. Its style module also asks
+# seaborn, which this project does not install, for one palette: the same
+# colours, from matplotlib as seaborn takes them. An installed seaborn comes
+# first on the path.
+EPISODE_MODULES = (":(glob)_assets/*.py", ":(glob)Part_B/Sim/*.py")
+SEABORN = """
+import matplotlib
+import matplotlib.colors
+import numpy as np
+
+
+class color_palette:
+    def __init__(self, name, count):
+        self.shades = matplotlib.colormaps[name](np.linspace(0, 1, count + 2)[1:-1])
+
+    def as_hex(self):
+        return [matplotlib.colors.to_hex(shade) for shade in self.shades]
+"""
 # A run's output cap as the run-cap case lowers it: two or three of its
 # discs' worth of border output under either renderer, so its row of eight
 # splits into several runs. The real cap (128 MiB) no test scene reaches.
@@ -133,6 +161,25 @@ def play_frames(count):
 
 def recording():
     return os.environ.get(RECORD_ENV) == "1"
+
+
+def course_files(folder):
+    """Write the episodes and what they import under ``folder``, as the
+    course had them at EPISODES_COMMIT; the checkout is only read. Without
+    one the cases fail, unless the run is CI's or says there is none
+    (MANIMS_EPISODES set to nothing): as a skip it went unread for months."""
+    root = os.environ.get("MANIMS_EPISODES", str(EPISODES_ROOT))
+    if not root or (os.environ.get("CI") and not Path(root).is_dir()):
+        raise unittest.SkipTest("this run has no checkout of the course")
+    archive = subprocess.run(["git", "-C", root, "archive", EPISODES_COMMIT, "--", *EPISODE_MODULES,
+                              *(path for path, _ in EPISODES.values())], capture_output=True)
+    if archive.returncode:
+        raise RuntimeError(f"the course episodes are read from {root} at {EPISODES_COMMIT[:8]}, and git says: "
+                           f"{archive.stderr.decode().strip()}. MANIMS_EPISODES names a checkout elsewhere; "
+                           f"set to nothing, it says there is none")
+    with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as files:
+        files.extractall(folder, filter="data")
+    (Path(folder) / "_assets" / "seaborn.py").write_text(SEABORN)
 
 
 @contextmanager
@@ -308,6 +355,16 @@ def on_recording_platform():
     return bool(os.environ.get("CI"))
 
 
+def unheld(case, recorded):
+    """The renderers whose digests of ``case`` this machine is not held to.
+    The episodes are recorded where the course is, so their Phase A digests
+    are of that machine's macOS: 24 of their 48 moved from 26.6 to 27.3, and
+    none of Phase B's."""
+    if case in EPISODES:
+        return () if recorded["macos"] == platform.mac_ver()[0] else ("phase_a",)
+    return () if on_recording_platform() else MACHINE_DEPENDENT.get(case, ())
+
+
 class GoldenFile:
     """One JSON file of the pin: ``cases`` keyed by case name, each with
     its frames' digests and the ``input`` its bytes are a function of
@@ -320,7 +377,10 @@ class GoldenFile:
 
     def check(self, test, case, pin, *, input):
         if recording():
-            self.record(case, {"input": input, "frames": pin.frames})
+            entry = {"input": input, "frames": pin.frames}
+            if case in EPISODES:
+                entry["macos"] = platform.mac_ver()[0]
+            self.record(case, entry)
             return
         recorded = self.cases.get(case)
         if recorded is None:
@@ -330,15 +390,17 @@ class GoldenFile:
             test.skipTest(f"{case!r}'s source differs from the recording's "
                           f"({recorded['input']} vs {input}); the golden cannot be compared here")
         moved = differences(recorded["frames"], pin.frames)
-        local = case in MACHINE_DEPENDENT and not on_recording_platform()
-        if local:
-            moved = [line for line in moved
-                     if not any(f" {renderer}: recorded " in line for renderer in MACHINE_DEPENDENT[case])]
+        apart = [line for line in moved
+                 if any(f" {renderer}: recorded " in line for renderer in unheld(case, recorded))]
+        moved = [line for line in moved if line not in apart]
         if moved and os.environ.get("GITHUB_ACTIONS"):
             # The run's annotations carry what this platform produced, so a
             # machine-dependent case can be recorded from a CI run.
             print(f"\n::error title=golden {case}::{'; '.join(moved)}", flush=True)
         test.assertEqual(moved, [], f"{case!r} bytes moved from {self.path.name}:\n  " + "\n  ".join(moved))
+        if apart and case in EPISODES:
+            test.skipTest(f"{case}'s Phase B digests hold; {len(apart)} of Phase A's are those of macOS "
+                          f"{recorded['macos']}, where they were recorded, and not of this one's: record again")
 
     def record(self, case, entry):
         # Reread first: several tests share a file, each with its own
@@ -380,8 +442,7 @@ class GoldenCase(unittest.TestCase):
         # The nets were recorded one batch each, as B5.7's runs (consecutive
         # nets that share a draw joined in one batch, the default since)
         # did not yet join them: stated, so that the runs move no pinned
-        # byte (without it, 23 of PriceDiscovery's phase_b digests move,
-        # where its spheres join runs). Runs draw the same pixels
+        # byte (an episode's spheres join runs without it). Runs draw the same pixels
         # (test_surface_net's test_net_runs_draw_what_each_net_draws) and
         # keep the retained frame's lockstep (NetRunsLockstep).
         os.environ["MANIMS_NET_RUNS"] = "0"
@@ -623,26 +684,25 @@ class SceneGoldens(GoldenCase):
 class EpisodeGoldens:
     """Frames of one course episode: every pausepoint the benchmark
     measures (benchmarks.episode_frames.select_frames) restored as a
-    navigation restores it, the gate's checkpoint ticked once, ten frames
-    spread over the play that arrives there, and the landing after it.
-    Loading builds every checkpoint of the episode, once per class. A
-    mixin, so only the named episodes are collected."""
+    navigation restores it, its own checkpoint (EPISODES) ticked once, ten
+    frames spread over the play that arrives there, and the landing after
+    it. Loading builds the episode up to that checkpoint, once per class.
+    A mixin, so only the named episodes are collected."""
 
     EPISODE = None
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
+        cls.course = Path(cls.enterClassContext(tempfile.TemporaryDirectory())).resolve()
+        course_files(cls.course)
         relative, cls.checkpoint = EPISODES[cls.EPISODE]
-        cls.path = EPISODES_ROOT / relative
-        if not cls.path.exists():
-            raise unittest.SkipTest(f"no econ0100 checkout: {cls.path} is absent")
-        cls.input = {"source": hashlib.sha256(cls.path.read_bytes()).hexdigest()}
+        cls.path = cls.course / relative
+        cls.input = {"commit": EPISODES_COMMIT, "source": relative, "checkpoint": cls.checkpoint}
         cls.golden = GoldenFile("episodes")
         recorded = cls.golden.cases.get(cls.EPISODE)
         if recorded is not None and recorded["input"] != cls.input and not recording():
-            raise unittest.SkipTest(f"{cls.path.name} changed since the golden was recorded; "
-                                    f"the golden cannot be compared here")
+            raise RuntimeError(f"{cls.EPISODE} was recorded from {recorded['input']}, not {cls.input}: record it again")
         from benchmarks.episode_frames import load_episode
         # The CLI gives every scene file its own process. Here two episodes
         # share one, and both import the course's ``style`` module, which
@@ -653,7 +713,7 @@ class EpisodeGoldens:
         cls.sys_path, cls.modules = list(sys.path), set(sys.modules)
         cls.addClassCleanup(cls.forget_the_episode)
         with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
-            cls.scene, error = load_episode(cls.path, cls.EPISODE)
+            cls.scene, error = load_episode(cls.path, cls.EPISODE, last=cls.checkpoint)
         if error is not None:
             raise RuntimeError(f"{cls.EPISODE} did not build: {error['error']}")
 
@@ -667,11 +727,11 @@ class EpisodeGoldens:
             del cls.scene
         gc.collect()
         for name in set(sys.modules) - cls.modules:
-            if Path(getattr(sys.modules[name], "__file__", None) or "/").is_relative_to(EPISODES_ROOT):
+            if Path(getattr(sys.modules[name], "__file__", None) or "/").is_relative_to(cls.course):
                 del sys.modules[name]
         sys.path[:] = cls.sys_path
 
-    def test_pausepoints_and_the_gate_play(self):
+    def test_pausepoints_and_the_arriving_play(self):
         from benchmarks.episode_frames import (play_before, play_frame_count, replay_play, select_frames,
                                                show_frame)
         scene, checkpoints, pin = self.scene, self.scene.animation_checkpoints, Pin()
@@ -697,14 +757,41 @@ class EpisodeGoldens:
         self.golden.check(self, self.EPISODE, pin, input=self.input)
 
 
+class TheCourse(unittest.TestCase):
+    # What was raised is compared: a subTest lets a skip it did not expect pass.
+    def test_a_missing_episode_fails_where_the_course_should_be(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for root, ci, outcome in ((f"{folder}/none", "", RuntimeError), (folder, "", RuntimeError),
+                                      (folder, "true", RuntimeError), (f"{folder}/none", "true", unittest.SkipTest),
+                                      ("", "", unittest.SkipTest)):
+                with self.subTest(root=root, ci=ci):
+                    with (patch.dict(os.environ, MANIMS_EPISODES=root, CI=ci),
+                          self.assertRaises(Exception) as caught):
+                        course_files(folder)
+                    self.assertIs(type(caught.exception), outcome)
+
+    def test_another_macos_is_held_to_phase_b(self):
+        golden = GoldenFile("episodes")
+        entry = golden.cases["EpisodeB3"]
+        label, digests = next(iter(entry["frames"].items()))
+        for macos, moved, outcome in ((entry["macos"], "phase_a", AssertionError), ("0", "phase_b", AssertionError),
+                                      ("0", "phase_a", unittest.SkipTest)):
+            pin = SimpleNamespace(frames=entry["frames"] | {label: digests | {moved: "another"}})
+            with self.subTest(macos=macos, moved=moved):
+                with (patch.dict(os.environ, {RECORD_ENV: "0"}), patch.object(platform, "mac_ver", return_value=(macos,)),
+                      self.assertRaises(Exception) as caught):
+                    golden.check(unittest.TestCase(), "EpisodeB3", pin, input=entry["input"])
+                self.assertIs(type(caught.exception), outcome)
+
+
 @requires_lyon
 class EpisodeB2Goldens(EpisodeGoldens, GoldenCase):
     EPISODE = "EpisodeB2"
 
 
 @requires_lyon
-class PriceDiscoveryGoldens(EpisodeGoldens, GoldenCase):
-    EPISODE = "PriceDiscovery"
+class EpisodeB3Goldens(EpisodeGoldens, GoldenCase):
+    EPISODE = "EpisodeB3"
 
 
 class RetainedFrameSwitch(unittest.TestCase):

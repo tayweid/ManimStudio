@@ -19,8 +19,8 @@ _AXES = {"x": 0, "y": 1, "z": 2}
 
 
 # The arithmetic below is scipy's (_rotation_cy.pyx, 1.18), operation for
-# operation, so the frames the golden pins hold (tests/test_retained_frame)
-# come out byte for byte as they did with scipy.
+# operation. The last bit of a number can still differ from scipy's, as a
+# turned camera's matrix does.
 
 
 def _unit(q: np.ndarray) -> np.ndarray:

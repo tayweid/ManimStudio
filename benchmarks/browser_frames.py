@@ -1,7 +1,7 @@
 """The browser driver on frames of a real course episode, without a GPU.
 
     python -m benchmarks.browser_frames \\
-        --scene /abs/path/Blocks/B2_Supply/03_Code.py EpisodeB2 \\
+        --scene /abs/path/Part_B/B2_Supply/03_Code.py EpisodeB2 \\
         --output /private/tmp/browser-b2 --tick-updaters --play-frames
 
 episode_frames.py measures the native mirror of a frame; this measures the

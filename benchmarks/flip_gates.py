@@ -2,7 +2,7 @@
 course episode, and how far a surface is drawn from its true shape.
 
     python -m benchmarks.flip_gates serialize --flip patches \\
-        --scene /abs/path/Blocks/B2_Supply/03_Code.py EpisodeB2 \\
+        --scene /abs/path/Part_B/B2_Supply/03_Code.py EpisodeB2 \\
         --tick-updaters --play-frames --camera-moves --output <dir>/serialize
     python -m benchmarks.flip_gates complete --flip patches --serialize <dir>/serialize \\
         --browser <dir>/browser --gpu <dir>/gpu --pixels <dir>/frames --limit 1.0 \\

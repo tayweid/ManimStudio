@@ -5,6 +5,38 @@ deleted — with the reasoning, so none of it gets re-litigated by
 accident. The forward roadmap lives in `TODO.md`; the architecture as
 it stands lives in `CLAUDE.md`. Commit messages carry the finer grain.
 
+## The pinned episodes are the course's at one commit (2026-12-25)
+
+The golden pin's two episode cases had stopped running and the suite said OK.
+They read the course's working files and skipped when one was missing or had
+changed: PriceDiscovery from 2026-09-28, two days after it was recorded, when
+its source was tidied, and EpisodeB2 from 2026-10-13, when the course's
+folders were renamed. Now:
+
+- They are read from the course's history at one commit, which the test
+  names, so the lectures can change.
+- With no checkout, commit or file the case fails. Only CI goes without the
+  course, or a run told that there is none.
+- EpisodeB3 takes the place of PriceDiscovery, which the course has archived.
+  Each episode is built up to the checkpoint whose play is pinned; the whole
+  of EpisodeB3 takes minutes.
+
+Every digest had moved by the time this was found. The causes were settled
+before anything was recorded again, and none is a fault:
+
+- a turned camera's matrix differs in its last bit since scipy's `Rotation`
+  left (61f828d5);
+- a filled shape's outline in 3D says that it lies on the fill (71557f51);
+- a fill's rows fan from the first point of their own subpath (dec4dfdc),
+  which moved every frame. The fixtures were recorded again with it, and the
+  episodes, skipped by then, were not;
+- Phase A's meshes come through macOS's math library: 24 of its 48 digests
+  moved between 26.6 and 27.3.
+
+With the first three undone the engine writes all 48 of Phase B's old digests.
+The pin's README had said that six of them held a fault fixed since. They did
+not: they were recorded before the code that had it.
+
 ## Four faults in plays (2026-12-25)
 
 Found while a group's box was made to follow its members (the entry below).
