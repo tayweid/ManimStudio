@@ -149,6 +149,18 @@ def evaluate_at(net, u, v):
     return result
 
 
+def normals(net):
+    """A net of the normals of ``net``, on its own patches: at each sample the
+    cross product of the tangents along ``u`` and ``v``. A row that closes up
+    to a point has no tangent along it, and takes its neighbour's."""
+    along_u, along_v = np.gradient(evaluate(net, 2, 2), axis=(0, 1), edge_order=2)
+    for tangents in (along_v, along_u.swapaxes(0, 1)):
+        lengths = np.abs(tangents).max(axis=(1, 2))
+        for row in np.flatnonzero(lengths < 1e-6 * lengths.max()):
+            tangents[row] = tangents[row - 1 if row else 1]
+    return interpolating_net(np.cross(along_u, along_v))
+
+
 def subdivide(net, axis, index, t=0.5):
     """Split the patches at ``index`` along ``axis`` at local parameter
     ``t`` by de Casteljau, in every row: two patches where there was one,

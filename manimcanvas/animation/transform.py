@@ -6,6 +6,7 @@ import numpy as np
 
 from manimcanvas.animation.animation import Animation
 from manimcanvas.constants import DEG
+from manimcanvas.constants import ORIGIN
 from manimcanvas.constants import OUT
 from manimcanvas.mobject.mobject import Group
 from manimcanvas.mobject.mobject import Mobject
@@ -335,6 +336,7 @@ class ApplyMatrix(ApplyPointwiseFunction):
             return np.dot(p, matrix.T)
 
         super().__init__(func, mobject, **kwargs)
+        self.method_args += (dict(about_point=ORIGIN, matrix=matrix),)
 
     def initialize_matrix(self, matrix: npt.ArrayLike) -> np.ndarray:
         matrix = np.array(matrix)

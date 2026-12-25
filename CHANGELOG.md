@@ -104,6 +104,11 @@ interfaces may still change before the first public release.
   rim draws; it stopped the scene.
 - `ShowCreation` of a 3D surface lights its growing edge as the rest of it. A
   pale band went along with the edge.
+- A 3D surface that is stretched is lit by the shape it takes: by `stretch`,
+  by a `scale` of three factors, by `apply_matrix` and `ApplyMatrix`, or into
+  axes by `get_parametric_surface`. A `Cone` is stretched to its height as it
+  is built, so one of any height but 1 looks a little different. Its light and
+  shade were in the wrong places, and a sphere pressed flat had a white spot.
 - A change made to a shape in the middle of its play, a colour set by an
   updater say, lasts. It showed for one frame.
 - `Write` finishes its last letter. For 2, 9 or 18 letters, among others, the

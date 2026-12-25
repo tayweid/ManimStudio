@@ -317,10 +317,42 @@ class Surface(Mobject):
         coarse.note_changed_data()
         return True
 
-    def apply_points_function(self, *args, **kwargs) -> Self:
-        super().apply_points_function(*args, **kwargs)
-        self.get_unit_normals()
-        return self
+    def _get_turned_normals(self, matrix: np.ndarray) -> np.ndarray | None:
+        """The way from each point to its normal point once ``matrix`` has moved
+        the surface, or None where it is right to move both as points: for a
+        turn, a mirror, an even scale. Any other linear map turns a normal by
+        the inverse of its transpose."""
+        points = self.data['point'].astype(float)
+        normals = self.data['d_normal_point'] - points
+        if not (np.isfinite(normals).all() and np.isfinite(matrix).all()):
+            return None   # a surface with a hole in it, which no net draws
+        directions, factors, _ = np.linalg.svd(matrix)
+        if factors[-1] <= 1e-6 * factors[0]:
+            # Pressed flat, the two sides of a sphere are in one place: they
+            # show through each other unless both face the same way.
+            face = directions[:, -1]
+            return self.normal_nudge * face * np.sign(face[np.abs(face).argmax()])
+        inverse, tolerance = np.linalg.inv(matrix), 1e-6
+        moved, turned = normals @ matrix.T, normals @ inverse
+
+        rounding = np.spacing(np.abs(self.data['point']).max()) / factors[-1]
+        if self.net and rounding > np.linalg.norm(turned, axis=1).mean() / 100:
+            # Beside coordinates in the hundreds little is left of a normal,
+            # as of a surface built in the units of the axes it is then
+            # stretched into. The net still has them, and most rows still
+            # know which side they are on.
+            nu, nv = self.resolution
+            normals_of_net = bezier_net.normals(points.reshape(nu, nv, 3)).reshape(-1, 3)
+            side = np.sign(np.sign((normals_of_net * normals).sum(axis=1)).sum()) or 1
+            turned, tolerance = side * normals_of_net @ inverse, 1e-2
+
+        if np.allclose(normalize_along_axis(moved, 1), normalize_along_axis(turned, 1), rtol=0, atol=tolerance):
+            return None
+        # One factor for all, so that between the rows too the normals are the
+        # turned ones; but none so short that rounding would lose it.
+        lengths = np.linalg.norm(turned, axis=1, keepdims=True)
+        lengths[lengths == 0] = 1
+        return self.normal_nudge * turned * np.maximum(1 / lengths.max(), 0.01 / lengths)
 
     def compute_triangle_indices(self) -> np.ndarray:
         # TODO, if there is an event which changes

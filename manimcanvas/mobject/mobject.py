@@ -408,8 +408,11 @@ class Mobject(object):
         func: Callable[[np.ndarray], np.ndarray],
         about_point: Vect3 | None = None,
         about_edge: Vect3 = ORIGIN,
-        works_on_bounding_box: bool = False
+        works_on_bounding_box: bool = False,
+        matrix: np.ndarray | None = None
     ) -> Self:
+        """``matrix`` is the map's, given for a linear one that may stretch: a
+        surface's normals do not move under it as points do."""
         if about_point is None and about_edge is not None:
             about_point = self.get_bounding_box_point(about_edge)
 
@@ -418,18 +421,24 @@ class Mobject(object):
             arrs = [mob.data[key] for key in mob.pointlike_data_keys if mob.has_points()]
             if works_on_bounding_box:
                 arrs.append(mob.get_bounding_box())
+            normals = mob._get_turned_normals(matrix) if matrix is not None and mob.has_points() else None
 
             for arr in arrs:
                 if about_point is None:
                     arr[:] = func(arr)
                 else:
                     arr[:] = func(arr - about_point) + about_point
+            if normals is not None:
+                mob.data['d_normal_point'] = mob.data['point'] + normals
 
         if not works_on_bounding_box:
             self.refresh_bounding_box(recurse_down=True)
         else:
             self._refresh_groups_above()
         return self
+
+    def _get_turned_normals(self, matrix: np.ndarray) -> np.ndarray | None:
+        return None   # a Surface has some
 
     @affects_data
     def match_points(self, mobject: Mobject) -> Self:
@@ -1257,15 +1266,18 @@ class Mobject(object):
         Otherwise, if about_point is given a value, scaling is done with
         respect to that point.
         """
+        matrix = None
         if isinstance(scale_factor, numbers.Number):
             scale_factor = max(scale_factor, min_scale_factor)
         else:
             scale_factor = np.array(scale_factor).clip(min=min_scale_factor)
+            matrix = np.identity(self.dim) * scale_factor
         self.apply_points_function(
             lambda points: scale_factor * points,
             about_point=about_point,
             about_edge=about_edge,
             works_on_bounding_box=True,
+            matrix=matrix,
         )
         for mob in dict.fromkeys(self.get_family()):
             mob._handle_scale_side_effects(scale_factor)
@@ -1280,7 +1292,9 @@ class Mobject(object):
         def func(points):
             points[:, dim] *= factor
             return points
-        self.apply_points_function(func, works_on_bounding_box=True, **kwargs)
+        matrix = np.identity(self.dim)
+        matrix[dim, dim] = factor
+        self.apply_points_function(func, works_on_bounding_box=True, matrix=matrix, **kwargs)
         return self
 
     def rotate_about_origin(self, angle: float, axis: Vect3 = OUT) -> Self:
@@ -1335,6 +1349,7 @@ class Mobject(object):
         full_matrix[:matrix.shape[0], :matrix.shape[1]] = matrix
         self.apply_points_function(
             lambda points: np.dot(points, full_matrix.T),
+            matrix=full_matrix,
             **kwargs
         )
         return self

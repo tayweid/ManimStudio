@@ -3,6 +3,7 @@ grid the reference renderers draw, a normal on every row, alignment, one
 surface made into another of another size, and what stays untouched."""
 
 import itertools
+import math
 import os
 import tempfile
 import unittest
@@ -13,8 +14,9 @@ from PIL import Image
 
 from manimcanvas.animation.creation import ShowCreation
 from manimcanvas.animation.fading import FadeIn
-from manimcanvas.animation.transform import Restore, Transform
-from manimcanvas.constants import BLUE, LEFT, ORANGE, PI, RED, RIGHT, TAU
+from manimcanvas.animation.transform import ApplyMatrix, Restore, Transform
+from manimcanvas.constants import BLUE, LEFT, ORANGE, ORIGIN, OUT, PI, RED, RIGHT, TAU
+from manimcanvas.mobject.coordinate_systems import ThreeDAxes
 from manimcanvas.mobject.mobject import Group
 from manimcanvas.mobject import three_dimensions
 from manimcanvas.mobject.mobject_update_utils import always_redraw
@@ -25,6 +27,7 @@ from manimcanvas.mobject.types.vectorized_mobject import VMobject
 from manimcanvas.mobject.types.vmobject_3d import Circle3D, Text, VMobject3D
 from manimcanvas.utils import bezier_net
 from manimcanvas.utils.rate_functions import there_and_back
+from manimcanvas.utils.space_ops import rotation_matrix
 from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
 from tests.renderer_fixtures import build_scene
 
@@ -181,9 +184,31 @@ class EveryRowHasANormal(unittest.TestCase):
                 self.assertLess(degrees_off(surface.get_grid_unit_normals(), true), 5)
 
 
+SHEAR = np.array([[1, 1, 0], [0, 1, .5], [0, 0, 1]])
+# Linear maps that stretch, and what moves a surface by each.
+UNEVEN = {
+    "stretched": (np.diag([1, 1, 3]), lambda surface: surface.stretch(3, 2, about_point=ORIGIN)),
+    "squashed, in a group": (np.diag([.2, 1, 1]), lambda surface: Group(Group(surface)).stretch(.2, 0, about_point=ORIGIN)),
+    "stretched and mirrored": (np.diag([1, -2, 1]), lambda surface: surface.stretch(-2, 1, about_point=ORIGIN)),
+    "scaled by three factors": (np.diag([1.5, .3, .5]), lambda surface: surface.scale([1.5, .3, .5], about_point=ORIGIN)),
+    "sheared": (SHEAR, lambda surface: surface.apply_matrix(SHEAR)),
+    "sheared in a play": (SHEAR, lambda surface: play(ApplyMatrix(SHEAR, surface))),
+}
+
+
 class NormalsGoWithTheSurface(unittest.TestCase):
     """A normal is kept as a point a hair off the surface, which does not
     always go where the surface's own points go."""
+
+    def assert_as_built(self, surface, matrix, uv_func):
+        """``surface`` is, and is lit as, the one built where ``matrix`` puts
+        ``uv_func``'s."""
+        built = ParametricSurface(lambda u, v: matrix @ uv_func(u, v), u_range=surface.u_range,
+                                  v_range=surface.v_range, resolution=surface.resolution)
+        np.testing.assert_allclose(surface.get_grid_points(), built.get_grid_points(), rtol=1e-6, atol=1e-5)
+        # A mirror puts u and v, and so the side the built one faces, the other way round.
+        true = built.get_grid_unit_normals() * np.sign(np.linalg.det(matrix))
+        self.assertLess(degrees_off(surface.get_grid_unit_normals(), true), 1.5)
 
     def test_through_a_creation(self):
         """The rows past the growing edge wait on it, and are lit as it is."""
@@ -193,6 +218,77 @@ class NormalsGoWithTheSurface(unittest.TestCase):
                     part = whole.copy()
                     part.pointwise_become_partial(whole, 0, share, axis=axis)
                     self.assertLess(degrees_off(part.get_unit_normals(), part.get_points() * outward), 2)
+
+    def test_under_a_map_that_stretches(self):
+        shapes = {"sphere": lambda: Sphere(resolution=(21, 11)), "torus": lambda: Torus(resolution=(13, 9)), "bowl": bowl}
+        for (name, (matrix, move)), (shape, build) in itertools.product(UNEVEN.items(), shapes.items()):
+            with self.subTest(name, shape=shape):
+                surface = build()
+                move(surface)
+                self.assert_as_built(surface, matrix, surface.uv_func)
+        with self.subTest("a cone, stretched to its height as it is built"):
+            cone = Cone(height=3).shift(OUT)   # from halfway up its first height to its base
+            self.assert_as_built(cone, np.diag([1, 1, 3]), cone.uv_func)
+
+    def test_built_in_the_units_of_its_axes(self):
+        """Next to coordinates in the thousands a row has no room for a normal."""
+        size = dict(u_range=(0, 100), v_range=(0, 100), resolution=(41, 41))
+        for top, side in itertools.product((1, 1000, 1e6), (1, -1)):
+            hills = ParametricSurface(lambda u, v: [u, v, top * math.sin(u / 20) * math.cos(v / 25)], **size)
+            dome = around(lambda r: (r, top - top * (r / 100) ** 2), end=100)
+            for name, surface in (("hills", hills), ("a dome, closed at its top", dome)):
+                with self.subTest(name, top=top, side=side):
+                    factors = np.array([side * .06, .06, 3 / top])
+                    for dim, factor in enumerate(factors):
+                        surface.stretch(factor, dim, about_point=ORIGIN)
+                    self.assert_as_built(surface, np.diag(factors), surface.uv_func)
+        axes = ThreeDAxes((0, 100, 20), (0, 100, 20), (0, 1000, 200), width=6, height=6, depth=3)
+        surface = axes.get_parametric_surface(lambda u, v: [u, v, u * v / 10], **size).shift(-axes.get_origin())
+        self.assert_as_built(surface, np.diag([axis.get_unit_size() for axis in axes.get_axes()]), surface.uv_func)
+
+    def test_pressed_flat_it_faces_one_way(self):
+        """Either half of the sphere shows through the other."""
+        onto_a_wall = [[0, 0, 0], [1, 1, 0], [0, 0, 1]]
+        for name, press, side in (("stretched", lambda surface: surface.stretch(0, 2), OUT),
+                                  ("scaled", lambda surface: surface.scale([1, 1, 0]), OUT),
+                                  ("projected", lambda surface: surface.apply_matrix(onto_a_wall), RIGHT)):
+            for surface in (Sphere(resolution=(21, 11)), Cube(), Torus(resolution=(9, 9)), Circle3D()):
+                with self.subTest(name, surface=type(surface).__name__):
+                    for part in press(surface).family_members_with_points():
+                        np.testing.assert_allclose(part.get_unit_normals(), np.tile(side, (len(part.data), 1)), atol=1e-6)
+        with self.subTest("all but flat, where its rim faces out"):
+            sphere = Sphere(resolution=(21, 11)).stretch(1e-5, 2)
+            self.assertLess(degrees_off(sphere.get_grid_unit_normals(), sphere.get_grid_points() * (1, 1, 1e10)), 1.5)
+
+    def test_many_stretches_wear_nothing_out(self):
+        sphere = Sphere(resolution=(21, 11))
+        for frame in range(400):
+            sphere.stretch((1.05, 1 / 1.05)[frame % 2], 2)
+        self.assert_as_built(sphere, np.identity(3), sphere.uv_func)
+        for dim in range(3):
+            sphere.stretch(30, dim)
+        self.assert_as_built(sphere, 30 * np.identity(3), sphere.uv_func)
+
+    def assert_moved_as_points(self, build, matrix):
+        moved = build().apply_matrix(matrix)
+        both = build().apply_points_function(lambda points: np.dot(points, matrix.T), about_point=ORIGIN)
+        for part, other in zip(moved.get_family(), both.get_family()):
+            self.assertEqual(part.data.tobytes(), other.data.tobytes())
+
+    def test_where_it_is_right_to_move_both_as_points_nothing_else_is_done(self):
+        turn = rotation_matrix(1, [1, 2, 3])
+        for name, build, matrix in (
+                ("turned", Sphere, turn), ("mirrored", Sphere, np.diag([-1, 1, 1])), ("evenly scaled", Torus, 2 * turn),
+                ("a cylinder along its axis", Cylinder, np.diag([1, 1, 3])), ("a box along its edges", Cube, np.diag([1.5, .3, .1])),
+                ("a disc in its plane", Disk3D, np.array([[2, 1, 0], [0, 1, 0], [0, 0, 1]]))):
+            with self.subTest(name):
+                self.assert_moved_as_points(build, matrix)
+
+    def test_a_hole_does_not_spread(self):
+        """No net draws a surface with a hole in it, but a grid does."""
+        holed = lambda: ParametricSurface(lambda u, v: [u, v, u * v if u + v < 1.5 else math.nan], resolution=(9, 9))
+        self.assert_moved_as_points(holed, np.diag([1, 1, 3]))
+        self.assert_moved_as_points(Sphere, np.diag([1, 1, math.nan]))   # as set_depth's factor is, for such a one
 
 
 class NetAlignment(unittest.TestCase):
