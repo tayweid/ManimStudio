@@ -690,6 +690,7 @@ class AppServer:
                 await ws.close(code=1011, reason="no such scene")
                 return
             self._page_arrived(process)
+            held = True
             import websockets.asyncio.client as ws_client
 
             async def pump_page(source, sink):
@@ -750,10 +751,16 @@ class AppServer:
                     )
                     for task in pending:
                         task.cancel()
+                    # Before the scene's own socket closes: a scene at work
+                    # can take seconds to answer that, and an open meanwhile
+                    # was given the session this window had closed.
+                    held = False
+                    self._page_left(process)
             except Exception:
                 pass  # the scene died or the tab went away; both just close
             finally:
-                self._page_left(process)
+                if held:
+                    self._page_left(process)
                 await ws.close()
 
         async def handler(ws):

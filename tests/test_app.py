@@ -659,6 +659,74 @@ class IdleExitTests(unittest.TestCase):
             self.assertFalse(thread.is_alive(), "run_app outlived its idle exit")
 
 
+class BusySceneTests(unittest.TestCase):
+    """Closing a window clears its session however busy the scene is. The
+    page was counted out once the scene had answered the closing of its own
+    socket, which one at work can take seconds over, and an open in between
+    was given the session the window had closed."""
+
+    def test_an_open_after_the_window_closed_is_a_fresh_session(self):
+        import socket
+        import tempfile
+        from unittest import mock
+        from websockets.utils import accept_key
+        from manimcanvas.web import app
+
+        tmpdir = tempfile.TemporaryDirectory()
+        self.addCleanup(tmpdir.cleanup)
+        path = os.path.join(tmpdir.name, "app_scene.py")
+        Path(path).write_text(SCENE_SOURCE)
+        listener = socket.create_server(("127.0.0.1", 0))
+        self.addCleanup(listener.close)
+        port, held = listener.getsockname()[1], []
+        self.addCleanup(lambda: [conn.close() for conn in held])
+
+        def take_a_page_and_say_no_more():
+            conn, _ = listener.accept()
+            held.append(conn)
+            key = re.search(rb"(?i)sec-websocket-key: (\S+)", conn.recv(65536)).group(1)
+            conn.sendall(
+                b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\n"
+                b"Connection: Upgrade\r\nSec-WebSocket-Accept: "
+                + accept_key(key.decode()).encode() + b"\r\n\r\n\x81\x05hello")
+
+        class BusyScene:
+            url, ws_url, lines = f"http://localhost:{port}/", f"ws://127.0.0.1:{port}/", ()
+
+            def __init__(self, path, scene, identifier=""):
+                self.path, self.scene, self.id = path, scene, identifier
+                self.pages, self.closed_at = 0, None
+
+            def wait_for_url(self, timeout=25.0):
+                return self.url
+
+            def alive(self):
+                return True
+
+            def stop(self):
+                pass
+
+        for patch in (
+                mock.patch.object(app, "SceneProcess", BusyScene),
+                mock.patch.dict(os.environ, MANIMS_RECENTS_PATH=os.path.join(tmpdir.name, "recents.json"))):
+            patch.start()
+            self.addCleanup(patch.stop)
+        server = app.AppServer(tmpdir.name, port=0)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=take_a_page_and_say_no_more, daemon=True).start()
+        address = f"ws://localhost:{server.port}/"
+
+        def opened():
+            with ws_connect(address, origin=server.origin) as control:
+                return AppShellE2E._request(control, "open", path=path, scene="AppDemo")["scene_id"]
+
+        first = opened()
+        self.assertEqual(opened(), first)   # no page has reached it yet
+        with ws_connect(f"{address}scene/{first}", origin=server.origin) as page:
+            self.assertEqual(page.recv(timeout=5), "hello")
+        self.assertNotEqual(opened(), first, "a closed window's scene was reused")
+
+
 class NativeDialogGrantTests(unittest.TestCase):
     """The Open action hands over a file the user picked in the native
     dialog. A file with several scenes cannot be opened directly, so it

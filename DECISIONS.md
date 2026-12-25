@@ -734,6 +734,10 @@ strand a page. The cost is a process start on every reopen and the loss
 of a closed window's checkpoint history, which is what "clear the
 session" means.
 
+A page is counted out before the app hangs up on its scene (2026-12-25). A
+scene at work can take seconds to answer that, and until it had, an open was
+given the session the window had closed.
+
 ## A scene file carries its environment; the engine lends it maniml (2026-10-02)
 
 Taylor, from ManimLive.app refusing a dogfood scene for want of seaborn:
