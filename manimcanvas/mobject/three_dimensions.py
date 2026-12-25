@@ -56,7 +56,7 @@ class SurfaceMesh(VGroup):
     def init_points(self) -> None:
         uv_surface = self.uv_surface
 
-        full_nu, full_nv = uv_surface.resolution
+        full_nu, full_nv = uv_surface.get_grid_size()
         part_nu, part_nv = self.resolution
         # 'indices' are treated as floats. Later, there will be
         # an interpolation between the floor and ceiling of these

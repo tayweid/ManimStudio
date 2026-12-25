@@ -35,8 +35,10 @@ class Surface(Mobject):
     that passes through every sample. The reference renderers draw the net
     evaluated on the CPU at two steps per patch, which is exactly the
     sample grid; the GPU evaluates it at screen density. A subclass that
-    owns an explicit mesh (``VMobject3D``) sets ``net = False``."""
+    owns an explicit mesh (``VMobject3D``) sets ``net = False``. A surface
+    with a hole in it, where the function has no number, is one too."""
     net: bool = True
+    triangle_indices: np.ndarray | None = None
     render_primitive: int = 4
     shader_folder: str = "surface"
     data_dtype: np.dtype = np.dtype([
@@ -102,13 +104,17 @@ class Surface(Mobject):
             shading=shading,
             depth_test=depth_test,
         )
-        self.compute_triangle_indices()
+        if self.net or self.triangle_indices is None:
+            self.compute_triangle_indices()
 
     def uv_func(self, u: float, v: float) -> tuple[float, float, float]:
         # To be implemented in subclasses, or passed CE-style
         if self._ce_uv_func is not None:
             return self._ce_uv_func(u, v)
         return (u, v, 0.0)
+
+    def _points_at(self, uv: np.ndarray, uv_func: Callable | None = None) -> Vect3Array:
+        return np.array([(uv_func or self.uv_func)(u, v) for u, v in uv], dtype=float).reshape(-1, self.dim)
 
     def _sample(self, uv: np.ndarray) -> tuple[Vect3Array, Vect3Array]:
         """The points at the ``(n, 2)`` parameters ``uv``, and at each the
@@ -121,13 +127,10 @@ class Surface(Mobject):
             except Exception:
                 return np.full(self.dim, np.nan)
 
-        def points_at(function, uv):
-            return np.array([function(u, v) for u, v in uv], dtype=float).reshape(-1, self.dim)
-
-        points = points_at(self.uv_func, uv)
+        points = self._points_at(uv)
         with np.errstate(all="ignore"):
             along_u, along_v = (
-                points_at(beyond, uv + step) - points for step in self.epsilon * np.identity(2))
+                self._points_at(uv + step, beyond) - points for step in self.epsilon * np.identity(2))
             return points, cross(along_u, along_v)
 
     @Mobject.affects_data
@@ -140,6 +143,8 @@ class Surface(Mobject):
             indexing="ij",
         ), axis=-1).reshape(-1, 2)
         points, crosses = self._sample(uv)
+        if not np.isfinite(points).all():
+            return self._init_up_to_the_hole(uv, points)
 
         # Where the surface closes to a point (a cone's tip, a disc's centre)
         # one of the steps goes nowhere, and past the end of a square root it
@@ -161,6 +166,26 @@ class Surface(Mobject):
 
         self.set_points(points)
         self.data['d_normal_point'] = nudged
+
+    def _init_up_to_the_hole(self, uv: np.ndarray, points: Vect3Array) -> None:
+        self.compute_triangle_indices()
+        corners = uv
+        uv, _, triangles, sources = _up_to_the_hole(self._points_at, uv, points, self.triangle_indices.reshape(-1, 3))
+        self.net, self.triangle_indices = False, triangles.reshape(-1)
+        points, crosses = self._sample(uv)
+
+        # Steps from the edge lead into the hole. The limit again, from as far
+        # inside as they are long, and else the normal of the triangles there.
+        def bare():
+            areas = np.linalg.norm(crosses, axis=1)
+            return ~(areas > 1e-9 * np.nanmax(areas, initial=0))
+
+        inward = normalize_along_axis(corners[sources] - uv, 1)
+        edge = bare() & inward.any(axis=1)
+        crosses[edge] = self._sample(uv[edge] + 3 * self.epsilon * inward[edge])[1]
+        crosses[bare()] = _mesh_normals(points, triangles)[bare()]
+        self.set_points(points)
+        self.data['d_normal_point'] = points + self.normal_nudge * normalize_along_axis(crosses, 1)
 
     # The net, evaluated
 
@@ -249,11 +274,19 @@ class Surface(Mobject):
         grid = self.get_grid_data()
         return normalize_along_axis(grid['d_normal_point'] - grid['point'], 1)
 
+    def get_grid_size(self) -> tuple[int, int]:
+        """How many rows there are along u and along v, for what reads them so."""
+        nu, nv = self.resolution
+        if self.get_num_points() != nu * nv:
+            raise ValueError("This surface has a hole in it, or is a flat shape cut into triangles: its points are in no grid. "
+                             "uv_to_point, SurfaceMesh and TexturedSurface need one, from a function with a number everywhere.")
+        return nu, nv
+
     def uv_to_point(self, u, v):
         alpha1 = clip(inverse_interpolate(*self.u_range[:2], u), 0, 1)
         alpha2 = clip(inverse_interpolate(*self.v_range[:2], v), 0, 1)
         if not self.net:
-            nu, nv = self.resolution
+            nu, nv = self.get_grid_size()
             uv_grid = np.reshape(self.get_points(), (nu, nv, self.dim))
             scaled_u, scaled_v = alpha1 * (nu - 1), alpha2 * (nv - 1)
             u_int, v_int = int(scaled_u), int(scaled_v)
@@ -348,9 +381,7 @@ class Surface(Mobject):
         def across(points):
             if self.net:
                 return bezier_net.sample_normals(points.reshape(nu, nv, 3)).reshape(-1, 3)
-            normals, (a, b, c) = np.zeros_like(points), points[triangles].swapaxes(0, 1)
-            np.add.at(normals, triangles, cross(b - a, c - a)[:, np.newaxis])
-            return normals
+            return _mesh_normals(points, triangles)
 
         points, nudged = (self.data[key].astype(float) for key in self.pointlike_data_keys)
         if self.net:
@@ -359,6 +390,14 @@ class Surface(Mobject):
         room = np.spacing(np.float32(np.abs(points).max()))   # what a row can tell apart
 
         moved = np.array(func(points), dtype=float)
+        if not np.isfinite(moved).all():
+            rows, offsets = self.get_grid_data(), nudged - points
+            points, moved, triangles, sources = _up_to_the_hole(func, points, moved, triangles)
+            self.net, self.triangle_indices, self._grid_cache = False, triangles.reshape(-1), None
+            self.set_data(rows[sources])
+            nudged = points + offsets[sources]
+            if not self.has_points():
+                return
         with np.errstate(all="ignore"):
             normals = across(moved)
             sizes = np.linalg.norm(normals, axis=1)
@@ -580,6 +619,52 @@ class Surface(Mobject):
         return self.get_grid_data()[self.get_triangle_indices()]
 
 
+def _mesh_normals(points: Vect3Array, triangles: np.ndarray) -> Vect3Array:
+    """At each point the sum of its triangles' normals, the larger counting for more."""
+    normals, (a, b, c) = np.zeros_like(points), points[triangles].swapaxes(0, 1)
+    np.add.at(normals, triangles, cross(b - a, c - a)[:, np.newaxis])
+    return normals
+
+
+def _up_to_the_hole(func: Callable, places: np.ndarray, points: Vect3Array, triangles: np.ndarray) -> tuple:
+    """The part of a mesh where ``func`` has numbers. Its corners are at
+    ``places`` and were taken to ``points``, not all of them finite; a
+    triangle that only has some is cut where they end. Returns the places, the
+    points and the triangles that are left, and for each the row it is from."""
+    there = np.isfinite(points).all(axis=1)
+    has = there[triangles]
+    whole, cut, has = triangles[has.all(axis=1)], triangles[has.any(axis=1) & ~has.all(axis=1)], has[has.any(axis=1) & ~has.all(axis=1)]
+    # From the corner that is alone on its side of the edge, inside or out.
+    inside = has.sum(axis=1) == 1
+    alone = (has == inside[:, np.newaxis]).argmax(axis=1)
+    alone, after, before = np.take_along_axis(cut, (alone[:, np.newaxis] + np.arange(3)) % 3, axis=1).T
+    sides = np.concatenate([np.stack([alone, after], axis=1), np.stack([alone, before], axis=1)])
+    sides = np.where(there[sides[:, :1]], sides, sides[:, ::-1])   # each from in to out, and once
+    sides, which = np.unique(sides, axis=0, return_inverse=True)
+    first, second = len(points) + which.reshape(2, -1)
+
+    start, way = places[sides[:, 0]], places[sides[:, 1]] - places[sides[:, 0]]
+    reached, ends = np.zeros((len(sides), 1)), points[sides[:, 0]].copy()
+    for halving in range(1, 17):
+        tried = func(start + (reached + .5 ** halving) * way)
+        found = np.isfinite(tried).all(axis=1)
+        ends[found] = tried[found]
+        reached[found] += .5 ** halving
+        if halving == 8:
+            half_way = ends.copy()
+    # Towards a pole there is no end to come to: up to the last corner there.
+    endless = np.linalg.norm(ends - half_way, axis=1) > np.linalg.norm(half_way - points[sides[:, 0]], axis=1) / 2
+    ends[endless], reached[endless] = points[sides[endless, 0]], 0
+
+    triangles = np.concatenate([
+        whole, np.stack([alone, first, second], axis=1)[inside],
+        np.stack([first, after, before], axis=1)[~inside], np.stack([first, before, second], axis=1)[~inside]])
+    used, triangles = np.unique(triangles, return_inverse=True)
+    places, points = np.concatenate([places, start + reached * way]), np.concatenate([points, ends])
+    sources = np.concatenate([np.arange(len(there)), sides[:, 0]])
+    return places[used], points[used], triangles.reshape(-1, 3), sources[used]
+
+
 def _one_way(face: Vect3) -> Vect3:
     """Which way a surface that was pressed flat faces. The two sides of a
     sphere are then in one place, and show through each other unless both face
@@ -669,7 +754,7 @@ class TexturedSurface(Surface):
     @Mobject.affects_data
     def init_points(self):
         surf = self.uv_surface
-        nu, nv = surf.resolution
+        nu, nv = surf.get_grid_size()
         self.resize_points(surf.get_num_points())
         self.resolution = surf.resolution
         self.data['point'][:] = surf.data['point']

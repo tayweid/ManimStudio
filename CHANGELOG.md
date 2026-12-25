@@ -158,6 +158,9 @@ interfaces may still change before the first public release.
 - `Create`, `Write`, `Uncreate` and `ShowPassingFlash` work on `Circle3D`, 3D
   `Text` and other flat 3D shapes, which come along their longest side. They
   stopped the scene.
+- A 3D surface may have a hole in it, where its function has no number: a dome
+  over a square, or `sin(r) / r` at its middle. It ends smoothly where the
+  numbers do. Since surfaces became curved nets, one of these stopped the scene.
 - `Circle3D`, 3D `Text` and other flat 3D shapes are lit evenly, as a `Disk3D`
   is. One side was darker than the other.
 - A surface whose function goes no further than its range draws, as a dome

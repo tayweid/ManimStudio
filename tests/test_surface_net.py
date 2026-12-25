@@ -344,11 +344,8 @@ class NormalsGoWithTheSurface(unittest.TestCase):
             with self.subTest(name):
                 self.assert_moved_as_points(build, matrix)
 
-    def test_a_hole_does_not_spread(self):
-        """No net draws a surface with a hole in it, but a grid does."""
-        holed = lambda: ParametricSurface(lambda u, v: [u, v, u * v if u + v < 1.5 else math.nan], resolution=(9, 9))
-        self.assert_moved_as_points(holed, np.diag([1, 1, 3]))
-        self.assert_moved_as_points(Sphere, np.diag([1, 1, math.nan]))   # as set_depth's factor is, for such a one
+    def test_a_factor_that_is_no_number_does_not_stop_it(self):
+        self.assert_moved_as_points(Sphere, np.diag([1, 1, math.nan]))
 
     def test_a_flat_mesh_is_lit_as_the_path_it_fills(self):
         stood_up = VMobject3D(Circle().rotate(PI / 2, RIGHT))
@@ -359,6 +356,60 @@ class NormalsGoWithTheSurface(unittest.TestCase):
                                    ("by the fallback", fan, OUT)):
             with self.subTest(name):
                 np.testing.assert_allclose(mesh.get_unit_normals(), np.tile(normal, (len(mesh.data), 1)), atol=1e-3)
+
+
+class SurfaceWithAHole(unittest.TestCase):
+    """Where the function has no number there is no surface. No net has a hole,
+    so it is a mesh, up to the edge of where there are numbers."""
+
+    def over_a_square(self, height, resolution=(41, 41)):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")   # of numpy's, about the hole
+            return ParametricSurface(lambda u, v: [u, v, height(np.float64(u), np.float64(v))],
+                                     (-1.2, 1.2), (-1.2, 1.2), resolution=resolution)
+
+    def dome(self):
+        return self.over_a_square(lambda x, y: np.sqrt(1 - x * x - y * y))
+
+    def test_it_ends_where_the_numbers_do(self):
+        flat = ParametricSurface(lambda u, v: [u, v, 0], (-1.2, 1.2), (-1.2, 1.2), resolution=(41, 41))
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            bent = flat.apply_function(lambda p: [p[0], p[1], np.sqrt(1 - p[0] ** 2 - p[1] ** 2)])
+        for name, dome in (("built so", self.dome()), ("bent so", bent)):
+            with self.subTest(name):
+                points = dome.get_points().astype(float)
+                self.assertAlmostEqual(area(dome), TAU, delta=.02)
+                np.testing.assert_allclose(np.linalg.norm(points, axis=1), 1, atol=1e-6)
+                self.assertLess(points[:, 2].min(), .01)
+                self.assertLess(degrees_off(dome.get_unit_normals(), points), 25)   # at its edge, where it is upright
+                self.assertLess(degrees_off(*(rows[points[:, 2] > .5] for rows in (dome.get_unit_normals(), points))), 1.5)
+        hole = self.over_a_square(lambda x, y: np.where(x * x + y * y > .25, 0, np.nan))
+        self.assertAlmostEqual(area(hole), 2.4 ** 2 - PI / 4, delta=.005)
+        np.testing.assert_allclose(hole.get_unit_normals(), np.tile(OUT, (len(hole.data), 1)), atol=1e-3)
+
+    def test_a_single_point_without_a_number(self):
+        with self.subTest("that has a limit: the hole closes"):
+            hat = self.over_a_square(lambda x, y: np.sin(8 * np.hypot(x, y)) / (8 * np.hypot(x, y)))
+            self.assertAlmostEqual(hat.get_points()[:, 2].max(), 1, places=5)
+        with self.subTest("a pole: no spike towards it"):
+            size = 2.4 / 40
+            self.assertAlmostEqual(self.over_a_square(lambda x, y: 1 / (x * x + y * y)).get_points()[:, 2].max() * size ** 2, 1, places=4)
+
+    def test_in_plays(self):
+        for name, animate in (("revealed", ShowCreation), ("faded in", FadeIn), ("into a ball", lambda dome: Transform(dome, Sphere())),
+                              ("stretched", lambda dome: ApplyMatrix(np.diag([1, 1, 2]), dome))):
+            with self.subTest(name):
+                self.assertTrue(np.isfinite(play(animate(self.dome())).get_all_points()).all())
+        ball = play(Transform(Sphere(), self.dome()))
+        self.assertAlmostEqual(area(ball), area(self.dome()), places=4)
+        nothing = self.over_a_square(lambda x, y: np.nan)
+        self.assertFalse(play(FadeIn(nothing)).has_points())
+
+    def test_what_needs_a_grid_says_so(self):
+        for read in (SurfaceMesh, lambda dome: TexturedSurface(dome, image_path()), lambda dome: dome.uv_to_point(0, 0)):
+            with self.assertRaisesRegex(ValueError, "has a hole in it"):
+                read(self.dome())
 
 
 class NetAlignment(unittest.TestCase):

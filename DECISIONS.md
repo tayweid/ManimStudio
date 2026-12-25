@@ -52,6 +52,11 @@ what they had named as still wrong put right.
 - **A mesh is revealed along its longest side**, each triangle cut where the
   edge of the reveal crosses it. A net is revealed row by row, and the
   triangles of a mesh are in no order that could be followed.
+- **A surface with a hole is a mesh**, since no net has one. A triangle of the
+  grid that has numbers at some of its corners is cut where they end, found by
+  halving. Towards a pole there is no such place, and it stops at the last
+  corner with a number, without a spike. `TexturedSurface`, `SurfaceMesh` and
+  `uv_to_point` need the grid and say so. A mesh does not get rounder in a zoom.
 
 ## The watcher looks away while uv works (2026-12-25)
 
