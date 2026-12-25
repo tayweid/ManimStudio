@@ -102,6 +102,8 @@ interfaces may still change before the first public release.
   textured ones included. It was white there, and the lines a `SurfaceMesh`
   runs to the point were thin or missing. A dome whose `np.sqrt` ends at its
   rim draws; it stopped the scene.
+- `ShowCreation` of a 3D surface lights its growing edge as the rest of it. A
+  pale band went along with the edge.
 - A change made to a shape in the middle of its play, a colour set by an
   updater say, lasts. It showed for one frame.
 - `Write` finishes its last letter. For 2, 9 or 18 letters, among others, the

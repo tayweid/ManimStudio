@@ -14,7 +14,7 @@ from PIL import Image
 from manimcanvas.animation.creation import ShowCreation
 from manimcanvas.animation.fading import FadeIn
 from manimcanvas.animation.transform import Restore, Transform
-from manimcanvas.constants import BLUE, DEGREES, LEFT, ORANGE, PI, RED, RIGHT, TAU
+from manimcanvas.constants import BLUE, LEFT, ORANGE, PI, RED, RIGHT, TAU
 from manimcanvas.mobject.mobject import Group
 from manimcanvas.mobject import three_dimensions
 from manimcanvas.mobject.mobject_update_utils import always_redraw
@@ -138,6 +138,12 @@ CLOSED_UP = {
 }
 
 
+def degrees_off(normals, true):
+    """The angle between unit normals and the true ones, in the worst row."""
+    cosines = (normals * true).sum(axis=1) / np.linalg.norm(true, axis=1)
+    return np.degrees(np.arccos(np.clip(cosines, -1, 1).min()))
+
+
 class EveryRowHasANormal(unittest.TestCase):
     """A normal is a small step along u crossed with one along v. Where a
     surface closes up to a point one of them goes nowhere, and a row left
@@ -172,8 +178,21 @@ class EveryRowHasANormal(unittest.TestCase):
                 nu, nv = surface.resolution
                 true = np.array([true_normal(u, v) for u in np.linspace(*surface.u_range, nu)
                                  for v in np.linspace(*surface.v_range, nv)], dtype=float)
-                cosines = (surface.get_grid_unit_normals() * true).sum(axis=1) / np.linalg.norm(true, axis=1)
-                self.assertGreater(cosines.min(), np.cos(5 * DEGREES))
+                self.assertLess(degrees_off(surface.get_grid_unit_normals(), true), 5)
+
+
+class NormalsGoWithTheSurface(unittest.TestCase):
+    """A normal is kept as a point a hair off the surface, which does not
+    always go where the surface's own points go."""
+
+    def test_through_a_creation(self):
+        """The rows past the growing edge wait on it, and are lit as it is."""
+        for whole, outward in ((Sphere(), (1, 1, 1)), (Cylinder(), (1, 1, 0))):
+            for axis, share in itertools.product((0, 1), (.1, .55)):
+                with self.subTest(type(whole).__name__, axis=axis, share=share):
+                    part = whole.copy()
+                    part.pointwise_become_partial(whole, 0, share, axis=axis)
+                    self.assertLess(degrees_off(part.get_unit_normals(), part.get_points() * outward), 2)
 
 
 class NetAlignment(unittest.TestCase):

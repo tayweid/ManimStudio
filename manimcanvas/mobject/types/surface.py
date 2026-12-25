@@ -366,11 +366,12 @@ class Surface(Mobject):
             self.match_points(smobject)
 
         nu, nv = smobject.resolution
-        self.data['point'][:] = self.get_partial_points_array(
-            smobject.data['point'], a, b,
-            (nu, nv, 3),
-            axis=axis
-        )
+        for key in self.pointlike_data_keys:
+            self.data[key][:] = self.get_partial_points_array(
+                smobject.data[key], a, b,
+                (nu, nv, 3),
+                axis=axis
+            )
         # Written through a view, which no box hears of.
         self.refresh_bounding_box()
         return self
