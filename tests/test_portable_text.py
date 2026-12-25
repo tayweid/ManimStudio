@@ -9,7 +9,6 @@ import textwrap
 import unittest
 from unittest.mock import patch
 
-import manimpango
 import numpy as np
 
 import manimcanvas as m
@@ -18,9 +17,12 @@ from manimcanvas.mobject.svg.text_mobject import markup_to_svg
 
 
 class NativeText(unittest.TestCase):
+    @unittest.skipUnless(find_spec("manimpango"), "the basic install has no ManimPango")
     def test_two_processes_can_draw_the_same_text(self):
         """Pango writes to a file. It was named by the text, so the first to be
         done removed the other's."""
+        import manimpango
+
         draw = markup_to_svg.__wrapped__.__wrapped__   # past what is kept of it
         native, wanted = manimpango.MarkupUtils.text2svg, draw("one text")
         with patch.object(manimpango.MarkupUtils, "text2svg") as text2svg:
