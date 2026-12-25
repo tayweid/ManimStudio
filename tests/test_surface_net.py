@@ -17,6 +17,7 @@ from manimcanvas.animation.fading import FadeIn
 from manimcanvas.animation.transform import ApplyMatrix, Restore, Transform
 from manimcanvas.constants import BLUE, LEFT, ORANGE, ORIGIN, OUT, PI, RED, RIGHT, TAU
 from manimcanvas.mobject.coordinate_systems import ThreeDAxes
+from manimcanvas.mobject.geometry import Circle
 from manimcanvas.mobject.mobject import Group
 from manimcanvas.mobject import three_dimensions
 from manimcanvas.mobject.mobject_update_utils import always_redraw
@@ -289,6 +290,16 @@ class NormalsGoWithTheSurface(unittest.TestCase):
         holed = lambda: ParametricSurface(lambda u, v: [u, v, u * v if u + v < 1.5 else math.nan], resolution=(9, 9))
         self.assert_moved_as_points(holed, np.diag([1, 1, 3]))
         self.assert_moved_as_points(Sphere, np.diag([1, 1, math.nan]))   # as set_depth's factor is, for such a one
+
+    def test_a_flat_mesh_is_lit_as_the_path_it_fills(self):
+        stood_up = VMobject3D(Circle().rotate(PI / 2, RIGHT))
+        with patch("manimcanvas.mobject.types.vmobject_3d.earclip_triangulation", side_effect=RuntimeError):
+            fan = Circle3D()
+        for name, mesh, normal in (("off centre", Circle3D(arc_center=[5, 0, 0]), OUT), ("text", Text("Rag"), OUT),
+                                   ("stood up", stood_up, (0, -1, 0)), ("clockwise", VMobject3D(Circle().reverse_points()), -OUT),
+                                   ("by the fallback", fan, OUT)):
+            with self.subTest(name):
+                np.testing.assert_allclose(mesh.get_unit_normals(), np.tile(normal, (len(mesh.data), 1)), atol=1e-3)
 
 
 class NetAlignment(unittest.TestCase):

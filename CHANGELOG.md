@@ -109,6 +109,8 @@ interfaces may still change before the first public release.
   axes by `get_parametric_surface`. A `Cone` is stretched to its height as it
   is built, so one of any height but 1 looks a little different. Its light and
   shade were in the wrong places, and a sphere pressed flat had a white spot.
+- `Circle3D`, 3D `Text` and other flat 3D shapes are lit evenly, as a `Disk3D`
+  is. One side was darker than the other.
 - A change made to a shape in the middle of its play, a colour set by an
   updater say, lasts. It showed for one frame.
 - `Write` finishes its last letter. For 2, 9 or 18 letters, among others, the

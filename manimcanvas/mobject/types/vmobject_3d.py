@@ -103,10 +103,13 @@ class VMobject3D(Surface):
             # print(f"Triangulation failed: {e}")
             # Fallback: create a simple triangulated shape
             self.init_simple_triangulation(polygon_points)
-            return
-        
-        # Create the triangulated surface data
-        self.set_points_from_triangulation(polygon_points, triangle_indices)
+        else:
+            # Create the triangulated surface data
+            self.set_points_from_triangulation(polygon_points, triangle_indices)
+
+        # Flat, and lit on the side the path it fills is.
+        normal = vmobject.family_members_with_points()[0].get_unit_normal()
+        self.data['d_normal_point'] = self.data['point'] + self.normal_nudge * normal
     
     def get_polygon_from_vmobject(self, vmobject: VMobject) -> list[list[np.ndarray]]:
         """Convert VMobject bezier curves to polygon points, returning a list of rings"""
