@@ -15,9 +15,11 @@ from manimcanvas.animation.animation import Animation
 from manimcanvas.animation.composition import LaggedStart
 from manimcanvas.animation.creation import DrawBorderThenFill, ShowCreation, Uncreate, Write
 from manimcanvas.animation.fading import FadeIn, FadeOut, FadeTransform, VFadeIn, VFadeOut
-from manimcanvas.animation.indication import ShowPassingFlash
+from manimcanvas.animation.indication import Indicate, ShowPassingFlash, TurnInsideOut, WiggleOutThenIn
+from manimcanvas.animation.movement import Homotopy, MoveAlongPath, PhaseFlow
 from manimcanvas.animation.rotation import Rotate, Rotating
 from manimcanvas.animation.transform import Transform
+from manimcanvas.animation.update import MaintainPositionRelativeTo, UpdateFromAlphaFunc, UpdateFromFunc
 from manimcanvas.constants import BLUE, DOWN, GREEN, GREY, LEFT, ORIGIN, OUT, PI, PINK, RED, RIGHT, UP, YELLOW
 from manimcanvas.mobject.functions import FunctionGraph
 from manimcanvas.mobject.geometry import Annulus, Circle, DashedLine, Dot, Line, Polygon, Square
@@ -873,6 +875,32 @@ class LibraryPixels(unittest.TestCase):
     def test_stroke_cases_match_phase_a(self):
         self.hold_strokes(PHASE_B_ROWS, "phase_a", PHASE_A)
 
+    def test_a_shape_turned_inside_out(self):
+        # It is drawn all the way (but flat, half way), and left as its points
+        # reversed are drawn: a letter's outline, once turned, had lines from
+        # one contour to the next.
+        shapes = {"square": lambda: Square(fill_color=BLUE, fill_opacity=.6), "word": lambda: Text("B8g", font_size=200),
+                  "ring": lambda: Annulus(inner_radius=.5, outer_radius=1.5, fill_color=GREEN, fill_opacity=.6)}
+        for name, make in shapes.items():
+            for mode in ("off", "gpu"):
+                with self.subTest(shape=name, mode=mode), patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+                    shape = make().set_stroke(YELLOW, 6)
+                    scene, wire = build_scene(shape, resolution=(480, 270), samples=4), GeometryCache()
+
+                    def still():
+                        return self.render(*parse_geometry_message(serialize_scene(scene, wire)))
+                    background = still()[0, 0]
+                    turn = TurnInsideOut(shape, rate_func=lambda t: t)
+                    turn.begin()
+                    for alpha in (.2, .45, .55, .8, 1.0):
+                        turn.interpolate(alpha)
+                        last = still()
+                        self.assertGreater((np.abs(last - background).max(axis=2) > 24).sum(), 200, alpha)
+                    turn.finish()
+                    after, scene.mobjects[0] = still(), make().set_stroke(YELLOW, 6).reverse_points()
+                    for drawn in (last, after):
+                        self.assertLessEqual((np.abs(drawn - still()).max(axis=2) > 24).sum(), 4)
+
     def test_sources_rebuilt_by_an_updater_match_the_cpu_path(self):
         # B6's PriceDiscovery 3.a plays: the dashes' blends drew a magenta
         # fan to the rebuilt sources' stale base point, 5.5% of this frame.
@@ -1015,6 +1043,176 @@ class PlaysAmongOthers(unittest.TestCase):
             anim.interpolate(.5)
             anim.finish()
             self.assertEqual([float(letter.data["stroke_width"].max()) for letter in letters], [0] * count)
+
+
+class GroupsAroundAPlay(unittest.TestCase):
+    """A play moves a member of a group that something else is placed by: at
+    every frame and after the play, the group's box is the box of what its
+    members draw. The stack is the default one, in every mode."""
+
+    MODES = ("off", "shadow", "gpu")
+    ALPHAS = (.2, .5, .9, 1.0)
+    # A member moved by itself: the writers there are, and each program.
+    ALONE = {
+        "transform": lambda m: Transform(m, m.copy().scale(1.5).shift(2 * UP)),
+        "arc": lambda m: Transform(m, m.copy().shift(2 * UP), path_arc=1.0),
+        "animate": lambda m: m.animate.shift(3 * UP).build(),
+        "fade in": lambda m: FadeIn(m, shift=2 * UP),
+        "fade out": lambda m: FadeOut(m, shift=2 * UP, scale=.5),
+        "indicate": lambda m: Indicate(m, scale_factor=3),
+        "draw": DrawBorderThenFill, "create": ShowCreation, "flash": ShowPassingFlash, "vfade": VFadeIn,
+        "rotate": lambda m: Rotate(m, angle=2.0, about_point=ORIGIN),
+        "homotopy": lambda m: Homotopy(lambda x, y, z, t: (x, y + 2 * t, z), m),
+        "wiggle": lambda m: WiggleOutThenIn(m, scale_value=2),
+        "flow": lambda m: PhaseFlow(lambda p: UP, m),
+        "path": lambda m: MoveAlongPath(m, Line(ORIGIN, 3 * UP)),
+        "update": lambda m: UpdateFromAlphaFunc(m, lambda each, alpha: each.move_to(3 * alpha * UP)),
+    }
+
+    @staticmethod
+    def shapes():
+        """A square, a circle and a line in two groups, one inside the other,
+        whose boxes have been read, as arranging them reads them."""
+        inner = VGroup(Square(fill_opacity=1), Circle())
+        outer = VGroup(inner, Line(LEFT, RIGHT)).arrange(RIGHT)
+        return outer, inner, [*inner, outer[1]]
+
+    def hold(self, group):
+        """``group``'s box against its members' rows."""
+        points = np.vstack([mob.get_points() for mob in group.get_family() if mob.has_points()])
+        np.testing.assert_allclose(group.get_bounding_box()[[0, 2]], [points.min(axis=0), points.max(axis=0)], atol=1e-5)
+
+    def play(self, build, mode):
+        """``build(outer, inner, leaves)``'s animation, both groups held at
+        every frame and after it, and a label placed by the outer one."""
+        with patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+            outer, inner, leaves = self.shapes()
+            label = Dot()
+            label.add_updater(lambda dot: dot.next_to(outer, UP, buff=.25))
+            anim = build(outer, inner, leaves)
+            for group in (outer, inner):
+                group.get_bounding_box()
+            places = []
+
+            def frame():
+                label.update()   # as the scene does after it interpolates
+                places.append(label.get_bottom()[1])
+                tops = [leaf.get_points()[:, 1].max() for leaf in leaves]
+                self.assertAlmostEqual(places[-1], max(tops) + .25, places=5)
+                for group in (outer, inner):
+                    self.hold(group)
+
+            anim.begin()
+            for alpha in self.ALPHAS:
+                anim.interpolate(alpha)
+                frame()
+            anim.finish()
+            frame()
+            self.assertAlmostEqual(Dot().next_to(outer, UP, buff=.25).get_bottom()[1], places[-1], places=5)
+            return places
+
+    def test_a_member_moved_alone(self):
+        for name, play in self.ALONE.items():
+            for mode in self.MODES:
+                with self.subTest(play=name, mode=mode):
+                    self.play(lambda outer, inner, leaves: play(leaves[0]), mode)
+
+    def test_the_label_goes_where_the_member_takes_it(self):
+        # The report: 1.33 above a group whose square a play had lifted to 3.
+        for mode in self.MODES:
+            with self.subTest(mode=mode), patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+                group = VGroup(Square(), Circle()).arrange(RIGHT)
+                group.get_bounding_box()
+                anim = Transform(group[0], group[0].copy().shift(2 * UP), rate_func=lambda t: t)
+                anim.begin()
+                anim.interpolate(.5)
+                self.assertAlmostEqual(group.get_top()[1], 2, places=6)
+                self.assertAlmostEqual(Dot().next_to(group, UP).get_bottom()[1], 2.25, places=6)
+                anim.interpolate(1)
+                anim.finish()
+                self.assertAlmostEqual(group.get_top()[1], 3, places=6)
+                self.assertAlmostEqual(Dot().next_to(group, UP).get_bottom()[1], 3.25, places=6)
+
+    def test_members_sent_off_one_after_another(self):
+        up = {"transform": lambda m: Transform(m, m.copy().shift(2 * UP)), "animate": lambda m: m.animate.shift(2 * UP),
+              "fade": lambda m: FadeIn(m, shift=2 * UP), "rotate": lambda m: Rotate(m, about_point=ORIGIN)}
+        plays = {f"lagged {name}": lambda o, i, leaves, each=each: LaggedStart(*map(each, leaves), lag_ratio=.4)
+                 for name, each in up.items()}
+        # The family of one animation, a lag between its members: the group's
+        # own box, first of the family, went ahead of all of them.
+        plays["family"] = lambda outer, inner, leaves: Transform(outer, outer.copy().shift(2 * UP), lag_ratio=.4)
+        plays["inner family"] = lambda outer, inner, leaves: FadeIn(inner, shift=2 * UP, lag_ratio=.4)
+        for name, play in plays.items():
+            for mode in self.MODES:
+                with self.subTest(play=name, mode=mode):
+                    self.play(play, mode)
+
+    def test_a_member_moved_with_another_group(self):
+        # A square of the inner group and the line beside it, turned as a
+        # group made for the turn, which the others know nothing of.
+        def anchored(m):
+            post = m.copy()
+            return LaggedStart(UpdateFromFunc(post, lambda each: each.shift(.5 * UP)), MaintainPositionRelativeTo(m, post),
+                               lag_ratio=0)
+
+        plays = {name: self.ALONE[name] for name in ("transform", "fade in", "create", "homotopy", "wiggle",
+                                                     "flow", "path", "update")}
+        plays.update({"rotate": lambda m: Rotate(m, angle=2.0), "anchored": anchored,
+                      "function": lambda m: UpdateFromFunc(m, lambda each: each.shift(.5 * UP))})
+        for name, play in plays.items():
+            for mode in self.MODES:
+                with self.subTest(play=name, mode=mode):
+                    self.play(lambda outer, inner, leaves: play(VGroup(leaves[0], leaves[2])), mode)
+
+    def test_an_interpolation_outside_a_play(self):
+        # What an updater of the scene's own does.
+        outer, inner, leaves = self.shapes()
+        start, end = leaves[0].copy(), leaves[0].copy().shift(2 * UP)
+        for alpha in self.ALPHAS:
+            leaves[0].interpolate(start, end, alpha)
+            for group in (outer, inner):
+                self.hold(group)
+
+    def test_reading_the_box_leaves_the_rows_to_the_gpu(self):
+        # The members' boxes are blended with their rows: a label beside the
+        # group costs no evaluation of a blend.
+        with patch.dict(os.environ, MANIMS_PROGRAMS="gpu"):
+            outer, inner, leaves = self.shapes()
+            anim = LaggedStart(*(leaf.animate.shift(2 * UP) for leaf in leaves), lag_ratio=.4)
+            anim.begin()
+            with patch.object(Mobject, "_materialize_program", side_effect=AssertionError("rows read")):
+                for alpha in self.ALPHAS:
+                    anim.interpolate(alpha)
+                    self.assertGreater(outer.get_top()[1], 1)
+            anim.finish()
+
+    def test_the_work_grows_with_the_members(self):
+        # Each member tells its groups once a frame, and the group's box is
+        # reduced once, by the label that reads it.
+        def work(count, mode):
+            with patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+                group = VGroup(*(VGroup(Square()) for _ in range(count))).arrange_in_grid()
+                outer = VGroup(VGroup(group), Dot())
+                outer.get_bounding_box()
+                moves = LaggedStart(*(member[0].animate.shift(UP) for member in group), lag_ratio=.01)
+                moves.begin()
+                outer.get_bounding_box()
+                told, reduced = [], []
+                refresh, reduce = Mobject.refresh_bounding_box, Mobject.compute_bounding_box
+                with patch.object(Mobject, "refresh_bounding_box",
+                                  lambda self, *args, **kwargs: (told.append(1), refresh(self, *args, **kwargs))[1]), \
+                        patch.object(Mobject, "compute_bounding_box",
+                                     lambda self: (reduced.append(self), reduce(self))[1]):
+                    moves.interpolate(.5)
+                    outer.get_top()
+                    outer.get_center()
+                self.assertEqual(reduced, [outer])
+                return len(told)
+
+        for mode in self.MODES:
+            few, many = work(10, mode), work(80, mode)
+            self.assertGreater(few, 0)
+            self.assertLessEqual(many, 8 * few, mode)
 
 
 if __name__ == "__main__":

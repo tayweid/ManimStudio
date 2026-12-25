@@ -399,10 +399,16 @@ class TurnInsideOut(Transform):
         super().__init__(mobject, path_arc=path_arc, **kwargs)
 
     def create_target(self) -> Mobject:
-        result = self.mobject.copy().reverse_points()
-        if isinstance(result, VMobject):
-            result.refresh_triangulation()
-        return result
+        return self.mobject.copy().reverse_points()
+
+    def interpolate_submobject(self, submob: Mobject, start: Mobject, target_copy: Mobject, alpha: float):
+        super().interpolate_submobject(submob, start, target_copy, alpha)
+        # The arc comes a rounding short of its ends, and a letter keeps its
+        # contours apart by a point that repeats exactly: once turned, its
+        # outline had a line from one contour to the next.
+        if alpha in (0, 1):
+            submob.set_points((start, target_copy)[int(alpha)].get_points())
+        return self
 
 
 class FlashyFadeIn(AnimationGroup):

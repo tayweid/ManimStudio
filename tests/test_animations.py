@@ -1,13 +1,15 @@
 """Unit tests for manimcanvas-specific animations (no GL context needed)."""
 
+import os
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 
 from manimcanvas import (
-    DOWN, LEFT, RIGHT, UP, Animation, FadeIn, FlickerIn, Polygon, Rotating,
-    ShowIncreasingSubsets, Square, Transform, VGroup, ValueTracker,
-    always_redraw,
+    DOWN, LEFT, RIGHT, UP, Animation, Annulus, FadeIn, FlickerIn, Polygon,
+    Rotating, ShowIncreasingSubsets, Square, Text, Transform, TurnInsideOut,
+    VGroup, VMobject, ValueTracker, always_redraw, there_and_back,
 )
 from manimcanvas.animation.fading import _flicker_schedule
 
@@ -105,3 +107,56 @@ class UpdatersDuringAnimationTests(unittest.TestCase):
         np.testing.assert_allclose(
             live.get_points(),
             0.5 * anim.starting_mobject.get_points() + 0.5 * anim.target_copy.get_points())
+
+
+class TurnInsideOutTests(unittest.TestCase):
+    """It called a method that VMobject does not have, and raised on every
+    path. How it draws is tests/test_program_library.py's."""
+
+    @staticmethod
+    def two_contours():
+        """A square and a triangle inside it: one path, whose contours have
+        different lengths, so they break elsewhere once it is reversed."""
+        path = VMobject(fill_opacity=1)
+        path.set_points_as_corners([[0, 0, 0], [3, 0, 0], [3, 3, 0], [0, 3, 0], [0, 0, 0]])
+        path.start_new_path(np.array([1.0, 1.0, 0]))
+        return path.add_points_as_corners([[2, 1, 0], [1.5, 2, 0], [1, 1, 0]])
+
+    def test_a_path_ends_as_its_own_points_reversed(self):
+        shapes = {"square": Square, "ring": Annulus, "contours": self.two_contours,
+                  "open": lambda: VMobject().set_points_as_corners([LEFT, UP, RIGHT, DOWN]),
+                  "letters": lambda: Text("B8"), "group": lambda: VGroup(self.two_contours(), VGroup(Square()))}
+        for name, make in shapes.items():
+            for mode in ("off", "shadow", "gpu"):
+                for rate, expected in ((lambda t: t, make().reverse_points()), (there_and_back, make())):
+                    with self.subTest(shape=name, mode=mode, returns=rate is there_and_back), \
+                            patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+                        shape = make()
+                        turn = TurnInsideOut(shape, rate_func=rate)
+                        turn.begin()
+                        for alpha in (0.25, 0.5, 0.75, 1.0):
+                            turn.interpolate(alpha)
+                        turn.finish()
+                        for mob, end in zip(shape.family_members_with_points(), expected.family_members_with_points()):
+                            # Exactly: two contours are apart where a point
+                            # repeats, and a rounding there joins them.
+                            np.testing.assert_array_equal(mob.get_points(), end.get_points())
+                            np.testing.assert_array_equal(
+                                mob.get_subpath_end_indices(), mob.get_subpath_end_indices_from_points(end.get_points()))
+
+    def test_what_another_animation_gives_the_shape_stays(self):
+        square = Square(fill_opacity=1)
+        turn = TurnInsideOut(square)
+        turn.begin()
+        turn.interpolate(0.5)
+        square.set_fill('#FF0000')
+        turn.interpolate(1.0)
+        turn.finish()
+        self.assertEqual(square.get_fill_color(), '#FF0000')
+
+    def test_a_reversed_group_keeps_its_members_contours(self):
+        group = VGroup(self.two_contours())
+        group[0].get_subpath_end_indices()
+        group.reverse_points()
+        np.testing.assert_array_equal(
+            group[0].get_subpath_end_indices(), group[0].get_subpath_end_indices_from_points(group[0].get_points()))

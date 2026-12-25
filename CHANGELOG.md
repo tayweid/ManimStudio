@@ -46,6 +46,7 @@ interfaces may still change before the first public release.
 - A filled shape with several outlines no longer shows a stray sliver while
   it is being written or created (the dot of an "i", a ring's hole).
 - `FadeTransform` draws its outlines while it plays.
+- `TurnInsideOut` plays. It stopped with an error on every shape.
 - A `Transform` into something with more pieces draws the outlines of the
   pieces it adds, and a morph between different letters fills without
   slivers.
@@ -60,6 +61,11 @@ interfaces may still change before the first public release.
 - A label that follows a shape while `ShowCreation`, `Write` or `Uncreate`
   draws it stays with the part drawn so far. It stopped at the first place
   it was given.
+- A group knows where its members are while a play moves one of them, and
+  after it. A label, a brace or a frame placed by the group went to where the
+  group was before the play. **This can move things in a scene you already
+  have:** look again at whatever is placed by a group during or after such a
+  play, above all where a position was adjusted by eye.
 - `Rotating` turns a shape in place while something else is placed by it.
   The shape drifted away.
 - A 3D surface can become one of another size, by `Transform(Sphere(),

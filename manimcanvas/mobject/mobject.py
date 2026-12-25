@@ -2244,6 +2244,9 @@ class Mobject(object):
         self.bounding_box[:] = path_func(
             mobject1.get_bounding_box(), mobject2.get_bounding_box(), alpha
         )
+        # The groups' boxes were reduced from this one, and are no longer.
+        for parent in self.parents:
+            parent.refresh_bounding_box()
         return wrote
 
     def pointwise_become_partial(self, mobject, a, b) -> Self:
