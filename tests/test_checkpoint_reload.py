@@ -881,11 +881,11 @@ class TestFileWatcher(unittest.TestCase):
         order this save's time would stand for the text read before it."""
         self.save('a = 1\n')
 
-        def open_as_it_is_saved(path):
-            with open(path) as f:
-                text = f.read()
+        def open_as_it_is_saved(path, mode):
+            with open(path, mode) as f:
+                data = f.read()
             self.save('a = 2\n')
-            return io.StringIO(text)
+            return io.BytesIO(data)
 
         with patch('manimcanvas.scene.file_watcher.open', open_as_it_is_saved, create=True):
             watcher = self.watcher()

@@ -431,6 +431,9 @@ interfaces may still change before the first public release.
   until the next edit to one. A presentation keeps the file as it was when
   it began, and a save made during it plays when it ends. While the file has
   errors, the rail and Right go on with the last version that had none.
+- **A recording is known by the file it was made from.** When the file was
+  saved while a recording rendered, the video was marked as made from the new
+  file, and Present played the old scene as if it were current.
 - **A presentation clicker steps the viewer.** A clicker's two buttons
   send Page Down and Page Up, which the viewer ignored: it listened for
   the arrows alone, so only a clicker switched to send arrows worked. Page

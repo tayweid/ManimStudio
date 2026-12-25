@@ -6,6 +6,7 @@ whole mode rests on: the frame of the video at a checkpoint's recorded
 time matches the still that `--export-checkpoints` saves.
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -17,9 +18,15 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
+from manimcanvas.scene.file_watcher import file_version
 from manimcanvas.web.present_bundle import build_meta, write_pausepoints
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def file_hash(data):
+    """The hash a table names its scene file by, of the file's bytes."""
+    return hashlib.blake2b(data, digest_size=16).hexdigest()
 
 
 def stub_scene(tmpdir, pause_anchored=False, checkpoints=None):
@@ -31,6 +38,7 @@ def stub_scene(tmpdir, pause_anchored=False, checkpoints=None):
 
     scene = FakeScene()
     scene._scene_filepath = str(source)
+    scene._file_version = file_version(source)
     scene._pause_anchored = lambda: pause_anchored
     scene._get_source_units = lambda: []
     scene.time = 2.5
@@ -65,6 +73,21 @@ class BuildMetaTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             meta = build_meta(stub_scene(d, pause_anchored=False))
         self.assertTrue(all(c["stop"] for c in meta["checkpoints"]))
+
+    def test_the_source_is_the_version_the_scene_was_made_from(self):
+        """Not the one on disk by the time the table is written: a save
+        made while a long render ran is not what was recorded."""
+        for newline in (b"\n", b"\r\n"):
+            with self.subTest(newline=newline), tempfile.TemporaryDirectory() as d:
+                scene = stub_scene(d)
+                source = Path(scene._scene_filepath)
+                source.write_bytes(b"class Fake: pass" + newline)
+                os.utime(source, (1_000_000_000, 1_000_000_000))
+                scene._file_version = file_version(source)
+                source.write_bytes(b"class Fake: saved = True" + newline)
+                self.assertEqual(build_meta(scene)["source"], {
+                    "file": "scene.py", "mtime": 1_000_000_000,
+                    "hash": file_hash(b"class Fake: pass" + newline)})
 
     def test_table_lands_beside_the_movie_and_nothing_else(self):
         """The presentation cache is the rendered mp4 plus ONE json — no
@@ -303,6 +326,43 @@ class RenderAlignmentE2E(unittest.TestCase):
             mean_diff, 8.0,
             f"video frame at t={checkpoint['time']} diverges from the "
             f"checkpoint PNG (mean |diff| {mean_diff:.2f})")
+
+
+SAVED_SCENE = textwrap.dedent('''\
+    from manim import *
+
+    class Saved(Scene):
+        def construct(self):
+            square = Square()
+            self.play(FadeIn(square), run_time=0.1)
+            with open(__file__, "a") as f:
+                f.write("# saved while it rendered\\n")
+            self.play(square.animate.shift(RIGHT), run_time=0.1)
+''')
+
+
+@unittest.skipIf(shutil.which("ffmpeg") is None, "ffmpeg not available")
+class SaveDuringRenderE2E(unittest.TestCase):
+    """What the viewer's Download runs (--export-present), on a scene file
+    saved while it renders: the scene saves it itself, between its plays."""
+
+    def test_the_recording_does_not_pass_for_the_file_as_saved(self):
+        with tempfile.TemporaryDirectory() as d:
+            source = Path(d) / "saved_scene.py"
+            source.write_text(SAVED_SCENE)
+            made_from = source.read_bytes()
+            result = subprocess.run(
+                [sys.executable, "-m", "manimcanvas", str(source), "Saved",
+                 "--export-present"],
+                cwd=d, env={**os.environ, "PYTHONPATH": REPO_ROOT},
+                capture_output=True, text=True, timeout=300,
+            )
+            output = result.stdout + result.stderr
+            table = Path(d) / "media" / "Saved_present" / "present.json"
+            self.assertTrue(table.is_file(), output)
+            self.assertNotEqual(source.read_bytes(), made_from, output)
+            recorded = json.loads(table.read_text())["source"]["hash"]
+            self.assertEqual(recorded, file_hash(made_from), output)
 
 
 @unittest.skipIf(shutil.which("ffmpeg") is None or shutil.which("ffprobe") is None,

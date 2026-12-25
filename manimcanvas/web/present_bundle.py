@@ -13,7 +13,6 @@ video player.
 """
 from __future__ import annotations
 
-import hashlib
 import json
 from pathlib import Path
 
@@ -42,13 +41,15 @@ def pausepoints_path_for(scene) -> Path | None:
             if media else None)
 
 
-def source_fingerprint(source_path: Path) -> dict:
-    """Identity of the scene file a table was baked from, for staleness."""
+def source_fingerprint(scene) -> dict:
+    """Identity of the scene file a table was baked from, for staleness: of
+    the version the scene was made from, not the one on disk by now. A
+    render can take minutes, and a save made meanwhile is not in it."""
+    mtime, _, digest = scene._file_version
     return {
-        "file": source_path.name,
-        "mtime": source_path.stat().st_mtime,
-        "hash": hashlib.blake2b(
-            source_path.read_bytes(), digest_size=16).hexdigest(),
+        "file": Path(scene._scene_filepath).name,
+        "mtime": mtime,
+        "hash": digest,
     }
 
 
@@ -80,7 +81,7 @@ def build_meta(scene) -> dict:
         "fps": int(scene.camera.fps),
         "duration": float(scene.time),
         "resolution": list(scene.camera.get_pixel_shape()),
-        "source": source_fingerprint(Path(scene._scene_filepath)),
+        "source": source_fingerprint(scene),
         "pause_anchored": pause_mode,
         "checkpoints": checkpoints,
     }

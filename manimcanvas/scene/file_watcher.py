@@ -1,6 +1,8 @@
 """File watching functionality for automatic scene reloading."""
 
 import difflib
+import hashlib
+import io
 import logging
 import os
 import threading
@@ -66,21 +68,25 @@ class CodeDiffer:
         return None
 
 
-def file_version(filepath) -> Tuple[float, str]:
-    """The file's modification time and its text, the time taken first. A
-    save that lands meanwhile then has a newer time, which the next poll
-    looks into. Taken last, the save's own time would stand for the text
-    read before it, and the save would never be seen."""
+def file_version(filepath) -> Tuple[float, str, str]:
+    """The file's modification time, its text and the hash of its bytes
+    (a recording's name for the file it was made from,
+    web/present_bundle.py), the time taken first. A save that lands
+    meanwhile then has a newer time, which the next poll looks into. Taken
+    last, the save's own time would stand for the text read before it, and
+    the save would never be seen."""
     mtime = os.stat(filepath).st_mtime
-    with open(filepath) as f:
-        return mtime, f.read()
+    with open(filepath, "rb") as f:
+        data = f.read()
+    text = io.TextIOWrapper(io.BytesIO(data)).read()  # as open() reads text
+    return mtime, text, hashlib.blake2b(data, digest_size=16).hexdigest()
 
 
 class SimpleFileWatcher:
     """Simple polling-based file watcher."""
     
     def __init__(self, filepath: str, callback: Callable[[Dict], None], check_interval: float = 1.0,
-                 version: Optional[Tuple[float, str]] = None):
+                 version: Optional[Tuple[float, str, str]] = None):
         self.filepath = Path(filepath).resolve()
         self.callback = callback
         self.check_interval = check_interval
@@ -91,7 +97,7 @@ class SimpleFileWatcher:
         # file as it is now. (It was once whatever that poll found, so a
         # save made just before it was never seen.) A file that is not
         # there yet has none, and its first save is a change.
-        self._last_mtime, self._last_content = version or (None, "")
+        self._last_mtime, self._last_content, _ = version or (None, "", None)
         if version is None:
             self.sync()
         
@@ -164,7 +170,7 @@ class SimpleFileWatcher:
         edit to reload for. A poll already under way may still report it;
         that costs a look at a file the scene has already taken in."""
         try:
-            self._last_mtime, self._last_content = file_version(self.filepath)
+            self._last_mtime, self._last_content, _ = file_version(self.filepath)
         except (OSError, UnicodeError):
             return
 
@@ -192,7 +198,7 @@ class FileWatcher:
         self.check_interval = check_interval
         self.watcher: Optional[SimpleFileWatcher] = None
         
-    def start(self, callback: Callable[[Dict], None], version: Optional[Tuple[float, str]] = None):
+    def start(self, callback: Callable[[Dict], None], version: Optional[Tuple[float, str, str]] = None):
         """Start watching the file, for saves since `version` (what
         `file_version` read then) or, without one, since now."""
         logger.info(f"[FileWatcher] Starting file watcher for {self.filepath}")

@@ -210,7 +210,7 @@ class Scene(CheckpointMixin, InteractionMixin, PresentationMixin):
         # Display navigation may move current_animation_index behind it.
         self.frontier_index = -1
         self._processing_key = False  # Flag to prevent re-entry during key processing
-        self._file_version = None  # (mtime, text) of the scene file the checkpoints are made from
+        self._file_version = None  # file_watcher.file_version of the scene file the checkpoints are made from
         self._source_units_cache = None  # (_file_version, units) for the parsed scene file
         self._live_namespace = {}  # Variable name -> live (on-screen) object, for click-to-inspect
 
