@@ -1769,10 +1769,11 @@ class Mobject(object):
         return rgb_to_hex(self.data["rgba"][0, :3])
 
     def get_opacity(self) -> float:
-        return float(self.data["rgba"][0, 3])
+        return float(self.get_opacities()[0])
 
-    def get_opacities(self) -> float:
-        return self.data["rgba"][:, 3]
+    def get_opacities(self) -> np.ndarray:
+        data = self.data   # one drawn from a picture has no colour of its own
+        return data["rgba"][:, 3] if "rgba" in data.dtype.names else data["opacity"][:, 0]
 
     def set_color_by_gradient(self, *colors: ManimColor) -> Self:
         if self.has_points():

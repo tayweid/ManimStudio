@@ -169,7 +169,7 @@ def _collect_records(scene, unsupported, texture_payloads=None):
 
     def plain_record(sm, kind, stride, textures=None):
         data = sm.get_shader_data()
-        if len(data) == 0:
+        if len(data) == 0 or not sm.get_opacities().any():
             return None
         return {
             "kind": kind, "stride": stride, "data": data, "group": group_index,

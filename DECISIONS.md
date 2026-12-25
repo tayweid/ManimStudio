@@ -39,6 +39,10 @@ what they had named as still wrong put right.
   moved into the file, as the file is by then. If the header itself was edited
   meanwhile, uv is asked again with the new one. The copy is out of the way,
   unless the header may name a path: uv looks that up from where the script is.
+- **What has no opacity is not drawn.** It wrote its depth. This is asked of the
+  whole shape as a frame is prepared, not of each pixel in the shader, which
+  would make every surface slower. Between 0 and 1 a solid still hides what is
+  drawn after it, as in ManimGL.
 
 ## The watcher looks away while uv works (2026-12-25)
 
@@ -118,8 +122,8 @@ Found while the four below were fixed. They were there before.
     shrinks to a point while the members grow from one. Between a `Group` and a
     `VGroup` a play is the one between two `VGroup`s.
   - A solid that is copied to make up the number is shrunk, where a flat shape
-    is transparent. A transparent solid still hides what is behind it, and as
-    it faded in it cut a hole there.
+    is transparent. A solid hides what is behind it as soon as it has any
+    opacity, and as it faded in it cut a hole there.
   - A `VGroup` can hold no `Group`. Where it becomes one that holds others it
     gets `VGroup`s of their members.
   - What cannot become another on its own cannot as a member. A picture and a

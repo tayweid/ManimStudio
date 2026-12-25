@@ -14,7 +14,7 @@ import numpy as np
 from PIL import Image
 
 from manimcanvas.animation.creation import ShowCreation
-from manimcanvas.animation.fading import FadeIn
+from manimcanvas.animation.fading import FadeIn, FadeOut
 from manimcanvas.animation.transform import ApplyMatrix, Restore, Transform
 from manimcanvas.constants import BLUE, LEFT, ORANGE, ORIGIN, OUT, PI, RED, RIGHT, TAU
 from manimcanvas.mobject.coordinate_systems import ThreeDAxes
@@ -24,6 +24,8 @@ from manimcanvas.mobject import three_dimensions
 from manimcanvas.mobject.mobject_update_utils import always_redraw
 from manimcanvas.mobject.three_dimensions import (
     Cone, Cube, Cylinder, Disk3D, Line3D, Sphere, Square3D, SurfaceMesh, Torus)
+from manimcanvas.mobject.types.dot_cloud import DotCloud
+from manimcanvas.mobject.types.image_mobject import ImageMobject
 from manimcanvas.mobject.types.surface import ParametricSurface, SGroup, Surface, TexturedSurface
 from manimcanvas.mobject.types.vectorized_mobject import VGroup, VMobject
 from manimcanvas.mobject.types.vmobject_3d import Circle3D, Text, VMobject3D
@@ -32,6 +34,7 @@ from manimcanvas.utils.rate_functions import there_and_back
 from manimcanvas.utils.space_ops import rotation_matrix
 from manimcanvas.web.geometry import GeometryCache, parse_geometry_message, serialize_scene
 from tests.renderer_fixtures import build_scene
+from tests.surface_fixtures import image_path
 
 
 def sampled(surface):
@@ -341,7 +344,6 @@ class NetAlignment(unittest.TestCase):
 
 
 def textured(surface):
-    from tests.surface_fixtures import image_path
     return TexturedSurface(surface, image_path())
 
 
@@ -702,6 +704,37 @@ class GroupsAndShapes(unittest.TestCase):
                 square.update(1)
                 for member in square:
                     np.testing.assert_allclose(member.get_center(), RIGHT, atol=1e-5)
+
+
+class NothingToSee(unittest.TestCase):
+    """What has no opacity is not drawn. A surface, a picture or a cloud of
+    dots was, and wrote its depth, so what was behind it was gone."""
+
+    SHAPES = {
+        "ball": lambda: Sphere(resolution=(9, 9)),
+        "disc": Circle3D,
+        "textured": lambda: textured(Sphere(resolution=(9, 9))),
+        "picture": lambda: ImageMobject(image_path()),
+        "dots": lambda: DotCloud([LEFT, RIGHT]),
+    }
+
+    def test_it_is_not_drawn(self):
+        for switches in SURFACE_SWITCHES:
+            for name, make in self.SHAPES.items():
+                with self.subTest(name, **switches), patch.dict(os.environ, switches):
+                    shape, wire = make().apply_depth_test(), GeometryCache()
+                    scene = build_scene(shape)
+
+                    def drawn(change, *values):
+                        for value in values:
+                            change(value)
+                            yield bool(parse_geometry_message(serialize_scene(scene, wire))[0]["batches"])
+
+                    self.assertEqual([*drawn(shape.set_opacity, 1, 0, 0, .5)], [True, False, False, True])
+                    for fade, seen in (FadeIn, [False, True, True]), (FadeOut, [True, True, False]):
+                        animation = fade(shape)
+                        animation.begin()
+                        self.assertEqual([*drawn(animation.interpolate, 0, .5, 1)], seen)
 
 
 class NetCacheAccounting(unittest.TestCase):

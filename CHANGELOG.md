@@ -106,6 +106,8 @@ interfaces may still change before the first public release.
 - A flat shape in a 3D scene stays behind what is in front of it when it is
   drawn again, by `always_redraw`, `become`, `restore` or as a number that
   changes, and when it becomes a group. It lay over everything from then on.
+- A surface, a picture or a cloud of dots at opacity 0 hides nothing. In a 3D
+  scene what was behind it was gone, as at the start of a `FadeIn`.
 - A `Transform` of a group blends each member's lighting. A member kept the
   lighting it had if the group's own did not change.
 - `Wait(2)` works in a `play` and between the animations of a `Succession`.

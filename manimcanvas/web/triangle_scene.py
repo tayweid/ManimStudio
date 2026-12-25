@@ -623,11 +623,17 @@ def prepare_leaf(sm, uniforms, ctx, into=None):
     depth_suffix = "_depth" if sm.depth_test else ""
     pending = getattr(sm, "_program", None) if ctx.programs else None
     if isinstance(sm, (DotCloud, Surface, ImageMobject)):
+        # One with no opacity at any point is left out. Drawn, it would write
+        # its depth all the same, and hide what is behind it.
         pipeline = ("dot" if isinstance(sm, DotCloud) else
                     "image" if isinstance(sm, ImageMobject) else
                     "texsurface" if isinstance(sm, TexturedSurface) else "surface")
-        if (pending is not None and pending["kind"] == "blend" and net_cache is not None
-                and pipeline in ("surface", "texsurface") and getattr(sm, "net", False) and sm.has_points()):
+        as_net = (net_cache is not None and pipeline in ("surface", "texsurface")
+                  and getattr(sm, "net", False) and sm.has_points())
+        if as_net and pending is not None and pending["kind"] == "blend":
+            alpha, = pending["scalars"]   # to read its own rows would end the program
+            if not any(weight and end.get_opacities().any() for weight, end in zip((1 - alpha, alpha), pending["sources"])):
+                return into
             sources = [_program_rows(ctx, endpoint) for endpoint in pending["sources"]]
             entry = net_cache.program_entry(sm, sources,
                                             pixels_per_unit=pixels_per_unit(ctx.camera_uniforms, ctx.resolution),
@@ -642,11 +648,12 @@ def prepare_leaf(sm, uniforms, ctx, into=None):
                     net_capacity=entry.capacity, net_density=entry.density,
                     program={"kind": pending["kind"], "sources": sources, "scalars": list(pending["scalars"])}))
                 return into
-        if (net_cache is not None and pipeline in ("surface", "texsurface")
-                and getattr(sm, "net", False) and sm.has_points()):
+        if as_net:
             entry = net_cache.source(sm, revision=sm.revision,
                                      pixels_per_unit=pixels_per_unit(ctx.camera_uniforms, ctx.resolution),
                                      frame_scale=uniforms["frame_scale"])
+            if not entry.net[:, -1].any():   # its opacities
+                return into
             patches = ((entry.nu - 1) // 2) * ((entry.nv - 1) // 2)
             into.draws.append(TriangleDraw(
                 pipeline + depth_suffix, np.zeros(0, dtype=sm.data.dtype), uniforms,
@@ -657,7 +664,7 @@ def prepare_leaf(sm, uniforms, ctx, into=None):
             into.source_bytes += entry.net.nbytes
             return into
         data = np.ascontiguousarray(sm.get_shader_data()).copy()
-        if not len(data):
+        if not len(data) or not sm.get_opacities().any():
             return into
         into.draws.append(TriangleDraw(
             pipeline + depth_suffix, data, uniforms,
