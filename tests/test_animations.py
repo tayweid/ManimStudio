@@ -11,17 +11,19 @@ import numpy as np
 from manimcanvas import (
     BLUE, DOWN, GREEN, LEFT, ORIGIN, OUT, PI, RED, RIGHT, TAU, UP, Animation,
     AnimationGroup, Annulus, ApplyMethod, Arrow, Axes, Circle, DecimalNumber,
-    Dot, DotCloud, FadeIn, FadeOut, FlickerIn, Group, GrowFromCenter,
-    PhaseFlow, Polygon, ReplacementTransform, Restore, Rotate, Rotating, Scene,
-    ShowCreation, ShowCreationThenFadeOut, ShowIncreasingSubsets,
-    ShowSubmobjectsOneByOne, Sphere, Square, Succession, Swap, Text,
-    ThreeDScene, Transform, TransformMatchingShapes, Triangle, TurnInsideOut,
-    Uncreate, UpdateFromAlphaFunc, VGroup, VMobject, ValueTracker, Wait, Write,
+    Dodecahedron, Dot, DotCloud, FadeIn, FadeOut, FlickerIn, Group,
+    GrowFromCenter, Indicate, Integer, PhaseFlow, Polygon,
+    ReplacementTransform, Restore, Rotate, Rotating, Scene, ShowCreation,
+    ShowCreationThenFadeOut, ShowIncreasingSubsets, ShowSubmobjectsOneByOne,
+    Sphere, Square, Succession, Swap, Text, ThreeDScene, Transform,
+    TransformMatchingShapes, Triangle, TurnInsideOut, Uncreate,
+    UpdateFromAlphaFunc, VGroup, VMobject, ValueTracker, Wait, Write,
     always_redraw, cycle_animation, linear, path_along_arc, rotate_vector,
     smooth, there_and_back, turn_animation_into_updater,
 )
 from manimcanvas.animation.fading import _flicker_schedule
 from manimcanvas.camera.camera_frame import CameraFrame
+from manimcanvas.mobject.three_dimensions import SurfaceMesh
 from manimcanvas.mobject.types.dot_cloud import GlowDot
 from manimcanvas.utils.space_ops import rotation_matrix_transpose
 
@@ -880,6 +882,57 @@ class DepthOfAShapeDrawnAgain(unittest.TestCase):
         scene.add(label)
         scene.play(Wait(1))
         self.assertEqual({shape.depth_test for shape in label.family_members_with_points()}, {False})
+
+    def test_what_was_told_to_lie_over_everything_stays_there(self):
+        """It had a depth test again as soon as it, or the group it is in, was added,
+        which FadeIn does too: no label could be kept in front of the bars it names."""
+        flags = lambda shape: {member.depth_test for member in shape.family_members_with_points()}
+        for name, make in {"a word": lambda: Text("ab"), "a number": lambda: DecimalNumber(1.5), "a shape": Square}.items():
+            for when in ("before it is added", "after"):
+                with self.subTest(name, told=when):
+                    scene, bar, label = still_scene(kind=ThreeDScene), Square(), make()
+                    both = VGroup(bar, label)
+                    if when == "after":
+                        scene.add(both)
+                    label.deactivate_depth_test()
+                    edges = [member.uniforms["anti_alias_width"] for member in label.get_family()]
+                    scene.add(both)
+                    scene.play(FadeOut(both))
+                    scene.play(FadeIn(both))
+                    scene.play(label.animate.shift(UP))
+                    if name == "a number":
+                        label.set_value(123.75)   # with more digits, that nobody told
+                        scene.add(both, *label)
+                    else:
+                        self.assertEqual([member.uniforms["anti_alias_width"] for member in label.get_family()], edges)
+                    self.assertEqual((flags(label), flags(bar)), ({False}, {True}))
+                    label.apply_depth_test()
+                    scene.add(both)
+                    self.assertEqual(flags(label), {True})
+
+    def test_but_not_a_solid(self):
+        """Its far side would be drawn over its near one."""
+        for make in (Sphere, Dodecahedron, lambda: SurfaceMesh(Sphere()), lambda: Dot().become(Dodecahedron())):
+            for again in (lambda group: group, lambda group: Group(*group), lambda group: group.copy()):
+                scene, solid, word = still_scene(kind=ThreeDScene), make(), Text("a")
+                group = again(Group(solid, word).deactivate_depth_test())
+                scene.add(group)
+                with self.subTest(solid=type(solid).__name__):
+                    for told, depth_test in zip(group, (True, False)):
+                        self.assertEqual({part.depth_test for part in told.family_members_with_points()}, {depth_test})
+
+    def test_a_word_in_a_group_that_becomes_another_is_not_hidden(self):
+        """The members are paired as the morph has it, and among more or fewer a bar could
+        get what the word was told."""
+        for name, to in {"as many": (Circle, Text), "more": (Circle, Text, Dot), "more before it": (Circle, Dot, Text), "fewer": (Text,)}.items():
+            with self.subTest(name):
+                scene, both = still_scene(kind=ThreeDScene), VGroup(Square(), Text("ab").deactivate_depth_test())
+                scene.add(both)
+                scene.play(Transform(both, VGroup(*(kind("abcd") if kind is Text else kind() for kind in to))))
+                scene.play(FadeOut(both))
+                scene.play(FadeIn(both))
+                word = both[to.index(Text)]
+                self.assertEqual({member.depth_test for member in word.family_members_with_points()}, {False})
 
     def test_it_keeps_its_depth_test(self):
         for name, (make, change) in self.CHANGES.items():

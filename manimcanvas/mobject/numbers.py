@@ -5,6 +5,7 @@ import numpy as np
 
 from manimcanvas.constants import DOWN, LEFT, RIGHT, UP
 from manimcanvas.constants import DEFAULT_MOBJECT_COLOR
+from manimcanvas.mobject.mobject import Mobject
 from manimcanvas.mobject.svg.tex_mobject import MathTex as Tex
 from manimcanvas.mobject.svg.text_backend import portable_text, use_portable_text
 from manimcanvas.mobject.svg.text_mobject import Text
@@ -206,6 +207,8 @@ class DecimalNumber(VMobject):
             submob.uniforms.update(self.uniforms)
         if self.depth_test:   # new digits have none
             self.apply_depth_test()
+        elif self._told_depth is False:   # and were not told to have none
+            Mobject.deactivate_depth_test(self)
         return self
 
     def _handle_scale_side_effects(self, scale_factor: float) -> Self:

@@ -33,6 +33,14 @@ what they had named as still wrong put right.
   a depth test by its kind and tells nobody: a label beside a ball had got one
   from it in a flat scene, and was gone behind the ball. In the course one play
   shows it: in B4 a number was drawn over the bars that hid the word beside it.
+  Taylor missed the number there. A label that is to be read is told
+  `deactivate_depth_test()`, and `ThreeDScene.add` leaves it, and what is in it,
+  as it is: it had been given its depth test back by every `add`, a `FadeIn`'s
+  too. What is made with one, as a solid is, still gets it back
+  (`_depth_by_kind`), since without it the far side is drawn over the near one:
+  two balls in B4 are told with the group they are in. Labels do not lie on top by
+  themselves: whether one is a sign on a thing or a caption over it is the
+  scene's to say.
 - **An axis keeps its own tip** (`tip_config`), whatever `tip_length` it is given,
   as in ManimCE, where `NumberLine` has `tip_width` and `tip_height`. Two files of
   the course give one, and were not made with it.

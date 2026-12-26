@@ -1282,16 +1282,7 @@ class ThreeDScene(Scene):
     def add(self, *mobjects: Mobject, set_depth_test: bool = True, perp_stroke: bool = True):
         for mob in mobjects:
             if set_depth_test and not mob.is_fixed_in_frame() and self.always_depth_test:
-                mob.apply_depth_test()
-                
-                # Special handling for text objects - ensure all submobjects get depth test
-                if hasattr(mob, '__class__') and any(base.__name__ in ['Text', 'MarkupText', 'StringMobject']
-                                                     for base in mob.__class__.__mro__):
-                    # Force refresh on all family members
-                    for submob in mob.get_family():
-                        submob.depth_test = True
-                        if hasattr(submob, 'refresh_shader_wrapper_id'):
-                            submob.refresh_shader_wrapper_id()
+                self._give_depth_test(mob)
 
             if isinstance(mob, VMobject):
                 # Check if this is a text object - don't use triangulated fill for text
@@ -1310,6 +1301,25 @@ class ThreeDScene(Scene):
                 if mob.has_stroke() and perp_stroke:
                     mob.set_flat_stroke(False)
         super().add(*mobjects)
+
+    def _give_depth_test(self, mob: Mobject) -> None:
+        """Let it hide what is behind it, and be hidden. A member that was told to
+        have no depth test lies over everything, with what is in it: that one is
+        left as it is, however often the group it is in is added. But not a solid,
+        whose far side would be drawn over its near one."""
+        def over_everything(shape, told=False):
+            told = told or shape._told_depth is False
+            return [shape] * (told and not shape._depth_by_kind) + [
+                member for part in shape.submobjects for member in over_everything(part, told)]
+
+        left = [(member, member.depth_test, member._told_depth, member.uniforms.get("anti_alias_width"))
+                for member in over_everything(mob)]
+        mob.apply_depth_test()
+        for member, depth_test, told, width in left:
+            member.depth_test, member._told_depth = depth_test, told
+            if width is not None:
+                member.uniforms["anti_alias_width"] = width
+            member.note_changed_state()
     
     def set_camera_orientation(
         self,

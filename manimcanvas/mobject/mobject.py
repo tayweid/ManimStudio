@@ -143,6 +143,8 @@ class Mobject(object):
         if self.depth_test:
             self.apply_depth_test()
             self._told_depth = None
+            for member in self.get_family():
+                member._depth_by_kind = True
         if is_fixed_in_frame:
             self.fix_in_frame()
 
@@ -1030,6 +1032,9 @@ class Mobject(object):
     # What apply_depth_test (a ThreeDScene calls it) or deactivate_depth_test said last. None if neither
     # did: a solid has a depth test of its own, and a flat shape has none.
     _told_depth: bool | None = None
+    # Whether it was made with a depth test, as a solid is: a ThreeDScene gives it one whatever it was
+    # told, or its far side would be drawn over its near one
+    _depth_by_kind: bool = False
 
     def _match_drawing(self, mobject: Mobject) -> None:
         """Draw the rows as the other's are, unless it is a group with none:
@@ -1042,6 +1047,7 @@ class Mobject(object):
             if mobject._told_depth is not None:
                 self._told_depth = mobject._told_depth
             self.depth_test = mobject.depth_test or bool(self._told_depth)
+            self._depth_by_kind = mobject._depth_by_kind
             self.render_primitive = mobject.render_primitive
 
     def looks_identical(self, mobject: Mobject) -> bool:

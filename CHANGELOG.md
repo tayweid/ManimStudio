@@ -110,6 +110,10 @@ interfaces may still change before the first public release.
 - A flat shape in a 3D scene stays behind what is in front of it when it is
   drawn again, by `always_redraw`, `become`, `restore` or as a number that
   changes, and when it becomes a group. It lay over everything from then on.
+- What is told `deactivate_depth_test()` stays in front of everything in a 3D
+  scene. It could be hidden again as soon as it, or the group it is in, was
+  added, which `FadeIn` does too: no label could be kept in front of the bars
+  it names. A ball or another solid still gets its depth test back.
 - ManimCE's `tip_length` for a line or an arrow and `background=True` in
   `set_stroke` are taken, and `apply_depth_test(anti_alias_width=0)` on a text.
   They stopped the scene. A shape has one stroke here, and `background=True` puts

@@ -358,6 +358,7 @@ class VGroup3D(VGroup):
             self.apply_depth_test()
             for mob in self.get_family():
                 mob._told_depth = None   # it is so by its kind
+                mob._depth_by_kind = True
 
 
 class VCube(VGroup3D):
