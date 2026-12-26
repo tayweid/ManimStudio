@@ -65,8 +65,12 @@ jobs:
           enable-cache: true
 
       - name: Set up the pinned toolchain for the tests' Lyon helper
+        # Tried again if the download fails: a runner can be without DNS for a while
         run: |
-          rustup toolchain install 1.97.0 --profile minimal
+          for pause in 15 30 60 120; do
+            rustup toolchain install 1.97.0 --profile minimal && break
+            sleep $pause
+          done
           rustup default 1.97.0
 
       - name: Install locked development environment
@@ -217,8 +221,12 @@ jobs:
           enable-cache: true
 
       - name: Set up the pinned toolchain for the tests' Lyon helper
+        # Tried again if the download fails: a runner can be without DNS for a while
         run: |
-          rustup toolchain install 1.97.0 --profile minimal
+          for pause in 15 30 60 120; do
+            rustup toolchain install 1.97.0 --profile minimal && break
+            sleep $pause
+          done
           rustup default 1.97.0
 
       - name: Install manimcanvas
