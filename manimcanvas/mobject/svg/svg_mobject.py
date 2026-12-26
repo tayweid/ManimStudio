@@ -36,10 +36,10 @@ def _convert_point_to_3d(x: float, y: float) -> np.ndarray:
 
 
 class SVGMobject(VMobject):
-    def apply_depth_test(self, recurse: bool = True):
+    def apply_depth_test(self, anti_alias_width: float = 1, recurse: bool = True):
         """Override to ensure all SVG submobjects get depth test."""
         # Call parent implementation
-        super().apply_depth_test(recurse)
+        super().apply_depth_test(anti_alias_width, recurse)
         
         # Additionally ensure all submobjects refresh their shader wrappers
         for submob in self.get_family(recurse):

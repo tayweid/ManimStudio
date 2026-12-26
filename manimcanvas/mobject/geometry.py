@@ -67,6 +67,14 @@ class TipableVMobject(VMobject):
         tip_style=0.0,  # triangle=0, inner_smooth=1, dot=2
     )
 
+    tip_length: float | None = None
+
+    def __init__(self, *args, tip_length: float | None = None, **kwargs):
+        # As in CE it is that of its arrow tips. An axis has its own, in tip_config
+        if tip_length is not None:
+            self.tip_length = tip_length
+        super().__init__(*args, **kwargs)
+
     # Adding, Creating, Modifying tips
     def add_tip(self, at_start: bool = False, **kwargs) -> Self:
         """
@@ -95,7 +103,7 @@ class TipableVMobject(VMobject):
         Returns a tip that has been stylistically configured,
         but has not yet been given a position in space.
         """
-        config = dict()
+        config = dict() if self.tip_length is None else dict(length=self.tip_length, width=self.tip_length)
         config.update(self.tip_config)
         config.update(kwargs)
         return ArrowTip(**config)
@@ -177,7 +185,7 @@ class TipableVMobject(VMobject):
             return tips[0]
 
     def get_default_tip_length(self) -> float:
-        return self.tip_length
+        return DEFAULT_ARROW_TIP_LENGTH if self.tip_length is None else self.tip_length
 
     def get_first_handle(self) -> Vect3:
         return self.get_points()[1]
@@ -1101,6 +1109,9 @@ class Arrow(Line):
 
         tip_width = self.tip_width_ratio * width
         tip_length = tip_width / (2 * np.tan(self.tip_angle / 2))
+        if self.tip_length is not None:
+            tip_length = self.tip_length
+            tip_width = tip_length * (2 * np.tan(self.tip_angle / 2))
         t_ratio = fdiv(self.max_tip_length_to_length_ratio, fdiv(tip_length, length))
         if t_ratio < 1:
             tip_length *= t_ratio

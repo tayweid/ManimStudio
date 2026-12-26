@@ -33,6 +33,9 @@ what they had named as still wrong put right.
   a depth test by its kind and tells nobody: a label beside a ball had got one
   from it in a flat scene, and was gone behind the ball. In the course one play
   shows it: in B4 a number was drawn over the bars that hid the word beside it.
+- **An axis keeps its own tip** (`tip_config`), whatever `tip_length` it is given,
+  as in ManimCE, where `NumberLine` has `tip_width` and `tip_height`. Two files of
+  the course give one, and were not made with it.
 - **An edit outside `construct()` starts from the new class**, with the clock and
   the random numbers as at launch, a new camera, and `setup()` run again
   (`_start_over`). Only the module's names were new: `self` was still of the old

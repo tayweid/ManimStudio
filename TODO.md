@@ -402,6 +402,10 @@ with the orbit gesture (CHANGELOG, "The viewer"; the demo is
   `web/app.py`; recents/choose over the real control socket; log messages
   through the app relay. (The agent and the hand-off on that list were
   retired 2026-10-01.)
+- **A stroke behind its fill, in a 3D scene.** `set_stroke(BLACK, 5, behind=True)`
+  on a word is half drawn over the letters: with a depth test the two are at the
+  same depth, and the fill, drawn second, wins only here and there. In a flat scene
+  it is right. One scene uses it (`Bx_Equilibrium_Video_Maxine_3D_Experiments.py`).
 
 ## Design questions, not scheduled
 

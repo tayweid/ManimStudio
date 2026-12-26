@@ -189,8 +189,11 @@ class VMobject(Mobject):
         opacity: float | Iterable[float] | None = None,
         behind: bool | None = None,
         flat: bool | None = None,
-        recurse: bool = True
+        recurse: bool = True,
+        background: bool | None = None,  # CE name for behind
     ) -> Self:
+        if background is not None:
+            behind = background
         self.set_rgba_array_by_color(color, opacity, 'stroke_rgba', recurse)
 
         if width is not None:
@@ -447,7 +450,7 @@ class VMobject(Mobject):
         recurse: bool = True
     ) -> Self:
         super().apply_depth_test(recurse)
-        self.set_anti_alias_width(anti_alias_width)
+        self.set_anti_alias_width(anti_alias_width, recurse)
         return self
 
     def deactivate_depth_test(
@@ -456,7 +459,7 @@ class VMobject(Mobject):
         recurse: bool = True
     ) -> Self:
         super().deactivate_depth_test(recurse)
-        self.set_anti_alias_width(anti_alias_width)
+        self.set_anti_alias_width(anti_alias_width, recurse)
         return self
 
     def use_winding_fill(self, value: bool = True, recurse: bool = True) -> Self:

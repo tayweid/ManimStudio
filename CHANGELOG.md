@@ -110,6 +110,10 @@ interfaces may still change before the first public release.
 - A flat shape in a 3D scene stays behind what is in front of it when it is
   drawn again, by `always_redraw`, `become`, `restore` or as a number that
   changes, and when it becomes a group. It lay over everything from then on.
+- ManimCE's `tip_length` for a line or an arrow and `background=True` in
+  `set_stroke` are taken, and `apply_depth_test(anti_alias_width=0)` on a text.
+  They stopped the scene. A shape has one stroke here, and `background=True` puts
+  that one behind the fill.
 - A surface, a picture or a cloud of dots at opacity 0 hides nothing. In a 3D
   scene what was behind it was gone, as at the start of a `FadeIn`.
 - A `Transform` of a group blends each member's lighting. A member kept the

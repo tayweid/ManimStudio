@@ -19,9 +19,11 @@ from manimcanvas.animation.transform import Transform
 from manimcanvas.compatibility import Uncreate
 from manimcanvas.constants import DL, DOWN, LEFT, PI, RIGHT, UP
 from manimcanvas.mobject.functions import ParametricCurve
-from manimcanvas.mobject.geometry import Circle, Dot, Line, Square
+from manimcanvas.mobject.geometry import Arrow, Circle, Dot, Line, Square
 from manimcanvas.mobject.mobject import Group, Mobject
+from manimcanvas.mobject.number_line import NumberLine
 from manimcanvas.mobject.numbers import DecimalNumber
+from manimcanvas.mobject.svg.text_mobject import Text
 from manimcanvas.mobject.three_dimensions import Sphere
 from manimcanvas.mobject.types.dot_cloud import DotCloud
 from manimcanvas.mobject.types.vectorized_mobject import VGroup, VMobject
@@ -371,6 +373,44 @@ class ArrowWithoutPoints(unittest.TestCase):
         arrow.scale(1.5)
         self.assertAlmostEqual(arrow.get_width(), 1.5 * width, places=5)
 
+
+
+class WordsOfManimCE(unittest.TestCase):
+    """Arguments a ManimCE file gives, which stopped the scene."""
+
+    def test_a_stroke_in_the_background_is_one_behind_the_fill(self):
+        group = VGroup(Square(), Circle()).set_stroke(width=5, background=True)
+        self.assertEqual([shape.stroke_behind for shape in group], [True, True])
+        group.set_stroke(background=False)
+        self.assertEqual([shape.stroke_behind for shape in group], [False, False])
+
+    def test_a_tip_has_the_length_it_is_given(self):
+        along = lambda shape: shape.get_points()[:, 0]
+        line = Line(LEFT, 3 * RIGHT, tip_length=0.2).add_tip()
+        self.assertAlmostEqual(line.tip.get_width(), 0.2, places=5)
+        self.assertAlmostEqual(line.tip.get_height(), 0.2, places=5)
+        self.assertAlmostEqual(Line(LEFT, 3 * RIGHT).add_tip().tip.get_width(), Line().get_default_tip_length(), places=5)
+        for length in (0.2, 0.5):
+            arrow = Arrow(LEFT, 3 * RIGHT, buff=0, tip_length=length)
+            points = arrow.get_points()
+            widest = points[np.isclose(points[:, 1], points[:, 1].max())]
+            self.assertAlmostEqual(float(along(arrow).max() - widest[:, 0].max()), length, places=5)
+            self.assertAlmostEqual(float(along(arrow).max()), 3, places=5)
+        self.assertTrue(np.isfinite(Arrow(LEFT, LEFT + 0.25 * RIGHT, tip_length=0.2).get_points()).all())   # all buff
+
+        class Pointer(Line):
+            tip_length = 0.3   # of its own
+        self.assertAlmostEqual(Pointer(LEFT, RIGHT).add_tip().tip.get_width(), 0.3, places=5)
+        # An axis has its own, as in CE
+        self.assertAlmostEqual(NumberLine([0, 4], include_tip=True, tip_length=0.01).tip.get_width(), 0.25, places=5)
+
+    def test_a_text_takes_the_width_of_its_edges(self):
+        text = VGroup(Text("ab"), Square())
+        text[0].apply_depth_test(anti_alias_width=0)
+        self.assertEqual({glyph.uniforms["anti_alias_width"] for glyph in text[0].family_members_with_points()}, {0})
+        text.apply_depth_test(anti_alias_width=2, recurse=False)   # it alone
+        self.assertEqual({glyph.uniforms["anti_alias_width"] for glyph in text[0].family_members_with_points()}, {0})
+        self.assertFalse(text[1].depth_test)
 
 
 class GroupsThatShareAMember(unittest.TestCase):
