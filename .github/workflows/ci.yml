@@ -169,7 +169,9 @@ jobs:
 
       - name: Audit locked dependencies
         if: matrix.python == '3.14'
-        run: uv audit --locked
+        # The one skipped is of Pillow's ImageMath, which nothing here uses. uv reports it again
+        # once a fixed Pillow is out (13.1.0, due 2027-01-02): lock that one, and drop the option
+        run: uv audit --locked --ignore-until-fixed GHSA-rr9w-vmjp-9cg9
 
       - name: Build and inspect distributions
         run: |
