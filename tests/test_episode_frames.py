@@ -329,7 +329,6 @@ class FakeScene:
         self.camera = SimpleNamespace(uniforms={"frame_shape": [14.2, 8.]}, draw_fbo=SimpleNamespace(size=(64, 36)),
                                       refresh_uniforms=lambda: None, fps=30)
         self.restored, self.updates, self.live = [], [], live
-        self.ambient_rotation_active = True
 
     def _restore_checkpoint_for_display(self, index):
         self.restored.append(index)
@@ -379,7 +378,6 @@ class Measure(unittest.TestCase):
         report, written, pngs = self.measure(scene, sampler)
         self.assertEqual(scene.restored, [2, 5])
         self.assertEqual(scene.updates, [0, 0], "one dt=0 pass per restore, no ticking by default")
-        self.assertFalse(scene.ambient_rotation_active, "show_frame switches the ambient rotation off")
         self.assertEqual(len(calls), 2 * 3 * 3)  # two frames, one warmup + two samples, three variants
         self.assertEqual([frame["checkpoint"] for frame in report["frames"]], [2, 5])
         frame = report["frames"][0]

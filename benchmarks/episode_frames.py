@@ -258,14 +258,8 @@ def load_episode(path, name, last=None):
 
 def show_frame(scene, index):
     """Put checkpoint ``index`` on screen the way a navigation does:
-    restore, then one dt=0 update so updaters read the restored objects.
-    A ThreeDScene's ambient rotation turns the camera on every update
-    call, dt or not, and its switch is scene state no checkpoint restores
-    (it holds whatever the episode ended on), so it is off here: the frame
-    shows the checkpoint's authored camera."""
+    restore, then one dt=0 update so updaters read the restored objects."""
     scene._restore_checkpoint_for_display(index)
-    if hasattr(scene, "ambient_rotation_active"):
-        scene.ambient_rotation_active = False
     scene.update_mobjects(0)
     scene.camera.refresh_uniforms()
 
