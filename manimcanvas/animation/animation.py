@@ -80,6 +80,25 @@ class Animation(object):
         """Called on every animation of a play before the first of them
         begins, which may put a shape at its own first frame."""
 
+    def note_end(self) -> None:
+        """Called on every animation of a skipped play before the first of them
+        ends. Such a play is one step, and the copies were brought up to date as it
+        began. What has gone on being updated since, as a label that turns to the
+        camera, was put back by them to where the camera was before it moved."""
+        if self.suspend_mobject_updating or not hasattr(self, "families"):
+            return   # it is brought up to date once it has ended, or has none to draw from
+        now = {}
+        for copy in self.get_all_mobjects_to_update():
+            if copy.has_updaters():
+                updated = copy.copy()
+                own = dict(zip(copy.get_family(), updated.get_family()))   # before they are put in another order
+                updated.update()
+                for part in _with_updaters(copy):
+                    family = part.get_family()
+                    if all(len(member._data) == len(own[member]._data) for member in family):
+                        now.update((id(member), own[member]) for member in family)
+        self.families = [(mob, *(now.get(id(copy), copy) for copy in copies)) for mob, *copies in self.families]
+
     def begin(self) -> None:
         # This is called right as an animation is being
         # played.  As much initialization as possible,
@@ -258,6 +277,13 @@ class Animation(object):
 
     def is_remover(self) -> bool:
         return self.remover
+
+
+def _with_updaters(mobject: Mobject) -> list[Mobject]:
+    """It, if it has updaters of its own, or else the members that do."""
+    if mobject.updaters:
+        return [mobject]
+    return [part for member in mobject.submobjects if member.has_updaters() for part in _with_updaters(member)]
 
 
 def prepare_animation(anim: Animation | _AnimationBuilder):

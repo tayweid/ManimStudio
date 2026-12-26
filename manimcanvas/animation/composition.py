@@ -68,6 +68,10 @@ class AnimationGroup(Animation):
         for anim in self.animations:
             anim.note_start()
 
+    def note_end(self) -> None:
+        for anim in self.animations:
+            anim.note_end()
+
     def begin(self) -> None:
         if not self._noted:
             self.note_start()   # begun by hand, as turn_animation_into_updater does
@@ -186,6 +190,10 @@ class Succession(AnimationGroup):
             start += run_time
         return [end / start for end in ends] if start else []
 
+    def note_end(self) -> None:
+        self._activate(len(self.animations) - 1)
+        self.active_animation.note_end()
+
     def finish(self) -> None:
         self._activate(len(self.animations) - 1)
         self.active_animation.finish()
@@ -225,6 +233,8 @@ class Succession(AnimationGroup):
         animation, and a skipped play is one step."""
         scene = self.playing_scene and self.playing_scene()
         while self.active_index != index:
+            if scene is not None and scene.skip_animations:
+                self.active_animation.note_end()
             self.active_animation.finish()
             if scene is not None:
                 self.active_animation.clean_up_from_scene(scene)

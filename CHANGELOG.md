@@ -114,6 +114,10 @@ interfaces may still change before the first public release.
   scene. It could be hidden again as soon as it, or the group it is in, was
   added, which `FadeIn` does too: no label could be kept in front of the bars
   it names. A ball or another solid still gets its depth test back.
+- A label that goes on turning to the camera as it fades in
+  (`suspend_mobject_updating=False`) faces it after a skipped play too, as all
+  plays are before a live presentation. It could be left squashed. A rendered
+  movie had it right.
 - ManimCE's `tip_length` for a line or an arrow and `background=True` in
   `set_stroke` are taken, and `apply_depth_test(anti_alias_width=0)` on a text.
   They stopped the scene. A shape has one stroke here, and `background=True` puts

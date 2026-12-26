@@ -964,6 +964,72 @@ class DepthOfAShapeDrawnAgain(unittest.TestCase):
         self.assertFalse(square.become(Circle()).depth_test)
 
 
+class WhereASkippedPlayEnds(unittest.TestCase):
+    """A play ends with what its copies are, and a skipped one, which is one step, had
+    brought them up to date before anything moved."""
+
+    def test_a_label_that_turns_to_the_camera_faces_it(self):
+        """It had turned already with the scene, and did not turn again."""
+        def face(label):
+            turn = scene.camera.frame.get_orientation().as_matrix()
+            if not np.allclose(turn, label.faces):
+                label.set_points(label.flat @ turn.T)
+                label.faces = turn
+
+        plays = {
+            "alone": lambda label: FadeIn(label, suspend_mobject_updating=False),
+            "beside a number that counts": lambda label: FadeIn(VGroup(label, count), suspend_mobject_updating=False),
+            "one of several": lambda label: AnimationGroup(FadeIn(label, suspend_mobject_updating=False), FadeIn(Dot())),
+            "before another": lambda label: Succession(FadeIn(label, suspend_mobject_updating=False), FadeIn(Dot())),
+        }
+        for name, play in plays.items():
+            with self.subTest(name):
+                scene, label, tracker = still_scene(True, ThreeDScene), Square(), ValueTracker(3)
+                count = Integer(3).add_updater(lambda number: number.set_value(tracker.get_value()))
+                label.flat, label.faces = label.get_points().copy(), np.eye(3)
+                label.add_updater(face)
+                scene.play(play(label), scene.camera.frame.animate.reorient(0, 60), tracker.animate.set_value(12))
+                np.testing.assert_allclose(
+                    label.get_points(), label.flat @ scene.camera.frame.get_orientation().as_matrix().T, atol=1e-5)
+
+    def test_members_put_in_another_order_stay_themselves(self):
+        scene, tracker = still_scene(True), ValueTracker(0)
+        left, right = Square(color=RED).shift(LEFT), Square(color=BLUE).shift(RIGHT)
+        both = VGroup(left, right).add_updater(
+            lambda group: group.sort(lambda point: point[0] * (1 - 2 * tracker.get_value())))
+        scene.add(both)
+        scene.play(both.animate(suspend_mobject_updating=False).shift(UP), tracker.animate.set_value(1))
+        self.assertEqual(both.submobjects, [right, left])
+        np.testing.assert_allclose(left.get_center(), LEFT + UP, atol=1e-5)
+        self.assertEqual(left.get_color(), Square(color=RED).get_color())
+
+    def test_it_ends_as_the_played_one(self):
+        """Where a copy has other points by then, and where two animations have the same shape."""
+        plays = {
+            "a number that is written": lambda both, how: [Write(both[1], **how)],
+            "a number that goes": lambda both, how: [FadeOut(both, **how)],
+            "a word that is moved and shown": lambda both, how: [Indicate(both[0]), both.animate(**how).shift(DOWN)],
+            "a word that changes as it goes": lambda both, how: [FadeOut(both, **how), Transform(both[0], Text("abc"))],
+        }
+        def end(skip, play, how):
+            scene, tracker = still_scene(skip), ValueTracker(3)
+            both = VGroup(Text("a"), Integer(3).shift(RIGHT).add_updater(lambda number: number.set_value(tracker.get_value())))
+            scene.add(both)
+            word = both[0]
+            scene.play(*play(both, how), tracker.animate.set_value(4))
+            scene.play(FadeIn(both))
+            return [(part.data["point"], part.data["fill_rgba"]) for part in VGroup(both, word).family_members_with_points()]
+
+        for (name, play), how, mode in itertools.product(
+                plays.items(), ({}, dict(suspend_mobject_updating=False)), ("off", "shadow", "gpu")):
+            with self.subTest(name, programs=mode, **how), patch.dict(os.environ, MANIMS_PROGRAMS=mode):
+                skipped, played = end(True, play, how), end(False, play, how)
+                self.assertEqual(len(skipped), len(played))
+                for (points, fill), (points_played, fill_played) in zip(skipped, played):
+                    np.testing.assert_allclose(points, points_played, atol=1e-4)
+                    np.testing.assert_allclose(fill, fill_played, atol=1e-4)
+
+
 class AnimationsFromAGenerator(unittest.TestCase):
     def test_the_group_is_the_kind_that_holds_them(self):
         # A generator was used up by the time the kind was asked for.

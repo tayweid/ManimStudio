@@ -936,6 +936,9 @@ class Scene(CheckpointMixin, InteractionMixin, PresentationMixin):
     def finish_animations(self, animations: Iterable[Animation]) -> None:
         with performance.stage("animation.finish"):
             with self.mobject_list_transaction():
+                if self.skip_animations:
+                    for animation in animations:
+                        animation.note_end()
                 for animation in animations:
                     animation.finish()
                     animation.clean_up_from_scene(self)

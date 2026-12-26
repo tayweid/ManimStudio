@@ -393,6 +393,13 @@ with the orbit gesture (CHANGELOG, "The viewer"; the demo is
   gets other digits meanwhile it stops the scene where the two had as many to
   begin with. In `Transform(a, b), Transform(b, c)` a follows b to c's place, or
   stops if c has other points; ManimCE takes b as it was (2026-12-25).
+- **A number that counts while it is animated itself**, played, as in a rendered
+  movie (2026-12-25). `FadeOut(n)` while it goes from 1 to 8 leaves it invisible in
+  the next `FadeIn`: `Transform.finish` takes the target over where `rate_func(1)`
+  is 1, and a `FadeOut` ends at its start (`rate_func(final_alpha_value)` mends
+  it). `play(tracker.animate.set_value(4), Write(n))`, in that order, stops the
+  scene, and so does `Indicate(group), group.animate.shift(DOWN)` with one in the
+  group.
 - **Two that finish on one shape.** `Transform(square, words), Indicate(square)`
   in that order leaves both the square and the words (2026-12-25).
 - **`AddTextWordByWord`** groups label/isolate spans rather than words.
@@ -402,6 +409,11 @@ with the orbit gesture (CHANGELOG, "The viewer"; the demo is
   `web/app.py`; recents/choose over the real control socket; log messages
   through the app relay. (The agent and the hand-off on that list were
   retired 2026-10-01.)
+- **The outline of a shape that turns while it is transformed.** `Transform` to a
+  square that keeps facing a camera that moves: the points follow, and the outline's
+  normal stays as it was, so part of the outline goes under the fill. Text shows
+  nothing of it. `programs.freshen` on the copies after each update mends it
+  (2026-12-25).
 - **A stroke behind its fill, in a 3D scene.** `set_stroke(BLACK, 5, behind=True)`
   on a word is half drawn over the letters: with a depth test the two are at the
   same depth, and the fill, drawn second, wins only here and there. In a flat scene

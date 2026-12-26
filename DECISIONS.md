@@ -41,6 +41,14 @@ what they had named as still wrong put right.
   two balls in B4 are told with the group they are in. Labels do not lie on top by
   themselves: whether one is a sign on a thing or a caption over it is the
   scene's to say.
+- **A skipped play ends a shape that went on being updated as it is by then**
+  (`note_end`, for `suspend_mobject_updating=False`). The last frame is drawn from
+  an animation's copies, which were updated as the last step began. In a played one
+  that is a frame before; a skipped one is one step, and B4's labels, which turn to
+  the camera, stood as before its swing. Only that last frame is drawn from newer
+  copies, and only of what has updaters and as many points as before: updating the
+  copies of every animation, as first tried, left shapes invisible or behind.
+  Played ones are left as they are, a frame behind as in ManimCE.
 - **An axis keeps its own tip** (`tip_config`), whatever `tip_length` it is given,
   as in ManimCE, where `NumberLine` has `tip_width` and `tip_height`. Two files of
   the course give one, and were not made with it.
