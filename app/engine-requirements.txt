@@ -42,7 +42,7 @@ pyyaml==6.0.3
     # via manimcanvas
 quickjs-ng==0.18.0.2 ; sys_platform != 'emscripten'
     # via manimcanvas
-rendercanvas==2.7.2
+rendercanvas==3.1.2
     # via wgpu
 rubicon-objc==0.5.6 ; sys_platform == 'darwin'
     # via wgpu
