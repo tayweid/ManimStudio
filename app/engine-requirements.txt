@@ -50,7 +50,7 @@ svgelements==1.9.6
     # via manimcanvas
 validators==0.36.0
     # via manimcanvas
-websockets==17.0.1
+websockets==17.4
     # via manimcanvas
 wgpu==0.32.0
     # via manimcanvas
