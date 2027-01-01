@@ -44,7 +44,7 @@ quickjs-ng==0.18.0.2 ; sys_platform != 'emscripten'
     # via manimcanvas
 rendercanvas==2.7.2
     # via wgpu
-rubicon-objc==0.5.6 ; sys_platform == 'darwin'
+rubicon-objc==0.6.0 ; sys_platform == 'darwin'
     # via wgpu
 svgelements==1.9.6
     # via manimcanvas
